@@ -112,7 +112,16 @@
             "automates": false
           }
         ]
-      }
+      },
+      "shows": [
+        {
+          "id": "playing",
+          "help": "Where in the sample the newest note is playing.",
+          "unit": "percent",
+          "low": 0,
+          "high": 100
+        }
+      ]
     }
   ],
   "note_tools": [

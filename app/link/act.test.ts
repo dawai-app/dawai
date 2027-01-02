@@ -20,11 +20,11 @@ async function start(takes?: string[]) {
   w.cable(sampler, filter); w.cable(filter, bass.mute); w.cable(lfo, filter, "cutoff", { amount: 7 });
   const pretend = Object.assign(new Pretend(w.song, NODES), takes && { takes }), dawai = new Dawai(pretend.connect);
   await settled();
-  const said: Said[] = [], refused = new Map<string, string | undefined>(), here = { gesture: 1, elsewhere: false, down: undefined as Promise<"back" | undefined> | undefined };
-  const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => here.down, elsewhere: () => here.elsewhere, before: () => false });
+  const said: Said[] = [], unsaid: string[] = [], refused = new Map<string, string | undefined>(), here = { gesture: 1, elsewhere: false, down: undefined as Promise<"back" | undefined> | undefined };
+  const act = acting(dawai, { say: (m) => said.push(m), unsay: (id) => unsaid.push(id), refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => here.down, elsewhere: () => here.elsewhere, before: () => false });
   const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").map(({ ask: _, ...a }) => a);
   const track = () => dawai.known().music!.tracks[0]!;
-  return { pretend, dawai, act, asked, said, refused, here, track, ids: { ...bass, sampler, filter, lfo, macro } };
+  return { pretend, dawai, act, asked, said, unsaid, refused, here, track, ids: { ...bass, sampler, filter, lfo, macro } };
 }
 
 test("levels, mute, knobs and macros become edits, in real units", async () => {
@@ -56,12 +56,12 @@ test("while a hand is on a knob its moves are no edits, and one that was refused
   assert.deepEqual([said.map((m) => m.text), track().muted], [["“Energy” wasn’t changed. No."], true]);
 });
 
-test("silence that never got there says that the sound may go on, but not once dawai has been quit", async () => {
+test("after a fault, a stop that never got there says that the sound may go on, but not once dawai has been quit", async () => {
   const gone = async (quits: boolean) => {
     const { pretend, act, said, dawai } = await start();
     pretend.say({ is: "fault", wrong: "A fault", fix: "Quit" }, ...(quits ? [{ is: "stopping" } as const] : []));
     pretend.cut(true);
-    act.silence();
+    act.stopSound();
     await settled();
     dawai.close();
     return said.map((m) => m.text);
@@ -95,7 +95,7 @@ test("play and pause, the ruler, cancel and undo", async () => {
   pretend.by("a2", { set: "song", field: "name", now: "New" });
   act.undo("501"); act.cancel("412"); act.back!("undo");
   await settled();
-  assert.deepEqual(asked(), [{ is: "play" }, { is: "pause" }, { is: "jump", at: 12.346 }, { is: "undo", number: 501 }, { is: "cancel", number: 412 }]);
+  assert.deepEqual(asked(), [{ is: "play" }, { is: "pause" }, { is: "play_marker", at: 12.346 }, { is: "jump", at: 12.346 }, { is: "undo", number: 501 }, { is: "cancel", number: 412 }]);
   // The same button on an undone change does it again: it undoes the undo.
   pretend.say({ is: "change", change: { edit: 600, after: 501, who: "p1", date: 0, bar: 1, title: "undid it", lines: [], undoes: [501], did: [] } });
   assert.deepEqual(dawai.known().happened.map((h) => h.undone), [{ by: 600, who: "p1" }]);
@@ -107,19 +107,40 @@ test("play and pause, the ruler, cancel and undo", async () => {
   assert.deepEqual(asked().at(-1), { is: "undo", number: 601 }, "and undoing it again undoes that");
 });
 
-test("while it plays with the sound off, Play turns the sound on, and pauses after that", async () => {
-  const { act, asked, pretend, said } = await start(["play", "pause"]), plays = () => asked().map((a) => a.is);
-  pretend.playback = { ...pretend.playback, playing: true, silent: true, by: "a2" };
+test("a place gone to by hand moves the play marker too, a click in a track only the marker, and Play begins there unless it goes on", async () => {
+  const { act, asked, pretend, dawai } = await start();
+  act.setMarker!(8);
+  await settled();
+  assert.deepEqual(asked(), [{ is: "play_marker", at: 8 }]);
+  assert.equal(dawai.known().playMarker?.at, 8);
+  act.seek(16);
+  act.setMarker!(4);
+  await settled();
+  act.play();
+  await settled();
+  assert.equal(pretend.playback.place.at, 4, "Play begins at the marker");
+  act.play();
+  await settled();
+  pretend.playback.place = { at: 21, running: 21 };
+  act.goOn!();
+  await settled();
+  assert.deepEqual(asked().at(-1), { is: "play", going_on: true });
+  assert.equal(pretend.playback.place.at, 21, "from where it stopped");
+  act.goOn!();
+  await settled();
+  assert.deepEqual(asked().at(-1), { is: "pause" }, "while it plays, it stops it");
+});
+
+test("while an agent's music plays, the button pauses it, and what's said of it goes at once", async () => {
+  const { act, asked, pretend, said, unsaid } = await start(["play", "pause"]), plays = () => asked().map((a) => a.is);
+  pretend.playback = { ...pretend.playback, playing: true, by: "a2" };
   pretend.say({ is: "playback", playback: pretend.playback });
   act.stopAgents();
-  assert.equal(said.at(-1)!.text, "dawai can’t stop agents yet.", "there's no sound to stop");
-  act.play(); act.play();
-  assert.deepEqual(plays(), ["play", "pause"]);
-  await settled();
-  pretend.playback = { ...pretend.playback, playing: true, silent: true, by: "a2" };
-  pretend.say({ is: "playback", playback: pretend.playback });
-  act.play(); await settled(); act.play();
-  assert.deepEqual(plays().slice(2), ["play", "pause"]);
+  assert.equal(said.at(-1)!.text, "dawai can’t stop agents yet. To stop the music, press Stop.");
+  act.play();
+  assert.deepEqual(unsaid, ["music"]);
+  act.play();
+  assert.deepEqual(plays(), ["pause", "play"]);
 });
 
 test("Play pressed again before dawai answers goes by what was last asked, and by dawai's answer once it's refused", async () => {
@@ -190,7 +211,7 @@ test("Stop agents says what dawai ended, and waits to be closed only if somethin
   act.stopAgents();
   await settled();
   assert.deepEqual([asked(), said], [[{ is: "stop_agents" }], [{ id: "stopped agents", text: "Agents had nothing running." }]]);
-  pretend.stopping = { cancelled: 2, ramps: 0, players: 0, song: false, stays: [] };
+  pretend.stopping = { cancelled: 2, ramps: 0, players: 0, stays: [] };
   act.stopAgents();
   await settled();
   assert.deepEqual(said.at(-1), { id: "stopped agents", text: "Cancelled 2 changes." });
@@ -265,9 +286,13 @@ test("while bars go round: what's waiting counts them as they're heard, and what
   const all = [waiting(1, { asked: "bar 33", not_while_looping: true }), waiting(2, at(104)), waiting(3, at(108)), waiting(4, at(132)), waiting(5, at(140))];
   assert.deepEqual(comingOf(all, who, music!, 9, 101, bars).map((c) => [c.id, c.bar, c.when]), [["2", 1, undefined], ["3", 2, undefined], ["4", 8, undefined], ["5", 10, undefined], ["1", 0, "bar 33, not while looping"]]);
   assert.deepEqual(comingOf(all, who, music!, 14, 106, bars).slice(0, 3).map((c) => c.bar), [0, 1, 7], "one bar on, before dawai has told the next ones");
+  // Nor to what's after its end. It has no bar to be drawn at, and comes last too.
+  const ends = comingOf([waiting(1, { asked: "bar 70", after_the_end: true }), waiting(2, at(104)), waiting(3, {})], who, music!, 9, 101, bars);
+  assert.deepEqual(ends.map((c) => [c.id, c.bar, c.when]), [["2", 1, undefined], ["3", 0, "when it can"], ["1", 0, "bar 70, after the end marker"]]);
   const ahead = aheadOf(bars, music!, 9, 101)!;
   assert.deepEqual([ahead.into, ahead.bars.slice(0, 3).map((b) => [b.bar, !!b.goes])], [0.25, [[4, false], [3, true], [4, false]]]);
-  assert.deepEqual([aheadOf(bars, music!, 14, 106)!.into, aheadOf(bars, music!, 14, 106)!.bars[0]!.bar, aheadOf([], music!, 14, 106)], [0.5, 3, undefined]);
+  assert.deepEqual([aheadOf(bars, music!, 14, 106)!.into, aheadOf(bars, music!, 14, 106)!.bars[0]!.bar, aheadOf(undefined, music!, 14, 106)], [0.5, 3, undefined]);
+  assert.deepEqual(aheadOf([], music!, 14, 106), { into: 0.5, bars: [] }, "the song's last bar: nothing comes after it");
   // Its line on the track is in the bar it's heard in, also further on than dawai has told.
   const round = { time: music!.time, loop: { now: { from: 8, to: 16, on: true } } }, plays: Now = { playing: true, beat: () => 9, clipAt: () => 0, ahead: () => ahead };
   assert.deepEqual([0, 1, 2, 8, 9, 10, 11].map((many) => barAfter(round, plays, many)), [3, 4, 3, 3, 4, 3, 4]);
@@ -520,6 +545,25 @@ test("turning automation back on is a line in What's happened, whoever did it, w
   while (later.known().state !== "on") await settled();
   const texts = songOf(later.known(), [], new Map(), peopleOf(later.known(), new Shapes())).happened.map((e) => e.text);
   assert.deepEqual(texts, ["re-enabled automation. Moss’s fade on a setting ended.", "re-enabled automation for a track. Your fade on a setting ended. You had hold of a setting, so its automation stayed off."]);
+});
+
+test("an agent saving a rack is a line in History, after the change before it, and it's there when the window comes back", async () => {
+  const { pretend, ids, dawai } = await start(), lines = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).happened.map((e) => [e.who.name, e.text, e.edit]);
+  pretend.say({ is: "people", people: (pretend.people = [{ id: "p1", name: "You", person: true }, { id: "a2", name: "Moss", person: false }]) });
+  pretend.by("a2", { set: ids.track as never, field: "colour", now: 7 });
+  const before = lines();
+  pretend.savesRack("a2", "Growl 2", "An old name");
+  const saved = ["Moss", "saved the rack Growl 2 to the browser", false];
+  await settled();
+  assert.deepEqual(lines(), [saved, ...before]);
+  pretend.by("a2", { set: ids.track as never, field: "name", now: "Low" });
+  pretend.savesRack("a9", "Dust", "Fern"); // not among the people any more
+  await settled();
+  const all = lines(), gone = ["Fern", "saved the rack Dust to the browser", false];
+  assert.deepEqual([all[0], ...all.slice(2)], [gone, saved, ...before]);
+  pretend.cut();
+  while (dawai.known().state !== "on") await settled();
+  assert.deepEqual(lines(), all);
 });
 
 test("two compressors on one track listen to different things, and changing one leaves the other", async () => {

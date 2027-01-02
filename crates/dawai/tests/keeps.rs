@@ -46,7 +46,7 @@ impl Drop for Place {
 
 /// The level and the rise that dawai has if nobody says anything about it.
 fn out(muted: bool) -> Out {
-    let words = "--data /a --agents-port 0 --window-port 0 --test-song 1".split(' ');
+    let words = "--data /a --agents-port 0 --window-port 0 --songs /b --aloud".split(' ');
     let usual = launch::read(words.map(Into::into)).unwrap().out();
     Out { muted, ..usual }
 }
@@ -139,7 +139,7 @@ fn the_file_is_what_an_unmuted_device_is_given_also_through_a_pause_an_edit_and_
         assert!(is_silent(&muted.ask(samples)), "the device itself");
         given.extend(loud.ask(samples));
     };
-    both(&|open| open.play_aloud().unwrap(), 30_001);
+    both(&|open| open.play().unwrap(), 30_001);
     both(&|open| open.pause().unwrap(), 10_000);
     let quieter = |open: &mut OpenSong| {
         let records = open.stage().song().records();
@@ -149,7 +149,7 @@ fn the_file_is_what_an_unmuted_device_is_given_also_through_a_pause_an_edit_and_
         open.edit(steps.collect(), Ask::agent(who)).unwrap();
     };
     both(&quieter, 100);
-    both(&|open| open.play_aloud().unwrap(), 20_000);
+    both(&|open| open.play().unwrap(), 20_000);
     both(&|open| open.jump(Ticks(1_000)).unwrap(), 40_000);
 
     let kept = muted.until("done");
@@ -173,7 +173,7 @@ fn asked_while_it_plays_it_says_where_in_the_song_it_begins_and_when() {
     let place = Place::new("where");
     let mut muted = Copy::new(true);
     muted.open.jump(Ticks(960)).unwrap();
-    muted.open.play_aloud().unwrap();
+    muted.open.play().unwrap();
     muted.ask(48_000);
     let now = || {
         SystemTime::now()
@@ -212,19 +212,19 @@ fn asked_while_it_plays_it_says_where_in_the_song_it_begins_and_when() {
 fn asked_between_two_plays_it_says_where_the_one_it_begins_with_is() {
     let place = Place::new("jumps");
     let mut muted = Copy::new(true);
-    muted.open.play_aloud().unwrap();
+    muted.open.play().unwrap();
     muted.ask(48_000);
-    // Begun silently, as by an agent, this is another player, and then it's turned on. The next is another again, because
-    // nothing has been kept yet.
+    // Once its player is let go, the next Play has another. The one after that is another again, because nothing has been kept
+    // yet.
     muted.open.pause().unwrap();
+    muted.open.drops_its_player();
     muted.open.jump(Ticks(2 * 960)).unwrap();
     muted.open.play().unwrap();
-    muted.open.play_aloud().unwrap();
     muted.ask(128);
     assert_eq!(muted.keep(1, &place.file())["ok"], true);
     muted.open.pause().unwrap();
     muted.open.jump(Ticks(0)).unwrap();
-    muted.open.play_aloud().unwrap();
+    muted.open.play().unwrap();
     muted.ask(128);
     let kept = muted.until("going on");
     let beat = kept["beat"].as_f64().unwrap();
@@ -235,7 +235,7 @@ fn asked_between_two_plays_it_says_where_the_one_it_begins_with_is() {
 fn asked_in_a_pause_it_begins_with_the_next_play_and_not_with_what_still_rings() {
     let place = Place::new("pause");
     let mut muted = Copy::new(true);
-    muted.open.play_aloud().unwrap();
+    muted.open.play().unwrap();
     muted.ask(48_000);
     muted.open.pause().unwrap();
     let at = muted.open.sounding().at;
@@ -248,7 +248,7 @@ fn asked_in_a_pause_it_begins_with_the_next_play_and_not_with_what_still_rings()
         (&"waiting".into(), &0.into())
     );
     muted.open.jump(Ticks(0)).unwrap();
-    muted.open.play_aloud().unwrap();
+    muted.open.play().unwrap();
     muted.ask(48_000);
     let kept = muted.until("done");
     assert!(at > Ticks(0));
@@ -257,17 +257,6 @@ fn asked_in_a_pause_it_begins_with_the_next_play_and_not_with_what_still_rings()
         !is_silent(&read(&place.file())[..1_000]),
         "it begins with a note"
     );
-}
-
-#[test]
-fn what_nobody_may_hear_is_silent_in_it_too() {
-    let place = Place::new("agent");
-    let mut muted = Copy::new(true);
-    muted.keep(1, &place.file());
-    muted.open.play().unwrap();
-    muted.ask(48_000);
-    muted.until("done");
-    assert!(is_silent(&read(&place.file())));
 }
 
 #[test]
@@ -304,7 +293,7 @@ fn it_says_no_in_words_and_leaves_what_was_there() {
     let (first, second) = (place.0.join("1.wav"), place.0.join("2.wav"));
     assert_eq!(muted.keep(1, &first)["ok"], true);
     no(&mut muted, 1, &second, "still keeping");
-    muted.open.play_aloud().unwrap();
+    muted.open.play().unwrap();
     muted.ask(48_000);
     muted.until("done");
     assert_eq!(muted.keep(1, &second)["ok"], true);
@@ -320,7 +309,7 @@ fn if_it_cant_be_whole_there_is_no_file_and_the_song_goes_on() {
         let place = Place::new(if stops { "stops" } else { "rate" });
         let mut muted = Copy::new(true);
         muted.keep(5, &place.file());
-        muted.open.play_aloud().unwrap();
+        muted.open.play().unwrap();
         muted.ask(10_000);
         let says = if stops {
             muted.open.close_speakers();
@@ -348,7 +337,7 @@ fn another_device_with_the_same_rate_goes_on_in_the_same_file() {
     let place = Place::new("device");
     let mut muted = Copy::new(true);
     muted.keep(1, &place.file());
-    muted.open.play_aloud().unwrap();
+    muted.open.play().unwrap();
     muted.ask(24_000);
     let tried = muted.device.tried();
     muted.device.switch(2, RATE);

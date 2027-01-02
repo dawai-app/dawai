@@ -2,7 +2,7 @@ import type { Place } from "../graph/places.ts";
 // What can be given to a track, and recordings: those in the song and those on their way in.
 import type { Wave } from "../../link/listen.ts";
 import type { Setting } from "./graph.ts";
-import type { PickedFolder, SoundInFolder } from "../../link/messages.ts";
+import type { PickedFolder, RowInFolder, SoundInFolder } from "../../link/messages.ts";
 import type { Wrong } from "./song.ts";
 
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
@@ -29,8 +29,8 @@ export type Tail = "keep" | "wrap";
 
 /** What a track is given: a sound that comes with dawai, or a recording of the song. */
 export type Given = { sound: string } | { sample: string };
-/** What can be listened to: that, or a sound in a folder that a person picked, by its number. */
-export type Heard = Given | { in_folder: number };
+/** What can be listened to: that, a sound in a folder that a person picked or a saved instrument rack, by its number. */
+export type Heard = Given | { in_folder: number } | { saved: number };
 /** A sound file that dawai has just brought in from a folder: one edit puts it in the song. `same`: the recording that has it
  *  already. `name`: what it would be called. */
 export interface FromFolder { file: string; name: string; same?: string }
@@ -67,23 +67,29 @@ export interface BrowserActs {
   /** "Save to browser", and taking a saved rack out again. Only from a dawai that saves racks. */
   saveRack?: (rack: string) => void;
   removeSavedRack?: (saved: number) => Promise<{ wrong?: string; gone?: boolean } | void>;
+  /** Only from a dawai that can also replace a saved rack and play one. It answers as `renameMacro` does. */
+  renameSavedRack?: (saved: number, name: string) => Promise<Wrong>;
 }
 
 /** A sound from a folder on its way into the song. `done`: how much dawai has of it, from 0 to 1. `landing`: the edit that
  *  adds it is on its way, so it can't be cancelled. `wrong`: why it didn't come. */
 export interface FromAFolder { name: string; done?: number; waits?: boolean; landing?: boolean; wrong?: string }
-/** What the Mac's dialog came to: the folder's number, or why not, or nothing if nothing was chosen. */
-export interface Picking { folder?: number; wrong?: string; fix?: string }
+/** What the Mac's dialog came to: the folder's number and what it's called, or why not, or nothing if nothing was chosen. */
+export interface Picking { folder?: number; name?: string; wrong?: string; fix?: string }
 
+/** What's right in one folder: `all` rows, the folders in it first. One that isn't asked for yet is undefined. */
+export interface FolderRows { rows: readonly (RowInFolder | undefined)[]; all: number }
+/** What's shown of the folders: what's found for `for`, or those that stand open, and of which pages rows are in sight. */
+export type FoldersWant = { for: string; open?: undefined; pages?: undefined } | { for?: undefined; open: readonly string[]; pages: readonly (readonly [string, number])[] };
 /** The folders of sounds that a person picked. `list` is missing until dawai has said it, and `wrong` and `fix` are what's wrong
- *  with it. `opened`: the folder whose sounds are shown. `found`: the rows of what was asked for, by folder and search.
- *  `unpicked`: why a folder wasn't taken. */
+ *  with it. `tree`: what's in each folder that stands open, by its key, see link/folder-keys.ts. `found`: the rows a search
+ *  found. `unpicked`: why a folder wasn't taken. */
 export interface FoldersState {
   list?: readonly PickedFolder[];
   wrong?: string;
   fix?: string;
-  opened?: number;
-  found?: { folder?: number; for: string; sounds: readonly SoundInFolder[]; all: number; notRead: number };
+  tree: ReadonlyMap<string, FolderRows>;
+  found?: { for: string; sounds: readonly SoundInFolder[]; all: number; notRead: number };
   lengths: ReadonlyMap<number, number>;
   coming: ReadonlyMap<number, FromAFolder>;
   refused?: { folder: number; text: string };
@@ -94,11 +100,10 @@ export interface FoldersActs {
   canPick: boolean;
   /** Connects, and gives back what says that it isn't shown any more. */
   use: () => () => void;
-  show: (want?: { folder?: number; for: string }) => void;
+  show: (want?: FoldersWant) => void;
   more: () => void;
   screen: (sounds: number[]) => void;
-  enter: (folder: number) => void;
-  back: () => void;
+  open: (folder: number) => void;
   lookAgain: (folder: number) => void;
   readAll: () => void;
   remove: (folder: number) => Promise<boolean>;

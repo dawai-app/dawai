@@ -140,7 +140,7 @@ impl Tried {
         Act::GiveBack { node, setting }
     }
 
-    /// Plays on up to this many bars, and answers at once with what this gives for a player and its loop. Gives all that landed.
+    /// Plays on up to this many bars, or until the song stops, and answers at once with what this gives for a player and its loop. Gives all that landed.
     pub fn plays_on(&mut self, bars: f64, answer: impl Fn(usize, u64) -> Went) -> Vec<Landed> {
         let to = (bars * SAMPLES as f64) as i64;
         let mut all = vec![];
@@ -151,7 +151,7 @@ impl Tried {
                     all.extend(self.stage.loop_came(id, went, &finds));
                 }
             }
-            if self.stage.played() >= to {
+            if self.stage.played() >= to || !self.stage.is_playing() {
                 return all;
             }
             let next = (self.stage.played() + 480).min(to);

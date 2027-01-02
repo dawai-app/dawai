@@ -195,7 +195,7 @@ fn only_what_can_stand_there_makes_a_name_unclear() {
 }
 
 #[test]
-fn a_section_can_share_a_name_with_a_row_or_a_section_only() {
+fn a_section_can_share_a_name_with_a_track_a_row_or_a_section() {
     let mut song = small();
     let made = &mut song.made;
     let hook = section(made, "Hook", 32.0);
@@ -209,20 +209,48 @@ fn a_section_can_share_a_name_with_a_row_or_a_section_only() {
     assert_eq!(can(Some(verse), "Row 1"), Ok(()));
     assert!(names.can_call_a_new(Kind::Row, "Row 1").is_err());
     assert_eq!(names.can_call_a_new(Kind::Section, "Row 1"), Ok(()));
-    // A new track, macro, player or sample.
-    for is in [None, Some(song.bass), Some(song.energy)] {
+    // A track, new or renamed. Another track's name stays taken.
+    assert_eq!(names.can_call_a_new(Kind::Track, "hook"), Ok(()));
+    assert_eq!(can(Some(song.bass), "hook"), Ok(()));
+    assert_eq!(can(Some(verse), "Bass"), Ok(()));
+    assert!(names.can_call_a_new(Kind::Track, "Bass").is_err());
+    assert!(names.can_call_a_new(Kind::Track, "Row 1").is_err());
+    // A new macro, player or sample.
+    for is in [None, Some(song.energy)] {
         let no = can(is, "hook").unwrap_err().to_string();
         let says =
             format!("There's already a section called Hook ({hook}) at 9|1. Use another name.");
         assert_eq!(no, says);
     }
-    let no = can(Some(verse), "Bass").unwrap_err().to_string();
-    let says = format!(
-        "There's already a track called Bass ({}). Use another name.",
-        song.bass
-    );
-    assert_eq!(no, says);
     assert!(can(Some(verse), "Energy").is_err());
+}
+
+#[test]
+fn a_name_alone_is_the_track_though_sections_have_it_too() {
+    let mut song = small();
+    let made = &mut song.made;
+    let (first, second) = (section(made, "Bass", 32.0), section(made, "bass", 64.0));
+    assert_eq!(found(made, "Bass"), song.bass);
+    assert_eq!(found(made, "bass/filter"), song.filter);
+    assert_eq!(found(made, "bass@1"), song.answer);
+    let names = Names::new(made.song().records());
+    assert_eq!(names.name(song.bass), "Bass");
+    assert_eq!(names.name(first), "section@9");
+    assert_eq!(names.name(song.filter), "Bass/Filter");
+    assert_eq!(
+        names.too(&[first, second]),
+        "There are sections Bass too: section@9, section@17"
+    );
+    // After a dot, what has that part counts.
+    let at = Some(Of::Field("at"));
+    let one = Names::new(made.song().records()).find("bass.level");
+    assert_eq!(one.unwrap().id, made.own(song.bass, Part::Level));
+    assert!(refused(made, "bass.name").contains("could be 3 things"));
+    assert_eq!(names.find("section@9.at").unwrap().part, at);
+
+    // A row, or a second track, with the name is as unclear as before.
+    made.make(Kind::Row, [("name", "Bass".into()), ("order", 2.0.into())]);
+    assert!(refused(made, "bass").contains("could be 4 things"));
 }
 
 #[test]
@@ -532,4 +560,46 @@ fn a_free_name_is_the_same_wherever_its_asked_for() {
         );
     }
     assert!(taken > 10, "{taken}");
+}
+
+/// Every place that takes a name either takes the one that can stand there, or asks.
+#[test]
+fn a_clip_and_a_node_of_one_name_are_never_guessed_between() {
+    let mut song = small();
+    let made = &mut song.made;
+    // A node with the name of a clip on the timeline, and of one in the grid.
+    let at = made.node(song.bass, "filter", "Answer");
+    let row = made.node(song.bass, "filter", "Idea");
+    for (name, clip, node) in [
+        ("bass/answer", song.answer, at),
+        ("bass/idea", song.idea, row),
+    ] {
+        let names = Names::new(made.song().records());
+        let part = |part| Thing {
+            id: node,
+            part: Some(part),
+        };
+        assert_eq!(
+            names.find(&format!("{name}.cutoff")),
+            Ok(part(Of::Setting("cutoff")))
+        );
+        let of_clip = names.find(&format!("{name}.loop"));
+        assert_eq!(of_clip.map(|thing| thing.id), Ok(clip));
+        for asked in [name.to_string(), format!("{name}.name")] {
+            let no = names.find(&asked).unwrap_err().to_string();
+            assert!(no.contains("could be two things"), "{no}");
+            assert!(no.contains(&format!("({clip})")), "{no}");
+            assert!(no.contains(&format!("({node})")), "{no}");
+        }
+        let only = |kind| names.find_one_of(name, &[kind]).map(|thing| thing.id);
+        assert_eq!(only(Kind::Clip), Ok(clip));
+        assert_eq!(only(Kind::Node), Ok(node));
+        for id in [clip, node] {
+            assert_eq!(
+                names.find(&names.name(id)).map(|thing| thing.id),
+                Ok(id),
+                "{id}"
+            );
+        }
+    }
 }

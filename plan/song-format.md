@@ -26,7 +26,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 
 | Kind | Letter | Fields |
 |---|---|---|
-| **song** | `song` | name, key (a note and one of seven modes, such as "F minor" or "D dorian", or nothing), aim (loudness target, in LUFS), about (a [short text about the song](#the-text-about-the-song), or nothing) |
+| **song** | `song` | name, key (a note and one of seven modes, such as "F minor" or "D dorian", or nothing), aim (loudness target, in LUFS), about (a [short text about the song](#the-text-about-the-song), or nothing), end ([where the song ends](#the-songs-end), or nothing) |
 | **tempo** | b | at, bpm, then (`hold` or `line` to the next). A `line` is straight against beats, not time: halfway there in beats, the tempo is halfway too |
 | **signature** | g | at, top, bottom. It always starts a new bar, so the bar before may be short |
 | **section** | s | at, name. It lasts until the next |
@@ -51,6 +51,17 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 - **Empty means the field isn't there.** The tools and the window take it away when the text is empty or only spaces, and turn other line ends into `\n`.
 - **An older copy of dawai refuses a song that has one,** with the message that it's from a newer dawai, and changes nothing in it. A song that never had one opens there as before. Once the text is taken away and `song.jsonl` is saved without it, the song opens there again, but that copy can't undo those changes or anything before them.
 - **dawai never writes one by itself.** New songs and First song begin without one.
+
+### The song's end
+
+`end` is a place on the timeline that a person or an agent sets (#2074). Without one, the song ends where its last clip on the timeline does. Playing stops there, and a file of the whole song is exactly that long ([core.md](core.md#the-engine)).
+
+- **Nothing on the timeline is played after it.** A clip that goes on past it is cut there, as if it ended there. [core.md](core.md#the-engine) has what that means for notes, automation, launched clips and players. The clips themselves aren't changed, so they're whole again once it's taken away.
+- **It's after the start of the song,** by at least one tick. It can be before the last clip ends, exactly there or later. A later one makes the song longer, with silence. An end alone doesn't make a song: with nothing on the timeline there's still nothing to export.
+- **It's one field, not there until somebody sets it,** and dawai never sets or moves it by itself. Undo, the log and saving work as for any other field. Its undo gives back what was heard, as for a tempo.
+- **It moves along with bars that are put in or taken out,** as what's written there does. If its own bar is taken out it's at the join, and if that's the start of the song it's gone.
+- **One function says where the song ends,** for exporting, measuring, `look` and whoever else asks: `Records::ends_at` in `song`. `Records::plays_at` says from where to where a clip is played. Where the last clip ends is a question of its own, `Records::last_clip_ends`.
+- **An older copy of dawai refuses a song that has one,** as it does one with [a text about it](#the-text-about-the-song), and changes nothing in it. Once it's taken away and the song is saved, it opens there again, without the history from before that. A song without one is saved byte for byte as it was before there were any.
 
 ### Racks
 
@@ -94,7 +105,7 @@ A rack is a name round nodes that are next to each other on one track. It's only
 - **In a file, `800.0` is a number and `800` is a count.** So a line of the history says what it holds even if the node it's about is gone. A field that holds something else than usual says what, such as `{"id":"a3"}` for the recording in a setting. When a song is read, a whole number is also taken where only a number fits.
 - Settings, amounts and curve values are rounded to six significant digits as they come in, so what's shown is what's stored. Times, counts and seeds are whole numbers and never rounded.
 - **Every song has a tempo and a signature at the start,** which can be changed but not removed. There's at most one of each at any time.
-- A curve holds its first value before its first point, and its last value after its last. The song ends where its last timeline clip ends.
+- A curve holds its first value before its first point, and its last value after its last. [The song's end](#the-songs-end) is where somebody set it, or where its last timeline clip ends.
 
 ## Tracks and patches
 
@@ -156,14 +167,16 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - **Whatever didn't fit is told,** each thing.
 - **Only like for like:** a source for a source, an effect for an effect, a control for a control. A box can't take the place of what isn't one, or the other way round. A track's own nodes and a `feed` can't be swapped. In a Notes box, only one that may be in a box can come.
 - A source that plays notes, put where there's no Notes box, gets one round it. What it was connected to is then connected to the box.
-- **A source's level is set too,** by hand and by an agent that gives none, and its curves move by as much, so that it's no louder than the old one was and never above its own level. When a track's whole instrument is replaced, what's in a rack that's off doesn't count as heard. Only if all of it was in that rack does it count, because the new one goes in there too and is heard once the rack is on. The curves move also when the agent gives a level. By hand, a name that dawai gave becomes the new one's.
+- **A source's level is set too,** by hand and by an agent that gives none, and its curves move by as much, so that it's no louder than the old one was and never above its own level. If the level is off and only an envelope lifts it, say, the lift gets smaller instead (#1593). So does one that goes past the top of the range. A number that a curve in the arrangement covers doesn't count, but goes down far enough to be no louder once the curve is removed. Of a macro that's half up, only half counts (#2226). When a track's whole instrument is replaced, what's in a rack that's off doesn't count as heard. Only if all of it was in that rack does it count, because the new one goes in there too and is heard once the rack is on. A Level or a Drive in the old Notes box that was turned down counts too, but not what a Filter there took away. The curves move also when the agent gives a level. By hand, a name that dawai gave becomes the new one's.
 
 **Swapping a track's instrument** takes away every source on the track, with what's in it, and puts a new sound there: one source, or whatever else the one who asks adds, such as a sound with a file. It goes into whatever got sound from the old ones, so the track's effects stay, and a sound that went two ways still does.
 
 - **An effect that only some of the sources went through goes with them,** unless sound from another track comes through it too. It was part of that sound. With one source, all effects stay.
 - A control on the track that moved only things that went goes too.
-- **If a saved rack comes instead, every rack with one of the old sources in it goes whole,** with its effects. Sound from another track that went through one of those effects goes on to where that led. The new rack stands by itself, and in no other.
-- The clips stay. The answer names each source, effect and control that went, and which other tracks lost a trigger.
+- **What stays and was triggered by something that went is triggered by the new sound instead,** on any track (#2224). A Follow or a compressor that held a pad down with the old kick goes on doing that. One that heard only some of the old sound, such as the Kick of a kit, hears what has the same name in the new one. If that isn't there, it hears all of the new sound, and the agent is told: too much held down is better than suddenly too little. What would feed back into itself isn't joined, and one that hears nothing of the new sound then has lost its trigger, which is told too.
+- **The new one is no louder than the old one was heard,** also behind a Filter in its Notes box (#2223): [core.md](core.md) says how that's measured.
+- **If a saved rack comes instead, every rack with one of the old sources in it goes whole,** with its effects. Only what sound from another track goes through stays there, and the controls there that move anything on the track that it goes through, also outside the rack: without a limiter, that sound could suddenly be louder (#1948). So do its controls that move anything on another track, such as an LFO that holds a pad down (#2214). The new sound doesn't go through what stays, but to where the old rack led. The new rack stands by itself, and in no other.
+- The clips stay. The answer names each source, effect and control that went, what stayed of an old rack, and which other tracks lost a trigger.
 
 **Copying a track** makes everything on it again with new ids: its nodes with what's in them, clips, notes and curves. What named one of them names the copy. The copy comes right after the first, with a name and a colour of its own.
 
@@ -203,7 +216,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - **Empty bars hold the value from just before the place.** A line that goes across stops there, holds, and goes on after them. One that arrives exactly there gets a point there too. That's so for the tempo as well. A line between whole numbers is cut into its steps, so that each one still comes at its own moment.
 - **A fill is never held in empty bars,** also not one that ends exactly at the place. One that goes across ends there, and the rest of it goes. `song` doesn't know which switch is a fill, so whoever asks says it. Any other switch, such as a mute, holds as every line does.
 - **A clip across the place** is split, with its players on the first part, and that's told.
-- **When bars are taken out, what was in force where they end is in force at the join:** tempo, signature and section. So a section that begins in them and goes on keeps its name, and one that ends with them goes. A section also ends where the last clip does. If the first bars go, the first tempo and signature get those values.
+- **When bars are taken out, what was in force where they end is in force at the join:** tempo, signature and section. So a section that begins in them and goes on keeps its name, and one that ends with them goes. A section also ends where the last clip does, or at an end that's set for the song if that's later. If the first bars go, the first tempo and signature get those values.
 - **Automation at the join is a jump,** and so is the tempo: a `hold` one tick before. No point goes in where the value is the same.
 - **A fill that goes across all of the bars** goes on, shorter. One that began in them goes as a whole: it would catch another moment than it was made for. If one ends at the join and another begins there, it's pressed again.
 - **A clip whose beginning goes** is trimmed, and stays the same clip with its players. One that's cut in its middle becomes two.
@@ -258,15 +271,17 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 ## Saving
 
-A song is a folder, `Name.dawai`:
+A song is a folder, `Name.dawai`. **A song's name is its folder's name** ([below](#a-songs-name-and-its-folder)). What's in it:
 
 | File | What's in it |
 |---|---|
 | `history.jsonl` | Every edit, one line each, added at the end. **This is written first.** Its first line gives the format's version and the edit it starts after |
-| `people.json` | Everyone who has changed the song, and every agent that has looked at it: permanent id, name, names they had before, and whether they're a person or an agent. For an agent, also the oldest change it hasn't seen, or the next number if it has seen them all. 0 if that isn't known. A second number says up to which change it isn't known what the agent has seen, 0 as a rule |
+| `people.json` | Everyone who has changed the song, and every agent that has looked at it: permanent id, name, the names an agent had before, and whether they're a person or an agent. For an agent, also the oldest change it hasn't seen, or the next number if it has seen them all. 0 if that isn't known. A second number says up to which change it isn't known what the agent has seen, 0 as a rule |
 | `song.jsonl` | The song, one record a line. Its first line gives the format's version, the last edit it includes and how many records follow, so a file that lost its end is noticed |
 | `numbers.json` | How far the counts are taken, for changes and for ids |
+| `name.json` | What the folder was called when that was last the song's own name too: `{"folder":"Rain"}`. An older dawai doesn't look at it, and a song from before it has none |
 | `in-use` | Nothing. Whoever holds the system's lock on it has the song open. The other files are swapped for new ones, so a lock on those would protect nothing |
+| `beside.jsonl` | Lines for History that are no change to the song, such as that an agent saved a rack to the browser: after which change, when, who, and what the agent was called then. The newest 200. It's only there once there has been one |
 | `samples/` | Audio, named by a fingerprint of its contents, so the same sound is stored once. The ending says what's in the file, such as `.wav` or `.flac`, so other programs can open it |
 
 - Each edit is on disk within a second. `song.jsonl` is written beside the old one, then swapped in. That's once a minute at most, and when the song is closed: the history keeps the edits safe, and `song.jsonl` only makes opening quick.
@@ -286,7 +301,12 @@ A song is a folder, `Name.dawai`:
 - **A new agent is on disk before its first look is answered,** in dawai's own list. Otherwise a crash would make it new again, and everything it had missed would count as seen. The song gets it before the agent's first change. If a crash comes before that, what it has seen isn't known, and it has to look again.
 - **Someone new and a new name are written before their change is.** How far an agent has seen is written once a minute at most, and when the song is closed. So after a crash it may be told something twice.
 - **A person's id starts with `p` and an agent's with `a`.** Whoever is in the history and not in `people.json` is put back with their id for a name, and dawai's own list gives them theirs. If that hasn't got it either, the person is told. So a song from before there was a `people.json` opens like any other.
-- If `people.json` can't be read, the song opens and says so. The file as it was found stays beside the new one, as `people-unread-1.json`.
+- **A person can change the name that goes with their songs,** and their earlier names don't stay ([#691](https://github.com/dawai-app/dawai/issues/691)): they may not want their real name passed on. Nobody is looked up by them, because a person is known by their id, which stays. So for a person, also one from another Mac, the names before are always empty. An older dawai may have put one there: it's dropped when the song is opened, and the file is written at once. An agent's stay, because they go on working.
+- **The new name is in `person.json`, with dawai's own files, before it's in a song.** If it can't be written there, nothing changes and the person is told why. The song that's open gets it at once, and any other when it's next opened. What was already passed on, and backups, still have the old one.
+- If `people.json` can't be read, the song opens and says so. The file as it was found stays beside the new one, as `people-unread-1.json`. **But not once the person at this Mac has changed their name,** which `person.json` says as `renamed`: their old one could be in it. Then opening a song keeps none, and removes those that are there.
+- **A line in History that's no change** is never in the history's own file: an older dawai would refuse the song ([#1957](https://github.com/dawai-app/dawai/issues/1957)). It's in `beside.jsonl`, such as `{"after":412,"date":1798453200000,"who":"a7","name":"Moss","saved_rack":"Growl 2"}` after a first line `{"dawai":"beside","version":1}`. An older dawai doesn't look at that file and leaves it. The line takes no number and undo passes over it. A copy that dawai makes starts without any, as its history does. A person's name is never in one.
+- **Nothing in `beside.jsonl` keeps a song from opening.** If it's damaged, the person is told, and the file as it was found stays as `beside-unread-1.jsonl`. If a newer dawai wrote it, or the disk can't read it, nothing is shown from it and nothing is written to it: new lines last until the song is closed. A kind of line that this dawai doesn't know stays as it was written, and isn't shown.
+- **It's written by the thread that saves the song,** at once, whole beside the old one and swapped in, after the changes that were handed over before. If that fails, no change waits for it, and it's tried again every second.
 - **What a crash left isn't trusted to be on disk.** It can be read, and even be called synced, and still be gone after a power cut. So if the history has edits that `song.jsonl` hasn't got yet, opening writes the history anew and swaps it in, before anything counts as saved.
 - **Each edit in the history gives the one before it,** so a missing piece is noticed. Opening also goes back through the history from the song as it was saved. What doesn't fit isn't this song's history. Tidying writes these anew.
 - If the history can't be read, the song still opens, and says so. The newest part that fits is kept, and what's older is too old to undo. Edits that `song.jsonl` hasn't got yet are done first. The file as it was found stays beside the new one, as `history-unread-1.jsonl`, and is never written over.
@@ -299,6 +319,19 @@ A song is a folder, `Name.dawai`:
 - **A recording is on disk before the edit that uses it.**
 - A sample's file goes only when neither the song nor its history uses it. So far none ever goes ([#619](https://github.com/dawai-app/dawai/issues/619)).
 - A new setting on an old node has to start at a value that keeps old songs sounding the same. [node-files.md](node-files.md) has the rule.
+
+### A song's name and its folder
+
+The song has its name in its own record, and so has its folder. They're one name ([#2159](https://github.com/dawai-app/dawai/issues/2159)), and differ only while a song that was renamed is open.
+
+- **A rename in dawai is an ordinary edit,** for people and agents alike. dawai shows the new name at once. The folder gets it when the song is closed or dawai quits, and is never moved while the song is saved there.
+- **When a song is opened and the two differ,** `name.json` tells who changed theirs. If the folder is still called that, or there's no such file, the song was renamed in dawai: its name wins, and the folder follows before the song is open. If the folder is called something else, somebody renamed it in Finder, and that wins: the song gets the name as a change by dawai itself (`d1`), which anyone can undo and which nobody's ⌘Z takes for their own.
+- **If the folder can't have the song's name,** because something beside it has that, no file can be called that, or a link in the songs folder leads to it, the song gets the folder's name when it's next opened, and the person is told. What was there isn't touched.
+- **No folder is ever moved onto anything,** also not onto an empty folder. The Mac looks and renames in one step. On a disk that can't do that, and wherever dawai can't be sure, the folder keeps its name and the person is told. A wrong name is small, and a lost song isn't.
+- **The order is:** the song is closed; `last-song.json` has both places, if it's the song that was open last; the folder is renamed, with the lock on `in-use` held; `name.json` has the new name; `last-song.json` has the new place alone. After a crash between any two the next opening finds the song and does the rest. If a step before the renaming fails, such as on a full disk, nothing is moved.
+- **A closed song that's renamed in Files** (#2262) gets its new name as if in Finder: only the folder is renamed, in the same order. If there's no `name.json`, or it already has the new name, the folder's old name is written there first, and nothing is moved if that fails. So the song takes the new name when it's next opened.
+- **Something that's wrong with a song comes first:** if it opens with a note, or can't be saved, neither name is touched.
+- **With `--song` the folder keeps its name,** because whoever started dawai gave it.
 
 **A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list.
 
@@ -314,6 +347,43 @@ The person's name starts as the Mac account's, and they can change it. It's one 
 - So far a file has nodes, entries and cables. Recordings beside it, each with a line saying where it came from, come when a sound needs one.
 - **A file is right if a new song takes it.** If not, dawai says which line is wrong. It writes down every setting that matters to the sound, also one at its starting value.
 - `crates/dawai/tests/sounds.rs` plays every file, and holds them all to how loud the first press may be.
+
+### Versions
+
+A version is the whole song as it was at one change ([#2259](https://github.com/dawai-app/dawai/issues/2259)). The owner: "a version is just a version", and none is lost or rewound.
+
+```
+versions/3/song.jsonl     the song, in the form of its own file
+versions/3/version.json   {"dawai":"version","version":1,"change":412,"date":1798453200000,"who":"a7","called":"Moss","name":"Warmer bass","from":2,"bytes":51234,"sum":"9f86d0…"}
+```
+
+- **The small file** has the song's newest change in it, when it was made and by whom. `called` is what an agent was called then, and is never there for a person. `name` is missing until it has one: then it's called by its number. `from` is the version the song had grown from, which nobody is shown yet. `bytes` and `sum` are how long its song file is and that file's SHA-256, so damage is noticed.
+- **Once it's made, nothing in a version changes but its name.** For that the small file is written beside and swapped in. dawai never removes a version, and a new one gets the number after the highest there is, also counting those it can't read.
+- **A damaged one, or one from a newer dawai, is listed as that** and never touched. The list looks at the small file and how long the song file is. The fingerprint is compared whenever a version's song is read.
+- **It has the song with what still waits to land,** but not what's only played, and no private try.
+- **The thread that saves makes it,** so neither the song nor the sound waits. Whoever asked hears when it's on the disk, or why it couldn't be. Edits that come after the asking aren't in it. Closing the song finishes what was asked.
+- **The order is:** every change up to then is in the history, on disk; both files are written in `versions/new` and synced, and so are their names; that folder gets its number; the names in `versions/` are synced. Only then is anyone told. After a crash it's there whole or not at all, and what's left in `versions/new` goes at the next opening. A failed step leaves the song and the other versions as they were.
+- **It shares the song's recordings.** Each is on disk before the edit that uses it, and so before the version. **A recording that any version uses is never cleared away** ([#619](https://github.com/dawai-app/dawai/issues/619)).
+- **Which version the song is on** isn't written down. It's the one with the newest change, of those the song has. So it's the same after a restart.
+- **Whether it has changed since** is told by comparing, record by record, with the song in that version. The thread that saves keeps that up as changes are saved, and looks only at the records they touch. So an edit and its undo is no change. The song's own name doesn't count. If that version can't be read, the song counts as changed.
+- **With nothing changed, none is made,** and the answer says which version has it. That one is read and compared first. If it turns out to be damaged, a new one is made.
+- **An older dawai** opens a song that has versions, and leaves them alone.
+- If someone deletes the newest version's folder in Finder, its number can come again.
+
+### Coming: songs as projects
+
+Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). Until then it's as above, and whoever builds a part moves its lines there. Nothing in the files above changes for it.
+
+**Opening a version** ([#2260](https://github.com/dawai-app/dawai/issues/2260)). [Versions](#versions) are made already.
+- **Opening one is one ordinary change,** with one line in History and one Undo. It brings back everything but the song's name. Work that's in no version yet is made one first. If that can't be written, nothing is opened.
+- Agents' changes that still wait are taken out first, and the agents are told. They're in the version that was just made, and Undo doesn't bring them back.
+- Undo never touches a version. Which version the song is on goes back with it.
+- Which version was opened is a line in `beside.jsonl`, so an older dawai can still open the song.
+
+**Save as** ([#2266](https://github.com/dawai-app/dawai/issues/2266)) makes a song of its own and brings everything along: History, Undo, people, versions, and every recording that one of them or a private try needs. It takes the place of the copy that starts with an empty history.
+- The recordings are copied first, while everybody goes on. Then the thread that saves stops at one change, copies the song's own files, gives the new folder its name, locks it and goes on there. Only then does it let go of the old one. So no change is ever in neither, and the music plays on.
+- If it fails or is cancelled, the person is in the old song as if nothing had been, and the half copy goes. 1 GB of the disk stays free.
+- It also works when the old song can't be saved. It says which recordings couldn't come along.
 
 ### A saved rack
 

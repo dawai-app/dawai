@@ -11,6 +11,10 @@ use serde_json::{Value, json};
 mod about;
 #[path = "common/agent.rs"]
 mod agent;
+#[path = "together/albums.rs"]
+mod albums;
+#[path = "together/anywhere.rs"]
+mod anywhere;
 #[path = "together/became.rs"]
 mod became;
 #[path = "together/chosen.rs"]
@@ -37,6 +41,8 @@ mod picks;
 mod players;
 #[path = "together/ramp.rs"]
 mod ramp;
+#[path = "together/renames.rs"]
+mod renames;
 #[path = "together/restart.rs"]
 mod restart;
 #[path = "together/rewrites.rs"]
@@ -47,6 +53,8 @@ mod songs;
 mod still_heard;
 #[path = "together/swapped.rs"]
 mod swapped;
+#[path = "together/versions.rs"]
+mod versions;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
 use agent::{Agent, number, opens, person, song};

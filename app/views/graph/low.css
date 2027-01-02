@@ -1,4 +1,4 @@
-/* The low graph: see low.tsx. The patch and a device's panel, drawn tight: each box's knobs in one row. */
+/* The low graph: see low.tsx. Its devices are the large graph's: only the room round them is less. */
 .graph-low { display: contents; }
 .graph-low .lane { border-radius: 0; }
 /* 16 at the top: a cable that passes boxes runs that high above them. */
@@ -8,11 +8,11 @@
 .graph-low .patch .chain { gap: 26px; }
 .graph-low .patch .stack { gap: 20px; }
 .graph-low .patch .stack.beside { margin-left: 26px; }
-.graph-low .patch .node > [data-item] { min-height: 28px; padding: 2px 8px; }
-.graph-low .patch .node .knobs { max-width: none; flex-wrap: nowrap; gap: 1px; padding: 0 4px 4px; }
-.graph-low .patch .node .knob.small { width: 56px; }
-.graph-low .patch .node .knob .name { font-stretch: var(--width-narrow); }
-.graph-low .patch .node > .button { margin: -4px 0 2px 2px; }
-.graph-low .graph-end { width: 160px; gap: 5px; padding-bottom: 6px; }
 /* What's said under a device's name stands clear of the ring round "‹ Bass's sound". */
 .graph-low .box-panel > p { margin: 6px 0 0; }
+/* A narrow bar: "Group into rack" is the first to go, whole, as its menu and Cmd G do the same. A long track name is cut
+   short after it, and "+ Add", the zoom and "Hide" always stay. The width is the button's. */
+.editor .bar .track-name { flex-shrink: 1; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor .bar .bar-end > * { flex-shrink: 0; }
+.editor .bar [data-groups] { flex: 0 1000 132px; min-width: 0; container-type: inline-size; }
+@container (width < 132px) { [data-groups] > button { visibility: hidden; } }

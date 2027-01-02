@@ -1,0 +1,117 @@
+// The folders of sounds as a tree in the browser's list. Each opens in its place: the folders in it, then its sounds. What's
+// open is one long list of rows, each ROW high. Only those near what's in sight are drawn, with empty room for the others,
+// and only their pages are asked of dawai, so a folder with many thousands of sounds opens as quickly as a small one.
+import { useLayoutEffect, useMemo, useState, type RefObject } from "react";
+import { fromKey, keyOf } from "../../link/folder-keys.ts";
+import type { PickedFolder, SoundInFolder } from "../../link/messages.ts";
+import type { FoldersHere } from "../model.ts";
+import { endNotes } from "./folders.tsx";
+
+/** How high a row is, as the CSS has it. */
+const ROW = 28;
+/** How many rows are drawn above and below those in sight, so that the keyboard and a quick scroll have somewhere to go. */
+const SPARE = 40;
+const PAGE = 200;
+
+/** `id`: of its `li`. `up`: the key of the folder it stands in, and `at` its place there. `parent`: that folder's row. */
+type In = { up: string; at: number; parent: string; depth: number };
+export type Entry =
+  | { is: "picked"; id: string; key: string; folder: PickedFolder; open: boolean }
+  | ({ is: "inner"; id: string; key: string; name: string; sounds: number; open: boolean } & In)
+  | ({ is: "sound"; id: string; file: SoundInFolder } & In)
+  | ({ is: "gap"; many: number } & In) // not asked for yet
+  | { is: "note"; id: string; parent: string; depth: number; text: string };
+/** What's drawn, in order: a row, or the room of those that aren't. */
+export type Drawn = Exclude<Entry, { is: "gap" }> | { is: "room"; key: string; many: number };
+
+const rowsOf = (e: Entry) => (e.is === "gap" ? e.many : 1);
+
+export function entriesOf(folders: Pick<FoldersHere, "list" | "tree">, inside: readonly string[]): Entry[] {
+  const open = new Set(inside), all: Entry[] = [];
+  const walk = (key: string, parent: string, depth: number) => {
+    const node = folders.tree.get(key), { folder, names } = fromKey(key);
+    if (!node) return;
+    // While a folder is first read, two pages may have the same row. It stands once.
+    const had = new Set<string>();
+    let from: number | undefined;
+    const gap = (to: number) => {
+      if (from !== undefined) all.push({ is: "gap", up: key, at: from, many: to - from, parent, depth });
+      from = undefined;
+    };
+    for (let at = 0; at < node.all; at++) {
+      const r = node.rows[at];
+      // This window doesn't ask for songs yet, so none comes (#2253).
+      if (r && "song" in r) { gap(at); continue; }
+      const id = r && ("inner" in r ? `inner-${r.inner}` : `sound-file-${r.sound}`);
+      if (!r || had.has(id!)) { from ??= at; continue; }
+      gap(at);
+      had.add(id!);
+      if ("sound" in r) all.push({ is: "sound", id: id!, file: r, up: key, at, parent, depth });
+      else {
+        const its = keyOf(folder, [...names, r.name]), opened = open.has(its);
+        all.push({ is: "inner", id: id!, key: its, name: r.name, sounds: r.sounds, open: opened, up: key, at, parent, depth });
+        if (opened) walk(its, id!, depth + 1);
+      }
+    }
+    gap(node.all);
+  };
+  for (const f of folders.list ?? []) {
+    const key = keyOf(f.folder, []), opened = open.has(key), id = `folder-${f.folder}`;
+    all.push({ is: "picked", id, key, folder: f, open: opened });
+    if (!opened) continue;
+    walk(key, id, 1);
+    endNotes(f).forEach((text, n) => all.push({ is: "note", id: `note-${f.folder}-${n}`, parent: id, depth: 1, text }));
+  }
+  return all;
+}
+
+/** The rows to draw of those from `lo` to `hi`, and the ones that stay drawn wherever they are: the picked folders, and what
+ *  `pinned` names with the folders they stand in. `pages`: of the rows in that stretch, by folder. */
+export function drawnOf(entries: readonly Entry[], lo: number, hi: number, pinned: ReadonlySet<string>) {
+  const keep = new Set(pinned);
+  for (const e of entries) if (e.is !== "gap" && e.is !== "picked" && pinned.has(e.id)) keep.add(e.parent);
+  const drawn: Drawn[] = [], pages = new Map<string, [string, number]>();
+  let from = 0, room = 0;
+  const empty = () => {
+    if (room) drawn.push({ is: "room", key: `room-${from}`, many: room });
+    room = 0;
+  };
+  for (const e of entries) {
+    const many = rowsOf(e), seen = from + many > lo && from < hi;
+    if (seen && e.is !== "picked" && e.is !== "note") {
+      const first = e.at + Math.max(0, lo - from), last = e.at + Math.min(many, hi - from) - 1;
+      for (let p = Math.floor(first / PAGE); p <= Math.floor(last / PAGE); p++) pages.set(`${e.up} ${p}`, [e.up, p]);
+    }
+    if (e.is !== "gap" && (seen || e.is === "picked" || keep.has(e.id))) { empty(); drawn.push(e); }
+    else room += many;
+    from += many;
+  }
+  empty();
+  return { drawn, pages: [...pages.values()] };
+}
+
+/** `within`: what holds the list. `shown`: the tree is what the browser shows now. */
+export function useTree(folders: FoldersHere | undefined, inside: readonly string[], within: RefObject<HTMLElement | null>, shown: boolean, pinned: ReadonlySet<string>) {
+  const [stretch, setStretch] = useState({ lo: 0, hi: 2 * SPARE });
+  const entries = useMemo(() => (folders && shown ? entriesOf(folders, inside) : []), [folders?.list, folders?.tree, inside, shown]);
+  const look = () => {
+    const scroller = within.current?.closest(".scrolls"), first = within.current?.querySelector("li.tree");
+    if (!scroller || !first) return;
+    // In steps, so that a little scrolling draws nothing anew.
+    const passed = Math.floor((scroller.getBoundingClientRect().top - first.getBoundingClientRect().top) / ROW / 10) * 10;
+    const lo = passed - SPARE, hi = passed + Math.ceil(scroller.clientHeight / ROW) + 10 + SPARE;
+    setStretch((s) => (s.lo === lo && s.hi === hi ? s : { lo, hi }));
+  };
+  useLayoutEffect(look);
+  useLayoutEffect(() => {
+    const scroller = within.current?.closest(".scrolls");
+    if (!scroller || !shown) return;
+    const resized = new ResizeObserver(() => look());
+    resized.observe(scroller);
+    scroller.addEventListener("scroll", look, { passive: true });
+    return () => { resized.disconnect(); scroller.removeEventListener("scroll", look); };
+  }, [shown]);
+  return { entries, ...drawnOf(entries, stretch.lo, stretch.hi, pinned) };
+}
+
+export const roomHeight = (many: number) => many * ROW;

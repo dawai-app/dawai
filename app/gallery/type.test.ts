@@ -140,3 +140,18 @@ test("a number in Hz is kept as it was typed, and a bare one is in kHz where tha
   await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered);
   assert.deepEqual(faults, []);
 });
+
+test("a level reads with one decimal, and its field has all of it, so Return alone changes nothing", async () => {
+  const { page, faults } = await open(), level = slider(page, "Bass level");
+  await type(page, "Bass level", "-19.41");
+  await reads(page, "Bass level", "−19.4 dB");
+  await answered(page);
+  await level.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await field(page, "Bass level").inputValue(), "−19.41 dB");
+  await page.keyboard.press("Enter");
+  await field(page, "Bass level").waitFor({ state: "detached" });
+  await answered(page);
+  assert.deepEqual(await set(page), [-19.41]);
+  assert.deepEqual(faults, []);
+});

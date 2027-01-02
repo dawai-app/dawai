@@ -2,7 +2,7 @@
 //! its own tests in `engine`, and the stage in `crates/stage/tests/tempo.rs`.
 use super::super::{Moves, OpenSong};
 use song::random::Dice;
-use song::{By, Kind, Step, Who};
+use song::{By, Id, Kind, Step, Who};
 use stage::{Act, Ask, Long, Loops, When};
 use time::Ticks;
 
@@ -17,7 +17,11 @@ fn person() -> Ask {
 }
 
 fn open(number: u32) -> OpenSong {
-    OpenSong::new(crate::test_song(number).unwrap(), Moves::Steps)
+    let mut song = crate::test_song(number).unwrap();
+    // Far behind its clips, so that it plays on after them.
+    let end = Step::set(Id::SONG, "end", Ticks(10_000 * BAR));
+    song.edit(vec![end], By::new(&hand(), 0, 1)).unwrap();
+    OpenSong::new(song, Moves::Steps)
 }
 
 fn plays(open: &mut OpenSong, samples: usize) -> Vec<[f32; 2]> {
@@ -129,7 +133,7 @@ fn session(seed: u64) -> usize {
             19 => {
                 // Another player, which has to begin with the tempo as it is.
                 let next = open.heard.as_ref().unwrap().next();
-                let at = open.stage.inside(next.tick);
+                let at = open.stage.goes_on_from(next.tick);
                 open.start_from(at, next).unwrap();
                 true
             }
@@ -298,7 +302,8 @@ fn a_render_has_the_songs_own_tempo() {
             .unwrap();
         sound
     };
-    let mut open = open(99);
+    // As it is, because all of it is rendered.
+    let mut open = OpenSong::new(crate::test_song(99).unwrap(), Moves::Steps);
     let before = render(&open);
     open.play().unwrap();
     open.turns_the_tempo(60.0, &hand());

@@ -3,26 +3,30 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 import { failed, type MenuItem } from "../look/index.ts";
 import { notYet, type Act, type Channel, type Node, type RackDoes, type Song } from "./model.ts";
 import type { Taking } from "./taking.tsx";
+import type { ForTrack } from "./picktrack.ts";
+import { notInNotes } from "./graph/move.tsx";
 
 type Does = Parameters<Act["box"]>[2];
 
 /** `control`: it moves a setting and no sound goes through it. `connect`: picks what it should move. `run`: asks for it,
- *  and sees to where the keyboard goes then. `send`: picks where its sound should go. `change`: picks what takes its place. `take`: which bars become a sample, and what asks how it should end. */
-export function boxMenu(act: Act, n: Node, { control, open, connect, send, change, rename, run, take, across, racks }: { take: Taking; across: MenuItem[]; racks?: Racks; control?: boolean; open?: () => void; connect?: () => void; send?: () => void; change?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
+ *  and sees to where the keyboard goes then. `send`: picks where its sound should go. `change`: picks what takes its place. `pickTrack`: picks a track, to follow or to move to. `take`: which bars become a sample, and what asks how it should end. */
+export function boxMenu(act: Act, n: Node, { control, open, connect, send, change, pickTrack, rename, run, take, across, racks, fold }: { fold?: { open: boolean; to: () => void }; pickTrack?: (what: ForTrack) => void; take: Taking; across: MenuItem[]; racks?: Racks; control?: boolean; open?: () => void; connect?: () => void; send?: () => void; change?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
   const move = (name: string, does: "earlier" | "later", why: string): MenuItem => ({ name, cannot: n.order![does] ? undefined : n.order![does] === null ? "Two sounds join there." : why, onPress: () => run(does) });
   return [
-    ...(racks ? [{ name: racks.picked ? "Deselect" : "Select", onPress: racks.pick }] : []),
-    ...(connect ? [{ name: n.is === "macro" ? "Map to…" : "Connect…", onPress: connect }] : []),
-    ...(send ? [{ name: "Add send…", onPress: send }] : []),
     ...(failed(n.state) ? [{ name: "Restart", cannot: notYet(act, "restart"), onPress: () => run("restart") }] : []),
-    ...(open ? [{ name: "Open", keys: "↩", onPress: open }] : []), { name: "Rename", keys: "⌘R", onPress: rename },
+    ...(open ? [{ name: "Open", keys: "↩", onPress: open }] : []), ...(fold ? [{ name: fold.open ? "Fold" : "Unfold", onPress: fold.to }] : []), { name: "Rename", keys: "⌘R", onPress: rename },
     ...(change && n.is !== "macro" ? [{ name: "Replace…", onPress: change }] : []),
     { name: n.off ? "Switch on" : "Switch off", keys: "0", disabled: failed(n.state), onPress: () => run("switch") },
     { name: "Duplicate", keys: "⌘D", cannot: control ? "A copy would move nothing yet." : notYet(act, "duplicate"), onPress: () => run("duplicate") },
     ...(racks && act.group ? [{ name: "Group into rack", keys: "⌘G", cannot: racks.cannot, onPress: racks.group }] : []),
+    ...(pickTrack && n.hears ? [{ name: "Sidechain…", onPress: () => pickTrack("sidechain") }] : []),
+    ...(connect ? [{ name: "Map to…", onPress: connect }] : []),
+    ...(send ? [{ name: "Add send…", onPress: send }] : []),
     ...(n.order ? [move("Move earlier", "earlier", "It’s first already."), move("Move later", "later", "It’s last already.")] : []),
     ...across,
+    ...(pickTrack && !control && act.moveBox ? [{ name: "Move to…", cannot: n.takes || n.holds ? undefined : "Only effects and whole Notes boxes can move to another track.", onPress: () => pickTrack("move") }] : []),
     ...(control ? [] : [sampled(act, n, take)]),
+    ...(racks ? [{ name: racks.picked ? "Deselect" : "Select", onPress: racks.pick }] : []),
     { name: "Remove", keys: "⌫", cannot: notYet(act, "remove"), onPress: () => run("remove") },
   ];
 }
@@ -37,7 +41,7 @@ export function acrossBoxes(act: Act, song: Song, track: Channel, n: Node, run: 
   const item = (name: string, does: Does, cannot?: string): MenuItem => ({ name, cannot, onPress: () => run(does) });
   const box = track.nodes.find((x) => x.id === is!.inside);
   if (box) return [item(`Move out of ${box.name}`, "out", !module.notes ? undefined : module.kind === "source" ? "It plays the notes, so it stays in a Notes box." : "It follows the notes, so it stays with them.")];
-  return track.nodes.filter((x) => x.holds && !x.inside).map((x) => item(`Move into ${x.name}`, `into ${x.id}`, module.once ? `${n.name} works on the whole track, so not in a Notes box.` : undefined));
+  return track.nodes.filter((x) => x.holds && !x.inside).map((x) => item(`Move into ${x.name}`, `into ${x.id}`, module.once ? notInNotes(n.name) : undefined));
 }
 
 /** What comes out of the box becomes a sample. In a Notes box it plays once for each note, so there's no one sound to take. */

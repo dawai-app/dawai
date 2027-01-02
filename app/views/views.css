@@ -1,6 +1,7 @@
 /* Where things go. How they look comes from look/. A file for each part, loaded in this order: rules that match the same
    thing rely on it. */
 @import "./frame.css";
+@import "./history.css";
 @import "./topbar.css";
 @import "./racks/pinned.css";
 @import "./fade.css";

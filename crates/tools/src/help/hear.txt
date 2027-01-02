@@ -1,12 +1,15 @@
 Measure how some bars or one note sound
-also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam slice sample late missing timing delay shape sections whole song along player gaps first loops now live playing
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam slice sample late missing timing delay shape sections whole song along player gaps first loops now live playing compressor limiter gate reduction devices
 
 `what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
 
-Without `bars` it's what's playing now, for its next four bars, with what's launched, soloed, moved by hand or on a ramp. Paused, it's what Play would give. With `bars` it's always the song as it's written.
+With `main` among them it's the whole mix, played and measured just as without `what`, and only the other tracks you name get a line: `"what": ["main", "bass"]`. Clashes are still looked for among all tracks, and a track that's silent, or goes nowhere, still has its line, unless it simply has no clip there. `["main"]` alone measures only the mix. That takes less time, so more bars fit in one call: use it for the shape of a long song. Nothing is then said of any track, not even of one that's silent, goes nowhere or clashes. `main` goes with `bars`, with what's playing now and with `aim`.
+
+Without `bars` it's what's playing now, for its next four bars, with what's launched, soloed, moved by hand or on a ramp. Stopped, it's what `play` would give from the play marker. With `bars` it's always the song as it's written.
 
 hear {"me": "your name"}
 hear {"me": "your name", "what": ["bass"]}
+hear {"me": "your name", "what": ["main", "bass"], "bars": "1-2"}
 
 What plays moves on, so two of these can be of different bars. To compare a change, measure the same `bars` before and after.
 
@@ -21,7 +24,7 @@ A player is measured by its name, without `bars`: `"what": ["gaps"]`. You get it
 hear {"me": "your name", "bars": "1-2"}
 hear {"me": "your name", "what": ["bass"], "bars": "1-2"}
 
-Ask for all the song's bars at once to see its shape: with two sections or more in them, the reply says for each how loud it is and which tracks have clips there. Without sections it's for every 8 bars.
+Ask for all the song's bars at once to see its shape: with two sections or more in them, the reply says for each how loud it is and which tracks have clips there. Without sections it's for every 8 bars. The mix and each of those also say how far the peak is above the loudness. If there's no time for all the bars in one call, you get the first of them, and the first line says which, and where to go on.
 
 A sample is measured slice by slice, without `bars`. The page `record` shows how.
 
@@ -33,11 +36,17 @@ One track by itself also gets `moves`: how far each of the six ranges of `balanc
 
 hear {"me": "your name", "what": ["bass"], "note": "C2 16"}
 
+A track's line also says where it sits if that isn't the middle, and if it moves from side to side, from where to where and how often. On a wide sound a small move isn't called one: name the track by itself to see the numbers. With one track in `what` and `bars`, `Side by beat` says where it is at each beat, or bar, if those differ.
+
 Over bars, the track's line also says if it gets clearly brighter or duller from the first to the last, such as when a filter opens. If it doesn't say so, that isn't proof: with a tune that climbs, it can't tell. Then measure the first and the last bar by themselves, with `"bars": "1"` and `"bars": "8"`.
+
+Under the tracks it says what devices did while sound went through them, such as how far a compressor or a limiter turned the sound down, how much a Drive distorted it, how far a gate was shut, or where in its recording a sampler was: what it usually was, and from where to where it went. That's of the tracks you name, and of Master if you hear the whole mix. Makeup isn't in how far a compressor turns down, nor is anything after it.
+
+A Drive's line is like `Bass/Drive, distortion: usually 12 %, from 1 to 41 %`. It's how much of what comes out wasn't in what came in: 0 % is the same sound, only louder or softer. `mix` counts, `tone` and `level` don't. It's each Drive's own share: in a row, each says what it added to what it got, and the numbers can't be added up.
 
 With `bars` it also says which notes start 10 ms or more after the place they're written at, and which make no sound. That can come from silence at the start of a recording. A note that starts softly is never called late. Notes less than 30 ms apart count as one, so one note missing from a chord isn't noticed, and an echo can be taken for a note.
 
-To try a change without making it, pass the `steps` you'd pass to `edit`. Nobody hears it, and the song stays as it is:
+To try a change without making it, pass the `steps` you'd pass to `edit`. Nobody hears it, and the song stays as it is. With `steps` or `try` and no `what`, only the tracks they touch get a line: those with something of their own that's changed, and those such a track's sound goes into or triggers, such as a shared reverb. A change of the tempo or of something else for the whole song lists all of them. The reply gives the call that has the same lines without the steps, to compare with:
 
 hear {"me": "your name", "what": ["bass"], "bars": "1-2", "steps": [{"set": {"bass/filter.cutoff": "900 Hz"}}]}
 

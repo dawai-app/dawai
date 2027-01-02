@@ -656,7 +656,9 @@ fn one_on_a_setting_is_measured_in_the_bars_that_are_asked_for() {
     let mut desk = desk();
     let sounds_as = |desk: &mut Desk, cutoff: &str| {
         let steps = json!([{"set": {"bass/filter.cutoff": cutoff}}]);
-        desk.measures(json!({"bars": "1-8", "steps": steps}))
+        // Named, so that both have their lines, as the player's reply does.
+        let what = ["main", "bass", "drums"];
+        desk.measures(json!({"bars": "1-8", "what": what, "steps": steps}))
     };
     let still = sounds_as(&mut desk, "900 Hz");
     let code = "function loop() { return 900 }";

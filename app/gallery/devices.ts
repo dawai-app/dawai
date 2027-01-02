@@ -15,6 +15,9 @@ const setting = (k: Knob): SettingInfo => {
 const device = (id: string, name: string, takes: NodeInfo["inputs"], gives: NodeInfo["gives"], settings: Knob[]): NodeInfo =>
   ({ id, name, about: "", inputs: takes, notes: false, gives, once: false, holds: false, settings: settings.map(setting), add: name });
 
+/** What the three that turn the sound down show of themselves. */
+const turns = (id: "turned_down" | "shut"): NodeInfo["shows"] => [{ id, help: "", ...(id === "shut" ? { unit: "percent", low: 0, high: 100 } : { unit: "db", low: 0, high: 24 }) }];
+
 const DEVICES: NodeInfo[] = [
   { ...device("saw", "Saw", [], "sound", [["tune", "semitones", -48, 48, 0], ["level", "level", -60, 6, -6], ["copies", "count", 1, 7, 1], ["detune", "semitones", 0, 1, 0.2], ["spread", "percent", 0, 100, 70]]), notes: true },
   { ...device("tone", "Tone", [], "sound", [["wave", "choice", ["Sine", "Triangle", "Square"], "Sine"], ["tune", "semitones", -48, 48, 0], ["width", "percent", 5, 95, 50], ["phase", "percent", -400, 400, 0], ["level", "level", -60, 6, -6]]), notes: true },
@@ -26,10 +29,10 @@ const DEVICES: NodeInfo[] = [
   { ...device("grains", "Grains", [], "sound", [["place", "percent", 0, 100, 20], ["scatter", "percent", 0, 100, 10], ["size", "ms", 5, 500, 80], ["level", "level", -60, 6, -6], ["density", "count", 2, 8, 2], ["width", "percent", 0, 100, 0]]), notes: true },
   { ...device("filter", "Filter", ["sound"], "sound", [["kind", "choice", ["Low", "Band", "High"], "Low"], ["cutoff", "hz", 20, 20000, 1000], ["resonance", "percent", 0, 100, 10]]) },
   { ...device("eq", "EQ", ["sound"], "sound", [["low_cut", "hz", 20, 1000, 20], ["low", "db", -15, 15, 0], ["low_at", "hz", 20, 1000, 100], ["low_mid", "db", -15, 15, 0], ["low_mid_at", "hz", 20, 20000, 400], ["low_mid_width", "semitones", 1, 48, 12], ["high_mid", "db", -15, 15, 0], ["high_mid_at", "hz", 20, 20000, 2500], ["high_mid_width", "semitones", 1, 48, 12], ["high", "db", -15, 15, 0], ["high_at", "hz", 1000, 20000, 8000]]) },
-  { ...device("drive", "Drive", ["sound"], "sound", [["shape", "choice", ["Soft", "Hard", "Fold", "Crush"], "Soft"], ["amount", "db", 0, 36, 12], ["tone", "hz", 200, 20000, 20000], ["mix", "percent", 0, 100, 100], ["level", "level", -60, 6, -9]]) },
-  { ...device("compressor", "Compressor", ["sound", "trigger"], "sound", [["threshold", "db", -60, 0, -18], ["ratio", "ratio", 1, 20, 4], ["attack", "ms", 0.1, 200, 10], ["release", "ms", 5, 2000, 120], ["makeup", "db", 0, 24, 0]]) },
-  { ...device("limiter", "Limiter", ["sound"], "sound", [["push", "db", -12, 24, 0], ["ceiling", "db", -24, 0, -1], ["release", "ms", 5, 1000, 80]]) },
-  { ...device("gate", "Gate", ["sound", "trigger"], "sound", [["threshold", "db", -60, 0, -30], ["attack", "ms", 0.1, 200, 1], ["hold", "ms", 0.1, 2000, 50], ["release", "ms", 5, 2000, 100]]) },
+  { ...device("drive", "Drive", ["sound"], "sound", [["shape", "choice", ["Soft", "Hard", "Fold", "Crush"], "Soft"], ["amount", "db", 0, 36, 12], ["tone", "hz", 200, 20000, 20000], ["mix", "percent", 0, 100, 100], ["level", "level", -60, 6, -9]]), shows: [{ id: "distortion", help: "", unit: "percent", low: 0, high: 100 }] },
+  { ...device("compressor", "Compressor", ["sound", "trigger"], "sound", [["threshold", "db", -60, 0, -18], ["ratio", "ratio", 1, 20, 4], ["attack", "ms", 0.1, 200, 10], ["release", "ms", 5, 2000, 120], ["makeup", "db", 0, 24, 0]]), shows: turns("turned_down") },
+  { ...device("limiter", "Limiter", ["sound"], "sound", [["push", "db", -12, 24, 0], ["ceiling", "db", -24, 0, -1], ["release", "ms", 5, 1000, 80]]), shows: turns("turned_down") },
+  { ...device("gate", "Gate", ["sound", "trigger"], "sound", [["threshold", "db", -60, 0, -30], ["attack", "ms", 0.1, 200, 1], ["hold", "ms", 0.1, 2000, 50], ["release", "ms", 5, 2000, 100]]), shows: turns("shut") },
   { ...device("delay", "Delay", ["sound"], "sound", [["time", "ms", 1, 500, 3.82226], ["feedback", "percent", -120, 120, 50], ["tone", "hz", 200, 20000, 20000]]) },
   { ...device("echo", "Echo", ["sound"], "sound", [["time", "beats", 0.03125, 4, 0.75], ["feedback", "percent", 0, 120, 50], ["tone", "hz", 200, 20000, 5000], ["sides", "percent", 0, 100, 0], ["motion", "choice", ["Slide", "Fade"], "Slide"], ["mix", "percent", 0, 100, 30]]) },
   { ...device("room", "Room", ["sound"], "sound", [["size", "percent", 0, 100, 50], ["decay", "ms", 100, 20000, 1800], ["tone", "hz", 500, 20000, 6000], ["wait", "ms", 0.1, 500, 10], ["mix", "percent", 0, 100, 30]]) },
@@ -72,4 +75,33 @@ export function pictured() {
   track("Drums", 7, [["kick"], ["metal_noise"], ["noise", { kind: "Crackle" }], ["gate"], ["limiter", { push: 8 }]]);
   track("Strings", 9, [["pluck"], ["grains"], ["stutter"]]);
   return { song: w.song, bass, filter: made.filter!, drive: made.drive! };
+}
+
+/** A busy track as somebody might have it, with clips in Song and Clips: ?view=Song&open=bass&tab=sound&pretend=busytrack. */
+export function busy() {
+  const w = new Writing(), eight = [0, 1, 2, 3, 4, 5, 6, 7], main = (t: Id) => w.cable(t, "main", undefined, { tap: "after" });
+  w.track("Master", 0, "main");
+  w.add("section", "s", { at: 0, name: "Intro" });
+  w.add("section", "s", { at: 32, name: "Drop" });
+  const rows = [1, 2].map((order) => w.add("row", "r", { name: `Row ${order}`, order }));
+  const chain = (t: { track: Id; mute: Id }, all: [is: string, set?: object][]) => {
+    const made = all.map(([is, set]) => w.node(t.track, is, { name: DEVICES.find((d) => d.id === is)!.name, ...(set && { set }) }));
+    [...made, t.mute].reduce((a, b) => (w.cable(a, b), b));
+    main(t.track);
+    return made;
+  };
+  const drums = w.track("Drums", 1);
+  chain(drums, [["kick"], ["compressor"], ["limiter"]]);
+  const beat = [...eight.map((i): [number, number] => [i, 36]), ...eight.map((i): [number, number] => [i + 0.5, 42])];
+  w.clip(drums.track, "Four floor", { row: rows[0], loop: 8 }, beat);
+  w.clip(drums.track, "Four floor", { at: 0, for: 96, loop: 8 }, beat);
+  const bass = w.track("Bass", 3);
+  const [, filter] = chain(bass, [["saw", { copies: 3, detune: 0.4 }], ["filter", { cutoff: 700, resonance: 55 }], ["eq", { low: 6, low_mid: -8, high_mid: 5, high: -6 }], ["drive", { amount: 18 }], ["compressor", { threshold: -24, ratio: 6 }], ["echo", { mix: 25 }], ["room"]]);
+  const lfo = w.node(bass.track, "lfo", { name: "LFO", set: { depth: 70 } });
+  w.cable(lfo, filter!, "cutoff", { amount: 12 });
+  const low = [0.5, 1.5, 2.75, 4.5, 5.5, 7.25, 8.5, 9.5, 10.75, 12.5, 13.5, 15.25].map((at, i): [number, number] => [at, 36 + [0, 0, 3, 0, 0, -2, 0, 0, 5, 3, 0, -2][i]!]);
+  w.clip(bass.track, "Answer", { row: rows[0] }, low);
+  w.clip(bass.track, "Reply", { row: rows[1], loop: 8 }, low.filter(([at]) => at < 8));
+  w.clip(bass.track, "Answer", { at: 32, for: 64 }, low);
+  return { song: w.song, bass: bass.track };
 }

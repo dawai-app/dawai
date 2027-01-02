@@ -11,6 +11,9 @@ fn song_with(tracks: usize) -> Made {
     let mut made = large(tracks, 2, 1);
     let all: Vec<Id> = made.song().records().of(Kind::Track).map(|t| t.0).collect();
     for track in all.into_iter().filter(|id| *id != Id::MAIN) {
+        // Long, so that a hundred tracks don't all fit even with a short line each.
+        let name = format!("{track} {}", "long ".repeat(12));
+        made.set(track, "name", name.as_str(), "Robin");
         let clip = timeline(made.song().records(), track)[0];
         let filter = made.node(track, "filter", "Filter");
         let level = made.own(track, Part::Level);

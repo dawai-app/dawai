@@ -18,11 +18,12 @@ import { CopyToClips } from "./tabs/notes.tsx";
 import { useSeen, useWide, type Timeline } from "./timeline.ts";
 import { DoubleLoop, LoopLength } from "./typed.tsx";
 
-export const LEAST = 180; // pixels
+const LEAST = 180; // pixels: as low as it can be dragged
+export const OPENS = 240; // it opens at least this high, and the view above scrolls
 const USUAL = 344, ABOVE = 230; // pixels. ABOVE: what the view above it always keeps, with the space round it
 export const AROUND = 20; // the view's padding above, and the margin above the editor
 /** How high the editor is when `wanted`, in a view that high. */
-export const heightIn = (around: number, wanted: number) => Math.min(Math.max(LEAST + 20, around - ABOVE), Math.max(LEAST, wanted));
+export const heightIn = (around: number, wanted: number) => Math.min(Math.max(OPENS, around - ABOVE), Math.max(LEAST, wanted));
 
 /** What's different in Song. `line`: the timeline above. `asked`: the clip on this track that was last selected there. */
 export interface InSong { line: Timeline; asked?: string; addClip: () => void }
@@ -112,8 +113,8 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
   const [barEnd, setBarEnd] = useState<Element | null>(null);
   useLayoutEffect(() => {
     const around = lane.current!.parentElement!, measure = () => {
-      setMost(Math.max(LEAST + 20, around.clientHeight - ABOVE));
-      if (wants) setUsual(Math.max(LEAST, Math.min(USUAL, around.clientHeight - AROUND - wants)));
+      setMost(Math.max(OPENS, around.clientHeight - ABOVE));
+      if (wants) setUsual(Math.max(OPENS, Math.min(USUAL, around.clientHeight - AROUND - wants)));
     };
     measure();
     const watch = new ResizeObserver(measure);
@@ -139,7 +140,7 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
   const high = Math.min(most, Math.max(LEAST, tall.tall ?? usual)), share = (px: number) => (Math.min(most, px) - LEAST) / (most - LEAST);
   const edge = <Edge name="Height of the editor" value={share(high)} start={share(usual)} text={`${Math.round(share(high) * 100)} %`} reach={most - LEAST} onTurn={(v) => tall.onTall(v === share(usual) ? undefined : Math.round(LEAST + v * (most - LEAST)))} />;
   const hide = panel && <Toggle open onPress={panel.onHide} />;
-  const mixer = onMixer ? <MixerButton onPress={() => andOn(onMixer, "mixer")} /> : panel?.onMixer && <Button small onPress={panel.onMixer}>Mixer</Button>;
+  const toMixer = onMixer ? () => andOn(onMixer, "mixer") : panel?.onMixer, mixer = toMixer && <MixerButton onPress={toMixer} />;
   const letters = lettersOf(song);
   const whose = (t: Channel) => (panel ? <PanelName track={t} letter={letters.get(t.id)} open onPress={panel.onName} />
     : <b className="track-name">{t.name}</b>);

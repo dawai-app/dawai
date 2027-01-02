@@ -17,6 +17,9 @@
 .name-list .button.quiet { width: 100%; justify-content: flex-start; background: none; }
 .name-list .button.quiet:hover, .name-list .button.quiet:focus-visible { background: var(--lifted); }
 .about { display: grid; gap: 6px; justify-items: start; max-width: 250px; }
+.about .your-name { justify-self: stretch; display: grid; gap: 6px; }
+.about .field .box { width: 100%; }
+.about .field input { width: 100%; }
 
 /* clips */
 .tile { position: relative; display: grid; grid-template-rows: 22px minmax(0, 1fr) auto; width: 100%; height: 100%; min-height: 58px; padding: 3px 7px 6px; background: var(--rest); text-align: left; overflow: hidden; }
@@ -27,7 +30,7 @@
 .tile.open .name span { box-shadow: inset 0 -2px currentColor; }
 .tile.waiting { outline: 2px dashed var(--ink); outline-offset: -2px; }
 .tile.playing.waiting { outline-color: var(--dark); }
-.tile.waiting:focus-visible, .tile.playing:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+[data-by-keys] .tile.waiting:focus-visible, [data-by-keys] .tile.playing:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .tile .state { display: flex; align-items: center; gap: 5px; justify-self: start; margin-top: 3px; padding: 1px 6px 1px 5px; max-width: 100%; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); font-stretch: var(--width-narrow); white-space: nowrap; overflow: hidden; }
 .tile .state .mark { width: 10px; height: 10px; flex: none; }
 .tile .state > span { overflow: hidden; text-overflow: ellipsis; } /* or "bar 80" could be cut to "bar 8" */
@@ -43,23 +46,37 @@
 .launch.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .launch.playing.waiting { outline-color: var(--dark); }
 .launch[data-cannot] { background: none; color: var(--dim); cursor: default; }
-.launch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+[data-by-keys] .launch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .waiting-label { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; padding: 0 8px 0 7px; background: var(--tint, var(--raised)); outline: 1.5px dashed var(--track, var(--ink)); outline-offset: -1.5px; font-size: var(--text-small); font-weight: var(--weight-strong); }
 .waiting-label.lasts { width: 100%; }
 .waiting-label:hover { background: var(--rest, var(--lifted)); }
-.waiting-label:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+[data-by-keys] .waiting-label:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .waiting-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .waiting-label .mark { width: 10px; height: 10px; }
 
 /* nodes: solid, so cables pass behind them */
 .node { position: relative; z-index: 1; display: inline-grid; background: var(--raised); border-radius: var(--size-radius); }
+.node.switched { grid-template-columns: minmax(0, 1fr) auto; }
+.node.switched > :not([data-item], .renaming, .node-switch, .node-fold) { grid-column: 1 / -1; }
+.node.switched > [data-item] { padding-right: 5px; } /* the switch stands clear of it, and of the keyboard's ring round it */
 .node > button { position: relative; display: grid; justify-items: start; align-content: center; min-height: 32px; padding: 4px 11px; background: none; text-align: left; }
 .node > button:hover { background: var(--lifted); }
+.node > .node-switch { align-self: start; justify-items: center; min-width: 32px; min-height: 28px; margin: 2px 2px 0 0; padding: 0 4px; font-size: var(--text-small); color: var(--dim); border-radius: 3px; }
+.node > .node-switch:hover { color: var(--ink); }
+.node.switched > .node-switch[aria-pressed="false"] { background: var(--ink); color: var(--dark); }
+/* A device that folds has an arrow beside its On switch, as a rack has. Folded, it's its name, picture and On. */
+.node.folds { grid-template-columns: minmax(0, 1fr) auto auto; }
+.node.folds > :not([data-item], .renaming, .node-switch, .node-fold) { grid-column: 1 / -1; }
+.node.folds > .node-switch { grid-column: 3; grid-row: 1; }
+.node > .node-fold { grid-column: 2; grid-row: 1; align-self: start; justify-items: center; min-width: 24px; min-height: 28px; margin: 2px 0 0; padding: 0; color: var(--dim); border-radius: 3px; }
+.node > .node-fold:hover { color: var(--ink); }
+.node-fold .icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .node b { font-weight: 560; white-space: nowrap; }
 .node > .renaming { padding: 4px 6px; }
 .node.selected { background: var(--lifted); box-shadow: inset 0 -2px var(--track, var(--ink)); }
 .node .moved:not(path) { position: absolute; top: -3px; left: 50%; width: 7px; height: 7px; margin-left: -3px; border-radius: 7px; background: var(--dim); }
+.node .is-a { font-size: var(--text-small); color: var(--dim); white-space: nowrap; }
 .node .state { font-size: var(--text-small); color: var(--dim); }
 .node.idle { background: var(--ground); box-shadow: inset 0 0 0 1px var(--edge); }
 .node.failed { box-shadow: inset 0 0 0 1.5px var(--alarm); }
@@ -74,10 +91,13 @@
 .node.going { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .node:is(.coming, .going) > button:hover { background: none; } /* or it covers the dashes */
 .node:is(.coming, .going):has(> button:hover) { background: var(--lifted); }
-.node .knobs { max-width: 210px; flex-wrap: wrap; }
 .node > .button { justify-self: start; margin: -4px 0 6px 3px; }
 .node .wait .mark { width: 10px; height: 10px; }
-.node .knobs { display: flex; gap: 2px; padding: 2px 6px 8px; }
+/* Outside the knobs' grid, whose one column is only as wide as a knob. Nothing in it counts towards the device's width. */
+.node > .node-picture { grid-column: 1 / -1; contain: inline-size; padding: 2px 6px 0; }
+.node > .node-picture:last-child { padding-bottom: 8px; }
+.node > .node-picture:empty { display: none; }
+.node .knobs { display: grid; grid-template-columns: repeat(var(--cols, 3), auto); justify-content: start; gap: 2px; padding: 2px 6px 8px; }
 .node .knob .face .track { stroke: var(--ground); }
 .node .knob .cap { fill: var(--lifted); }
 

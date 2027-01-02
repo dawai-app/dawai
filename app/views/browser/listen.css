@@ -20,6 +20,4 @@
   .sounds .goes .wide { display: none; }
   .sounds .line[id^="sound-"] > .top > .button ~ .button { display: none; }
 }
-/* The search stays at the very top, with nothing of the list showing above it. */
-.browser .sounds .sounds-top { top: -6px; }
 .sounds .aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

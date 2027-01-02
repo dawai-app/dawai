@@ -27,7 +27,7 @@ export function noticeActions({ song, act, trouble, line, selected, onSaid, open
   // The sound of a track that a notice is about, in the view that's shown.
   const toSound = (m: Said) => {
     const track = trouble || m.track === undefined ? undefined : [...song.tracks, ...(song.master ? [song.master] : [])].find((t) => t.id === m.track);
-    if (track && m.box !== undefined) return [{ name: "Show it", onPress: () => { chose("track", "box"); select(track.id); setTab("sound"); setOpened({ tab: "sound", track: track.id, at: { box: m.box } }); setView("Sound"); intoSight(track.id); } }];
+    if (track && m.box !== undefined) return [{ name: "Show it", onPress: () => { chose("track", "box"); select(track.id); setTab("sound"); setOpened({ tab: "sound", track: track.id, at: { box: m.box, unfold: true } }); setView("Sound"); intoSight(track.id); } }];
     // A long name would leave no room for the words beside it.
     return track ? [{ ...(track.name.length > 16 ? { name: "Show it", label: `Show it: ${track.name}` } : { name: `Show ${track.name}` }), onPress: () => { openSound(openTab, track.id); intoSight(track.id); } }] : [];
   };
@@ -68,5 +68,5 @@ export function noticeActions({ song, act, trouble, line, selected, onSaid, open
     if (trouble || saved === undefined || list?.how !== "read" || !list.racks.some((r) => r.saved === saved)) return [];
     return [{ name: "Show it", onPress: () => { onSaid(m.id); showRack(saved); } }];
   };
-  return (m: Said) => [...inBrowser(m), ...hears(m), ...toSound(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)];
+  return (m: Said) => [...hears(m), ...toSound(m), ...(m.actions ?? []), ...inBrowser(m), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)];
 }

@@ -15,6 +15,9 @@ export interface Dragging {
   sideways?: boolean;
 }
 
+/** While something is dragged the window says so, and the notices let it through: see frame.css. */
+export const dragging = (on: boolean) => document.documentElement.toggleAttribute("data-dragging", on);
+
 /** Follows the pointer from this press on, wherever it goes. Gives back what calls it off, which does nothing once it's over.
  *  Whoever starts one calls it off when they go away. */
 export function follow(press: Pick<PointerEvent, "pointerId" | "clientX" | "clientY">, { move, over, sideways }: Dragging): () => void {
@@ -23,6 +26,7 @@ export function follow(press: Pick<PointerEvent, "pointerId" | "clientX" | "clie
   const end = (how: Ended) => {
     if (!on) return;
     on = false;
+    if (moved) dragging(false);
     removeEventListener("pointermove", moves);
     removeEventListener("pointerup", up);
     removeEventListener("pointercancel", lost);
@@ -31,7 +35,11 @@ export function follow(press: Pick<PointerEvent, "pointerId" | "clientX" | "clie
     over(how);
   };
   const drop = () => end("dropped");
-  const step = (m: PointerEvent) => { if ((moved ||= far(m))) move(m); };
+  const step = (m: PointerEvent) => {
+    if (!(moved ||= far(m))) return;
+    dragging(true); // before `move`, which looks at what's under the pointer
+    move(m);
+  };
   const moves = (m: PointerEvent) => {
     if (m.pointerId !== press.pointerId) return;
     if (!(m.buttons & 1)) return drop(); // it was let go where that couldn't be seen

@@ -3,7 +3,9 @@
 .rack > header { display: flex; align-items: center; gap: 8px; justify-self: stretch; padding-right: 4px; }
 .rack > header > .state { font-size: var(--text-small); color: var(--dim); }
 .rack.failed > header > .state { color: var(--alarm); }
-.rack-name { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 11px; background: none; text-align: left; }
+.rack-name { display: grid; grid-template-columns: auto auto; justify-content: start; align-content: center; align-items: center; column-gap: 6px; min-height: 32px; padding: 4px 11px; background: none; text-align: left; }
+.rack-name .is-a { grid-column: 2; font-size: var(--text-small); color: var(--dim); }
+.patch[data-far] .rack-name .is-a { display: none; }
 /* A long name gives way, never Fold and On/Off beside it. */
 .rack-name b { max-width: 180px; overflow: hidden; font-weight: 560; white-space: nowrap; text-overflow: ellipsis; }
 .rack-name .icon { width: 15px; height: 15px; }
@@ -27,6 +29,11 @@
 .rack.folded { min-width: 150px; }
 .rack.folded > header { min-width: 100%; }
 .rack-row { display: flex; gap: 34px; align-items: start; padding: 12px 14px 0; }
+/* A rack that's off: what's inside steps back, and can still be read and turned. */
+.rack.open.off .rack-row .node:not(.selected, .failed) { background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); }
+.rack.open.off .rack-row .node :is(b, .knob .name, .knob .reads) { color: var(--dim); }
+.rack.open.off .rack-row .node :is(.face, .device-picture) { opacity: 0.4; }
+.rack.open.off .rack-row .node > .button { color: var(--dim); } /* "11 settings" */
 /* A rack with what moves it from outside, or listens for it, under it. */
 .rack-stack { display: grid; gap: 30px; justify-items: start; }
 .rack .icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

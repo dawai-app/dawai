@@ -2,7 +2,7 @@
 //!
 //! It's what each was set to, never what cables added. A clip's own curve hides the arrangement's, so a setting that the kept clip
 //! moves is written into that clip, and every other into the arrangement.
-use super::heard::{Heard, Says, Span};
+use super::heard::{Heard, Moving, Says, Span, moving};
 use super::{Keep, Move, Which};
 use crate::log::WasSet;
 use crate::taken::{Means, setting};
@@ -35,8 +35,8 @@ pub(super) struct MovedOne {
     points: Vec<Timed>,
     /// Where somebody had it: from and to.
     had: Vec<(i64, i64)>,
-    /// Nobody had it, and it's only here because a clip moves it beside one that somebody had. If that clip is written out, this is
-    /// too, and nowhere else.
+    /// Nobody had it, and it's only here because a clip moves it, beside one that somebody had or where clips become one. If that
+    /// clip is written out, this is too, and nowhere else.
     pub is_beside: bool,
 }
 
@@ -343,8 +343,14 @@ pub(crate) fn can_be(of: &Setting, value: &Value) -> bool {
     }
 }
 
-/// The other settings that clips moved on a track where somebody had one that a clip moves too.
-pub(super) fn beside(had: &BTreeSet<Which>, heard: &Heard) -> BTreeSet<Which> {
+/// The other settings that clips moved on a track where somebody had one that a clip moves too, or where clips that moved them
+/// otherwise can become one. `is_elsewhere`: it doesn't go where it was heard, so all of it is written.
+pub(super) fn beside(
+    had: &BTreeSet<Which>,
+    heard: &Heard,
+    (from, to): (i64, i64),
+    is_elsewhere: bool,
+) -> BTreeSet<Which> {
     let mut all = BTreeSet::new();
     for spans in heard.tracks.values() {
         let sources = spans
@@ -354,11 +360,31 @@ pub(super) fn beside(had: &BTreeSet<Which>, heard: &Heard) -> BTreeSet<Which> {
         let on: BTreeSet<Which> = curves
             .map(|curve| (curve.node, curve.setting.clone()))
             .collect();
-        if !on.is_disjoint(had) {
+        let is_written = is_elsewhere || spans.iter().any(|span| !span.is_song);
+        let is_mixed = || !is_one(&moving(spans, (from, to), 0), (from, to));
+        if !on.is_disjoint(had) || is_written && is_mixed() {
             all.extend(on);
         }
     }
     all
+}
+
+/// Whether the same automation of a clip went on all the way.
+pub(super) fn is_one(played: &[Moving], (from, to): (i64, i64)) -> bool {
+    matches!(played, [one] if (one.from, one.to) == (from, to))
+}
+
+/// Whether a clip's automation or its loop was changed while it played.
+pub(super) fn has_changed(spans: &[&Span]) -> bool {
+    let mut all = BTreeMap::new();
+    let sources = spans
+        .iter()
+        .filter_map(|span| span.under.as_ref().or(span.source.as_ref()));
+    let mut clips = sources.filter_map(|source| Some((source.clip?, source)));
+    clips.any(|(clip, source)| {
+        let is = (source.repeats, &source.inside.curves);
+        *all.entry(clip).or_insert(is) != is
+    })
 }
 
 /// The curve of a clip that moved a setting in this stretch.
@@ -443,7 +469,7 @@ fn give_the_same(of: &Setting, (one, other): (&[Timed], &[Timed]), (from, to): (
     )
 }
 
-fn value_at(of: &Setting, points: &[Timed], at: i64) -> Option<Value> {
+pub(super) fn value_at(of: &Setting, points: &[Timed], at: i64) -> Option<Value> {
     let next = points.partition_point(|point| point.at.0 <= at);
     let Some(from) = next.checked_sub(1).map(|n| &points[n]) else {
         return points.first().map(|first| first.value.clone());

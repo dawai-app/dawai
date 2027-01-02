@@ -121,34 +121,84 @@ pub fn copy_rack(
 /// Puts a saved rack there. Its name and the names of its devices are free ones, as with a copy that comes from another track. How
 /// loud it is stays as it was saved, so it's not for one with an instrument beside another sound.
 pub fn put_rack(draft: &mut SongDraft, rack: &SavedRack, place: Place) -> Result<Id, Refusal> {
+    put(draft, rack, place).map(|(new, _)| new)
+}
+
+/// The same, also beside another sound: then one with an instrument comes in no louder than new sources would, as with
+/// [`copy_rack`]. Its own name is never among those that were taken.
+pub fn add_saved(
+    draft: &mut SongDraft,
+    rack: &SavedRack,
+    place: Place,
+) -> Result<(Id, CameAcross), Refusal> {
+    let (Place::In(on) | Place::After(on)) = place;
+    let records = draft.records();
+    let track = records.track_of(on);
+    let comes_beside = track.is_some_and(|track| has_a_source(records, track));
+    let (new, renamed) = put(draft, rack, place)?;
+    let mut came = CameAcross {
+        renamed,
+        lower: 0.0,
+    };
+    if comes_beside {
+        let all = in_a_rack(draft.records(), new);
+        came.lower = levels::comes_beside(draft, &all, None)?;
+    }
+    Ok((new, came))
+}
+
+/// Gives what's in it that's called something else now, too.
+fn put(
+    draft: &mut SongDraft,
+    rack: &SavedRack,
+    place: Place,
+) -> Result<(Id, Vec<(Id, String)>), Refusal> {
     let (Place::In(on) | Place::After(on)) = place;
     let name = draft.records().free_name(on, &rack.name);
     let new = draft.put_rack(rack, place, &name)?;
+    let mut renamed = vec![];
     if let Some(track) = draft.records().track_of(on) {
         let all = with_what_is_in_it(draft.records(), new);
-        with_free_names(draft, track, &all)?;
+        renamed = with_free_names(draft, track, &all)?;
     }
-    Ok(new)
+    Ok((new, renamed))
 }
 
-/// Puts a saved rack with an instrument in the place of all that makes a track's sound. Each rack with some of that in it goes whole.
-/// It's turned down by `lower` dB. Where nobody could measure that, it comes in no louder than a new sound beside others would. Gives
-/// the new rack, and by how many dB it was turned down.
+/// A saved rack that has taken the place of a track's sound.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Used {
+    pub rack: Id,
+    /// By how many dB it was turned down.
+    pub lower: f64,
+    /// The effects that stayed of the old racks, because another track's sound goes through them.
+    pub stayed: Vec<Id>,
+}
+
+/// Puts a saved rack with an instrument in the place of all that makes a track's sound. Each rack with some of that in it goes whole,
+/// but for what another track's sound goes through. It's turned down by `lower` dB. Where nobody could measure that, it comes in no
+/// louder than a new sound beside others would.
 pub fn use_rack(
     draft: &mut SongDraft,
     rack: &SavedRack,
     track: Id,
     lower: Option<f64>,
-) -> Result<(Id, f64), Refusal> {
+) -> Result<Used, Refusal> {
     let put = |draft: &mut SongDraft| put_rack(draft, rack, Place::In(track));
-    let (new, _) = draft.replace_sound_and_racks(track, put)?;
-    let all = in_a_rack(draft.records(), new);
-    let Some(lower) = lower else {
-        return Ok((new, levels::comes_beside(draft, &all, None)?));
+    let (rack, went) = draft.replace_sound_and_racks(track, put)?;
+    let all = in_a_rack(draft.records(), rack);
+    let lower = match lower {
+        Some(lower) => {
+            let steps = levels::turned_down(draft.records(), &all, lower);
+            steps.into_iter().try_for_each(|step| draft.step(step))?;
+            lower
+        }
+        None => levels::comes_beside(draft, &all, None)?,
     };
-    let steps = levels::turned_down(draft.records(), &all, lower);
-    steps.into_iter().try_for_each(|step| draft.step(step))?;
-    Ok((new, lower))
+    Ok(Used {
+        rack,
+        lower,
+        stayed: went.stayed,
+    })
 }
 
 /// All the devices in a rack, and those in its Notes boxes.

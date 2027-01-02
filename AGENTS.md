@@ -12,7 +12,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 **Docker's disk is small.** Never set `CARGO_INCREMENTAL`: it builds everything a second time. Run `cargo clean` when your branch is pushed and only waits for others.
 
 **Enough is enough.** dawai is half built, so features come first and most faults are mended later.
-- **Serious faults are mended straight away:** lost work or a song that won't open, sudden loudness or dropouts, a crash or freeze, or something that doesn't work in normal use. Anything rarer gets a ticket with the label `later`, and nobody works on it for now ([build-plan.md](plan/build-plan.md)).
+- **Serious faults are mended straight away:** lost work or a song that won't open, sudden loudness or dropouts, a crash or freeze, or something that doesn't work in normal use. Anything rarer is written down and closed ("Tickets", below).
 - **A change waits for one review, its yes and the queue.** No long random runs to hunt for faults, and no new tests for cases that almost never happen.
 - **Read nothing twice.** After a fix, read what's different; after a join, the clashes; in a group, nothing reviewed before.
 - **A review** is one round, for what's really broken: the rest is a ticket or mended. Try things only in real doubt.
@@ -61,9 +61,12 @@ It costs nothing, so use it when the Mac is busy: `deep` for the tester's long r
 **CHANGELOG.md** is only edited by the changelog worker. Changing that alone needs no review or yes. The worker puts it in the queue itself, by steps 2 to 4, and there only its links are checked.
 
 **Tickets** are GitHub issues in this repository, and [the board](https://github.com/orgs/dawai-app/projects/1) shows them all.
-- Each epic is an issue labelled `epic`, owned by its lead. Its tickets are its sub-issues, which puts them on the board by themselves. Add a ticket with no epic by hand: `gh project item-add 1 --owner dawai-app --url <the ticket>`.
+- **The board's columns:** Inbox (new, not sorted), Ideas (waits for a decision, nobody builds it), Ready (agreed, the top one first), In Progress, Done. Leads sort ordinary faults from Inbox into Ready. The owner decides ideas, epics and rounds of feedback. Nothing from Ready starts before the coordinator says so.
+- **A new ticket** gets its area as a label, `core`, `window` or `agents`: `gh issue create ... --label <area>`, then `gh project item-add 1 --owner dawai-app --url <the ticket>`. It lands in Inbox.
+- **A rare or small fault** that nobody met in use is written down once (look among the closed tickets first), with the label `rare` too, and closed at once: `gh issue close <ticket> --reason "not planned"`. Whoever meets it reopens it. One that could lose work or be suddenly loud stays open.
+- **A round of feedback** is a ticket labelled `feedback`, closed once it's split into others.
+- **An epic** is a goal with an end, labelled `epic`. Its tickets are its sub-issues as well: `gh api repos/dawai-app/dawai/issues/<epic>/sub_issues -F sub_issue_id=$(gh api repos/dawai-app/dawai/issues/<ticket> -q .id)`.
 - Put `Closes #<ticket>` in the pull request. Its card then moves to In Progress, and to Done when that merges. GitHub also closes a ticket when the text only says it doesn't close or fix #N.
-- Leads can move any card of their epic by hand, and keep the epic's own card true.
 
 **When a rule is wrong** or slows you down, tell your parent which one, what it cost and what you'd do instead. Keep to it until it changes.
 

@@ -251,7 +251,9 @@ function Cell({ track, at, empty, lifted, drop, replaces, select, children, ...o
   const { props, menu } = useMenu(empty?.label ?? "", empty?.items);
   useSelectable(select);
   return (
-    <div className={"cell" + (lifted ? " lifted" : "") + (drop ? " drop" : "")} data-slot={at} data-drop-track={track} {...props} {...on}>
+    <div className={"cell" + (lifted ? " lifted" : "") + (drop ? " drop" : "")} data-slot={at} data-drop-track={track} {...props} {...on}
+      // By keyboard it comes wholly into sight: the browser leaves one that's partly under what stays put (#1749).
+      onFocus={(e) => { if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" }); }}>
       {children}
       {replaces !== undefined && <span className="replaces">Replaces {replaces}</span>}
       {menu}

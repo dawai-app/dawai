@@ -886,3 +886,30 @@ fn seen_until(records: &Records, fill: &Switched, until: Ticks) -> Vec<bool> {
     };
     (0..until.0).map(|tick| at(tick).1 == true.into()).collect()
 }
+
+/// It moves as what's written there does. If its own bar goes it's at the join, and a song can't end at its start.
+#[test]
+fn an_end_that_is_set_goes_along_with_the_bars() {
+    let (mut desk, ..) = one_track();
+    let end = |desk: &Desk| desk.song.records().set_end();
+    desk.does(|draft| draft.insert_bars(bar(3), bar(3), &[]));
+    desk.does(|draft| draft.remove_bars(bar(3), bar(5), &[]));
+    assert_eq!(end(&desk), None, "dawai never sets it");
+    desk.does(|draft| draft.step(Step::set(Id::SONG, "end", bar(7))));
+    desk.does(|draft| draft.insert_bars(bar(3), bar(3), &[]));
+    assert_eq!(end(&desk), Some(bar(9)));
+    // Exactly there, and after it.
+    desk.does(|draft| draft.insert_bars(bar(9), bar(2), &[]));
+    assert_eq!(end(&desk), Some(bar(10)));
+    desk.does(|draft| draft.insert_bars(bar(11), bar(2), &[]));
+    assert_eq!(end(&desk), Some(bar(10)));
+    desk.does(|draft| draft.remove_bars(bar(10), bar(11), &[]));
+    assert_eq!(end(&desk), Some(bar(10)));
+    desk.does(|draft| draft.remove_bars(bar(2), bar(3), &[]));
+    assert_eq!(end(&desk), Some(bar(9)));
+    // Its own bar.
+    desk.does(|draft| draft.remove_bars(bar(6), bar(10), &[]));
+    assert_eq!(end(&desk), Some(bar(6)));
+    desk.does(|draft| draft.remove_bars(bar(1), bar(7), &[]));
+    assert_eq!(end(&desk), None);
+}

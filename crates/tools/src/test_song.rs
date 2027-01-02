@@ -113,11 +113,14 @@ fn nodes() -> Arc<Nodes> {
                 number("cutoff", [20.0, 20_000.0], 1000.0, "Hz"),
             ],
         ),
-        node(
-            "compressor",
-            &["sound", "trigger"],
-            vec![number("amount", [0.0, 100.0], 50.0, "%")],
-        ),
+        NodeInfo {
+            shows: vec![number("turned_down", [0.0, 24.0], 0.0, "dB")],
+            ..node(
+                "compressor",
+                &["sound", "trigger"],
+                vec![number("amount", [0.0, 100.0], 50.0, "%")],
+            )
+        },
         node(
             "drive",
             &["sound"],

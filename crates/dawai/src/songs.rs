@@ -5,15 +5,22 @@
 //! song of their own, to hear and to change.
 use crate::first_song::{FIRST, first_song};
 use crate::folder::Folder;
+use crate::follows::Follows;
 use crate::kept::Kept;
+use crate::known::{NEWEST, has_moved};
+use crate::{PERSON, you};
 use serde_json::{Value, json};
 use song::saving::{self, Because, CantOpen, Note, Opened, Trouble};
 use song::{Song, folders};
+use std::fs::{self, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
 
 /// Where dawai's own folder says which song was open last.
 pub const LAST: &str = "last-song.json";
+
+/// In that file, where the song is if it isn't at the first place.
+const OR: &str = "or";
 
 /// What a song's folder ends with.
 pub const ENDS: &str = "dawai";
@@ -72,18 +79,26 @@ pub(crate) enum Then {
     Start,
     /// dawai runs, with another song.
     Open,
+    /// The same, and it stays closed.
+    Rename,
+}
+
+/// What the folder of a song is called, without its ending.
+pub(crate) fn folder_name(folder: &Path) -> String {
+    let name = folder.file_stem().unwrap_or(folder.as_os_str());
+    name.to_string_lossy().into()
 }
 
 /// `folder`: the song's. It's called what that is called, because a damaged song can't say its own name.
 ///
 /// chief-designer-1 settled the words (#467). cant-open.json has them too, for this crate's tests and for the window's gallery.
 pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
-    let name = folder.file_stem().unwrap_or(folder.as_os_str());
-    let name = format!("“{}”", name.to_string_lossy());
+    let name = format!("“{}”", folder_name(folder));
     const AS_IT_WAS: &str = "Nothing in its folder was changed.";
     let then = match then {
         Then::Start => "try again",
         Then::Open => "open it again",
+        Then::Rename => "rename it again",
     };
     let said = match cant.because {
         // It's another app's, or its place makes no sense, and that's said for a person already.
@@ -117,8 +132,65 @@ pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
     }
 }
 
-fn opens(folder: &Path) -> Result<Opened, Why> {
-    saving::open(folder, translator::nodes()).map_err(|cant| why(folder, cant, Then::Start))
+/// Words for a person when [`is_partly_online`].
+pub(crate) fn only_online(folder: &Path, then: Then) -> String {
+    let name = folder_name(folder);
+    let then = match then {
+        Then::Start => "try again",
+        Then::Open => "open it again",
+        Then::Rename => "rename it again",
+    };
+    format!(
+        "“{name}” isn't all on this Mac: some of it is only in iCloud. Download it in Finder, then {then}."
+    )
+}
+
+/// Whether the Mac has only the name of something in this song's folder, and the rest of it is in iCloud. Opening the song would
+/// fetch it, or the song would seem to have lost it. Looking at names and marks fetches nothing. What can't be looked at is left
+/// for the opening to say. `is_online`: [`folders::is_only_online`].
+pub(crate) fn is_partly_online(folder: &Path, is_online: fn(&Metadata) -> bool) -> bool {
+    let Ok(its) = fs::symlink_metadata(folder) else {
+        return false;
+    };
+    // Before a folder is read, because that would fetch what's in it.
+    if is_online(&its) {
+        return true;
+    }
+    if !its.is_dir() {
+        // What macOS put there before 14, in the place of each such file.
+        let name = folder.file_name().unwrap_or_default().to_string_lossy();
+        return name.starts_with('.') && name.ends_with(".icloud");
+    }
+    let Ok(files) = fs::read_dir(folder) else {
+        return false;
+    };
+    let mut files = files.filter_map(Result::ok);
+    files.any(|file| is_partly_online(&file.path(), is_online))
+}
+
+/// How to open one. `person`: where [`PERSON`] is kept.
+struct How {
+    person: Kept,
+    newest: Kept,
+    follows: Option<Follows>,
+}
+
+impl How {
+    /// Also gives where it is then: its folder may have got the song's name.
+    fn opens(&self, folder: &Path) -> Result<(Opened, PathBuf), Why> {
+        if is_partly_online(folder, folders::is_only_online) {
+            return Err(only_online(folder, Then::Start).into());
+        }
+        let opened = match &self.follows {
+            Some(follows) => follows.opens(folder.into(), &self.person),
+            None => you::open_song(folder, &self.person).map(|opened| (opened, folder.into())),
+        };
+        let (opened, now) = opened.map_err(|cant| why(folder, cant, Then::Start))?;
+        if now != folder {
+            has_moved(&self.newest, folder, &now);
+        }
+        Ok((opened, now))
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -143,27 +215,33 @@ impl From<String> for Couldnt {
 /// `own`: dawai's own folder.
 pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
     let kept = own.keeps(LAST);
+    let how = How {
+        person: own.keeps(PERSON),
+        newest: own.keeps(NEWEST),
+        follows: asked
+            .songs()?
+            .map(|songs| Follows::new(songs, kept.clone())),
+    };
     let (opened, folder) = match asked {
         Asked::This(folder) => {
             let folder = folders::ours(folder)?;
-            let opened = match folder.symlink_metadata() {
-                Ok(_) => opens(&folder)?,
-                Err(_) => saving::make(&folder, translator::nodes())?,
-            };
-            (opened, folder)
+            match folder.symlink_metadata() {
+                Ok(_) => how.opens(&folder)?,
+                Err(_) => (saving::make(&folder, translator::nodes())?, folder),
+            }
         }
-        Asked::First(songs) => first_that_opens(&folders::ours(songs)?)?,
+        Asked::First(songs) => first_that_opens(&folders::ours(songs)?, &how)?,
         Asked::Last(songs) => match last(&kept).map_err(Couldnt::Last)? {
             None => {
                 let songs = folders::ours(songs)?;
                 // It's there and can't be opened, so there's the same way out as for the last one.
                 let is_there = named(&songs, FIRST).exists();
-                first(&songs, FIRST).map_err(|why| match is_there {
+                first(&songs, FIRST, &how).map_err(|why| match is_there {
                     true => Couldnt::Last(why),
                     false => Couldnt::Open(why),
                 })?
             }
-            Some(folder) => (opens(&folder).map_err(Couldnt::Last)?, folder),
+            Some(folder) => how.opens(&folder).map_err(Couldnt::Last)?,
         },
     };
     let mut found = Found { opened, folder };
@@ -175,17 +253,21 @@ pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
     Ok(found)
 }
 
-/// The song that was open last, if there ever was one.
-fn last(kept: &Kept) -> Result<Option<PathBuf>, Why> {
+/// The song that was open last, if there ever was one. If dawai ended while its folder was getting another name, it's in one of two
+/// places.
+pub(crate) fn last(kept: &Kept) -> Result<Option<PathBuf>, Why> {
     let text = match kept.read() {
         Ok(Some(text)) => text,
         Ok(None) => return Ok(None),
         Err(e) => return Err(cant_tell(&e.to_string())),
     };
     let said: Value = serde_json::from_slice(&text).unwrap_or_default();
-    match said["song"].as_str() {
-        Some(song) => Ok(Some(song.into())),
-        None => Err(cant_tell("it doesn't name a song")),
+    let at = |which: &str| said[which].as_str().map(PathBuf::from);
+    let is_there = |at: &Path| at.symlink_metadata().is_ok();
+    match (at("song"), at(OR)) {
+        (Some(song), Some(or)) if !is_there(&song) && is_there(&or) => Ok(Some(or)),
+        (Some(song), _) => Ok(Some(song)),
+        (None, _) => Err(cant_tell("it doesn't name a song")),
     }
 }
 
@@ -197,9 +279,18 @@ fn cant_tell(why: &str) -> Why {
 }
 
 pub(crate) fn remember(kept: &Kept, song: &Path) -> io::Result<()> {
+    kept.write(&format!("{}\n", json!({ "song": in_text(song)? })))
+}
+
+/// The same while its folder gets another name. An older dawai only reads the first.
+pub(crate) fn remember_both(kept: &Kept, song: &Path, or: &Path) -> io::Result<()> {
+    let both = json!({"song": in_text(song)?, OR: in_text(or)?});
+    kept.write(&format!("{both}\n"))
+}
+
+fn in_text(song: &Path) -> io::Result<&str> {
     let name = song.to_str();
-    let name = name.ok_or_else(|| io::Error::other("its folder's name isn't text"))?;
-    kept.write(&format!("{}\n", json!({ "song": name })))
+    name.ok_or_else(|| io::Error::other("its folder's name isn't text"))
 }
 
 /// Where our first song is in the person's folder of songs, or another by that name and a number.
@@ -209,28 +300,26 @@ fn named(songs: &Path, name: &str) -> PathBuf {
 
 /// Our first song in the person's folder of songs. It's made there once, whole or not at all, and from then on it's theirs.
 /// How we made it isn't in its history, so they can't undo a part of it.
-fn first(songs: &Path, name: &str) -> Result<(Opened, PathBuf), Why> {
+fn first(songs: &Path, name: &str, how: &How) -> Result<(Opened, PathBuf), Why> {
     let there = named(songs, name);
-    let opened = if there.symlink_metadata().is_ok() {
-        opens(&there)?
-    } else {
-        let mut song = Song::new(translator::nodes());
-        first_song(&mut song, name)?;
-        saving::make_from(&there, song)?
-    };
-    Ok((opened, there))
+    if there.symlink_metadata().is_ok() {
+        return how.opens(&there);
+    }
+    let mut song = Song::new(translator::nodes());
+    first_song(&mut song, name)?;
+    Ok((saving::make_from(&there, song)?, there))
 }
 
 /// The same, for someone who has to get to a song. One that's there and can't be opened is left exactly as it is, and
 /// there's another beside it, such as "First song 2". But nothing is wrong with one that's only open already.
-fn first_that_opens(songs: &Path) -> Result<(Opened, PathBuf), Why> {
+fn first_that_opens(songs: &Path, how: &How) -> Result<(Opened, PathBuf), Why> {
     let others = (2..=MOST_FIRST).map(|n| format!("{FIRST} {n}"));
     let mut why = None;
     for name in std::iter::once(FIRST.to_string()).chain(others) {
         let there = named(songs, &name);
         // Only then is the song the trouble. Otherwise it's the folder, and another name is no help.
         let is_there = there.symlink_metadata().is_ok();
-        match first(songs, &name) {
+        match first(songs, &name, how) {
             Ok(found) => return Ok(found),
             Err(this) if !is_there || saving::is_in_use(&there) => return Err(this),
             Err(this) => why = why.or(Some(this)),
@@ -242,6 +331,28 @@ fn first_that_opens(songs: &Path) -> Result<(Opened, PathBuf), Why> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The mark is given by the test: nothing here can make such a file.
+    #[test]
+    fn a_song_thats_partly_online_isnt_opened_and_says_so() {
+        let name = format!("dawai-partly-online-{}", std::process::id());
+        let song = std::env::temp_dir().join(name).join("Rain song.dawai");
+        let samples = song.join("samples");
+        fs::create_dir_all(&samples).unwrap();
+        fs::write(samples.join("kick.wav"), "online").unwrap();
+        let marked = |its: &Metadata| its.is_file() && its.len() == 6;
+        assert!(is_partly_online(&song, marked));
+        assert!(is_partly_online(&song, |its| its.is_dir()));
+        assert!(!is_partly_online(&song, |_| false));
+        fs::write(samples.join(".snare.wav.icloud"), "").unwrap();
+        assert!(is_partly_online(&song, |_| false));
+        fs::remove_dir_all(song.parent().unwrap()).unwrap();
+        assert!(!is_partly_online(&song, |_| true), "it's gone");
+        let words = include_str!("../cant-open.json");
+        let words: Value = serde_json::from_str(words).unwrap();
+        let said = only_online(&song, Then::Start);
+        assert_eq!(said, words["only_online"].as_str().unwrap());
+    }
 
     /// What a test can't make happen everywhere: whoever runs it may be allowed to read everything.
     #[test]

@@ -48,6 +48,16 @@ impl Speakers {
         out: Out,
         rests: Option<Duration>,
     ) -> Result<Speakers, String> {
+        Speakers::open_within(devices, out, rests, OPENS)
+    }
+
+    /// The same, and for a test with a slow device it waits this long for the first look.
+    pub fn open_within<D: Devices + Send + 'static>(
+        devices: D,
+        out: Out,
+        rests: Option<Duration>,
+        opens: Duration,
+    ) -> Result<Speakers, String> {
         let counts = Arc::new(Counts::default());
         let state = Arc::new(Mutex::new(None));
         let (look, asked) = channel();
@@ -88,7 +98,7 @@ impl Speakers {
         let hands = given.recv();
         let hands = hands.map_err(|_| "The sound stopped as it started.".to_string())?;
         // If it takes longer, it goes on by itself.
-        let _ = first.recv_timeout(OPENS);
+        let _ = first.recv_timeout(opens);
         Ok(Speakers {
             counts,
             hands,
@@ -101,8 +111,8 @@ impl Speakers {
     }
 
     /// See [`Hands::play`]. If the device was closed for a while, it's opened again.
-    pub fn play(&mut self, player: Player, rate: u32, aloud: bool) -> Result<Heard, String> {
-        let heard = self.hands.play(player, rate, aloud)?;
+    pub fn play(&mut self, player: Player, rate: u32) -> Result<Heard, String> {
+        let heard = self.hands.play(player, rate)?;
         if let Some(look) = &self.look {
             let _ = look.send(()); // the thread is only gone after a mistake of its own
         }
@@ -184,6 +194,16 @@ impl Speakers {
     /// How it was at the last look. Nothing before the first one.
     pub fn state(&self) -> Option<State> {
         lock(&self.state).clone()
+    }
+
+    /// Before the first look is over, something that says whether it still isn't, for whoever waits without these.
+    pub fn still_opens(&self) -> Option<Box<dyn Fn() -> bool + Send>> {
+        let state = self.state.clone();
+        let still = move || lock(&state).is_none();
+        match still() {
+            true => Some(Box::new(still)),
+            false => None,
+        }
     }
 
     /// See [`Counts::warns_as_if`].

@@ -7,6 +7,7 @@
 //! - `mcp` reads and writes the messages of the Model Context Protocol.
 //! - `words` has what agents are told, from tools.json, and refuses fields that aren't there.
 //! - [`Agents`] knows who's asking.
+//! - `again` keeps a refused edit, so that only what was wrong with it is sent again.
 //! - `bell` wakes a `look` that waits for something to change.
 //! - `moved` tells an agent that others put bars in or took them out, before it goes by old bar numbers.
 //! - A tool then does it, on the thread that has the song. Each has a file of its own.
@@ -14,6 +15,7 @@
 //! **To add a tool:** its words and fields in tools.json, a function that takes a [`Call`], and a line in `TOOLS`.
 
 mod about;
+mod again;
 mod agents;
 mod bell;
 mod cue;
@@ -36,6 +38,7 @@ mod players;
 mod project;
 mod random;
 mod refusal;
+mod saved;
 mod seen;
 mod skill;
 mod slow;
@@ -60,26 +63,28 @@ pub use edit::private::Tries;
 pub use find::find;
 pub use find::folders::{AddedFolder, FolderIs, Folders, FoundFile};
 pub use hear::{
-    Find, Found, Listens, Measuring, NoPush, NotLoaded, OfTrack, Push, Reach, Silence, Sound,
-    Stretch, Tail, ToHear, can_find_push, hear, loudness, not_loaded,
+    Find, Found, Listens, Measuring, NoPush, NotLoaded, OfTrack, Push, Reach, Showed, Silence,
+    Sound, Stretch, Tail, ToHear, can_find_push, hear, loudness, not_loaded,
 };
 pub use help::{Example, Page, pages};
 pub use key::{Key, Lock};
 pub use look::{Chosen, has_something_going, look};
-pub use project::{NoExport, OtherSong, WantsExport, begin_export};
+pub use project::{NoExport, OtherSong, RackSaved, SavesRack, WantsExport, begin_export};
 pub use random::random;
 pub use refusal::Refusal;
+pub use saved::{BringsRack, CantUse, InPlaceOf, RackHere, Saved as SavedOne, SavedRacks};
 pub use seen::{Seen, Shown};
 pub use skill::{SKILL, instructions};
 pub use songs::{
-    Asks, Cant, Closing, Listed, No, Other, Saved, Songs, Went, Which, check_name, list_songs,
-    open_another,
+    Asks, Because, Cant, Closing, Listed, No, Other, Saved, Songs, Went, Which, check_name,
+    check_new_name, list_songs, open_another, open_this,
 };
 pub use undo::undo;
 pub use volume::Volume;
 
 use serde_json::{Map, Value};
 use slow::Turn;
+use song::saving::{CantVersion, MadeVersion, Versions};
 use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
 use std::sync::Arc;
@@ -137,22 +142,12 @@ pub trait Dawai {
     }
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
-    /// Whether the person wants to hear it. If not, what an agent starts is silent. It can be so while nothing plays: they had
-    /// pressed Play, and an agent stopped it.
-    fn is_wanted(&self) -> bool {
-        false
-    }
-    /// The same for what an agent starts after one has stopped the song. With no window open it's silent then.
-    fn is_wanted_after_a_stop(&self) -> bool {
-        self.is_wanted()
-    }
-    /// Cuts whatever still rings after the song has stopped, whichever node makes it, and leaves the song as it is. The next
-    /// play has none of it. It does nothing while the song plays. Says whether there was anything that could ring.
-    fn lets_go(&mut self) -> bool {
-        false
-    }
-    /// Why nothing comes out of the speakers, even if the person wants to hear it.
+    /// Why nothing comes out of the speakers, whoever plays the song.
     fn no_sound(&self) -> Option<String> {
+        None
+    }
+    /// Only while the sound device is being opened for the first time, for whoever waits for that.
+    fn still_opens(&self) -> Option<StillOpens> {
         None
     }
     /// How loud the person has dawai on this Mac. It's only to be read. `None` if nobody can tell.
@@ -172,7 +167,7 @@ pub trait Dawai {
     fn cancel(&mut self, _number: u64, _by: song::By) -> Result<stage::Cancelled, stage::Refused> {
         Err(cant("cancel"))
     }
-    /// Ends everything that agents have waiting or running, as the stage does. A song that plays with the sound off stops too.
+    /// Ends everything that agents have waiting or running, as the stage does. The song plays on.
     fn stop_agents(&mut self, _by: song::By) -> Result<stage::StoppedAgents, stage::Refused> {
         Err(cant("stop agents"))
     }
@@ -182,9 +177,13 @@ pub trait Dawai {
     fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
         vec![]
     }
-    /// Whether there's any of that. It stays to be told.
+    /// Whether there's any of that, or the song has come to its end. It stays to be told.
     fn has_to_tell(&mut self, _who: &Who) -> bool {
         false
+    }
+    /// Where the song came to its end and stopped while this agent was here, once. Nothing if it knows, or if it has been played since.
+    fn came_to_its_end(&mut self, _who: &Who) -> Option<Ticks> {
+        None
     }
     /// This agent's edits that landed and can't be heard, because what plays the song couldn't take them. None once it's
     /// played again, or once a later one gets through and brings them along.
@@ -230,6 +229,58 @@ pub trait Dawai {
     }
     /// The folders of sounds that the person added to the browser. `None` if this dawai has no such thing.
     fn folders(&self) -> Option<Arc<dyn Folders>> {
+        None
+    }
+    /// The racks that are saved for every song, as they're listed now. It never waits for the disk.
+    fn saved_racks(&self) -> SavedRacks {
+        SavedRacks::Nowhere
+    }
+    /// What brings the saved rack with this number into the song's folder, and with `instead` also measures how far it has to go
+    /// down. An error says why it can't come.
+    fn brings_rack(
+        &mut self,
+        _number: u64,
+        _instead: Option<InPlaceOf>,
+    ) -> Result<BringsRack, Refusal> {
+        Err(Refusal::new(
+            "This dawai has no saved racks",
+            "Build it from nodes instead",
+        ))
+    }
+    /// Begins to measure what the effects in the Notes boxes of this track's instrument take away, once `before` is done, for what
+    /// comes in its place. It returns at once. Nothing if it can't.
+    fn measures_old(
+        &mut self,
+        _track: Id,
+        _before: &[Step],
+        _until: Instant,
+    ) -> Option<stage::levels::Measuring> {
+        None
+    }
+    /// What saves this rack to the browser as it is now, beside those that are there. `name` is what the agent is called. The song
+    /// isn't changed. An error says why it can't be saved.
+    fn saves_rack(&self, _rack: Id, _name: &str) -> Result<SavesRack, Refusal> {
+        Err(Refusal::new(
+            "This dawai has no saved racks",
+            "Tell the person that it isn't saved",
+        ))
+    }
+    /// Puts a line in History that this agent saved a rack, which the browser has as `rack`. Only once it's on disk, and in the
+    /// song that it came from.
+    fn a_rack_was_saved(&mut self, _who: &Who, _rack: &str) {}
+    /// Makes a version of the song as it is now, with what still waits to land, unless nothing has changed since the one it's
+    /// on. `called`: what the agent is called. It never waits for the disk: what comes back says how it went, once it's on
+    /// disk. Nothing if the song isn't kept in a folder.
+    fn makes_version_for(
+        &mut self,
+        _name: Option<String>,
+        _who: &Who,
+        _called: &str,
+    ) -> Option<Receiver<Result<MadeVersion, CantVersion>>> {
+        None
+    }
+    /// The song's versions, as far as they're known yet.
+    fn song_versions(&self) -> Option<Arc<Versions>> {
         None
     }
     /// As [`works`](Self::works), but for what reads a person's own files. The Mac can ask the person first whether dawai may, and
@@ -523,6 +574,8 @@ pub struct NewExport {
     pub depth: Depth,
     /// Samples a second: 48,000 or 44,100.
     pub rate: u32,
+    /// The number of a folder that the person picked for exports. Without it, it goes into `Exports`.
+    pub folder: Option<u64>,
     /// Where each bar ends, in seconds from the start.
     pub bars: Vec<f64>,
     /// The numbers of the first bar and the last, if it's only some of the song.
@@ -573,6 +626,8 @@ pub trait Exporting: Send {
     fn how(&self) -> HowItIs;
     /// The numbers of the first bar and the last, if it's only some of the song.
     fn bars(&self) -> Option<(i64, i64)>;
+    /// It goes into a folder that the person picked. Agents hear neither where that is nor what it's called.
+    fn is_in_a_picked_folder(&self) -> bool;
     /// One that's going is stopped within a moment. One that's done stays as it is. `by`: nobody, if it's dawai itself.
     fn cancel(&self, by: Option<&Who>);
 }
@@ -580,6 +635,7 @@ pub trait Exporting: Send {
 /// A file that's been made, or a folder of stems.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Exported {
+    /// Only its name if it's in a folder that the person picked: where that is isn't said.
     pub file: std::path::PathBuf,
     /// The tracks that got a file in that folder, and `over` for each.
     pub stems: Vec<(Id, u64)>,
@@ -588,7 +644,6 @@ pub struct Exported {
     pub over: u64,
     /// Which of the bars are silent, from 0. For stems it isn't said.
     pub silent: Vec<usize>,
-    pub still_sounding: bool,
     /// The nodes that broke on the way.
     pub off: Vec<Id>,
 }
@@ -604,7 +659,6 @@ pub struct Finished {
     pub silent: Vec<(i64, i64)>,
     /// How many files a folder of stems got.
     pub files: Option<usize>,
-    pub still_sounding: bool,
     /// The names of the nodes that broke on the way.
     pub broke: Vec<String>,
 }
@@ -612,7 +666,7 @@ pub struct Finished {
 #[derive(Clone, Debug, PartialEq)]
 pub enum HowItIs {
     Waiting,
-    /// From 0 to 1. The whole song can turn out longer than it looked, so this can go back a little.
+    /// From 0 to 1.
     Going {
         done: f64,
     },
@@ -664,12 +718,6 @@ impl Call<'_> {
         let known = people.into_iter().find(|one| one.who == *who);
         known.map_or("someone who isn't known here".into(), |one| one.name)
     }
-
-    /// Nothing plays, and if an agent starts it now the person hears it.
-    fn would_be_heard(&self) -> bool {
-        let dawai = &*self.dawai;
-        !dawai.playback().is_playing && dawai.is_wanted() && dawai.no_sound().is_none()
-    }
 }
 
 /// What a tool does. An `Ok` is what the agent reads, under [`MOST`] characters.
@@ -677,21 +725,27 @@ impl Call<'_> {
 enum Tool {
     /// Needs to know who's asking, and has the song.
     WithSong(fn(&mut Call) -> Result<String, Refusal>),
-    /// The same, but it only has the song to begin with. Its answer takes a while.
-    TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
     /// The same, and it can need something slow before it changes the song. It's handed what was found so far.
     InTurns(fn(&mut Call, Vec<edit::Found>) -> Result<Turn, Refusal>),
-    /// As `TakesLong`, and it can need the song once more after something slow.
+    /// Its answer can take a while, without the song, and it can need the song once more after something slow.
     Halfway(fn(&mut Call) -> Result<hear::Halfway, Refusal>),
     /// Goes to and fro between the song and the disk, on the agent's own thread. It has the song for each turn it asks for.
     Between(fn(&mcp::Turns) -> Result<String, Refusal>),
-    /// Works without knowing who's asking, and only reads the song. It's handed the sounds that come with dawai, how many
-    /// folders of sounds the person added, and the fields, without `me`.
+    /// Works without knowing who's asking, and only reads the song. It's handed the sounds that come with dawai, the
+    /// saved racks, how many folders of sounds the person added, and the fields, without `me`.
     ForAnyone(ForAnyone),
 }
 
-type ForAnyone =
-    fn(&Records, &[song::saving::Sound], usize, &Map<String, Value>) -> Result<String, Refusal>;
+type ForAnyone = fn(
+    &Records,
+    &[song::saving::Sound],
+    &SavedRacks,
+    usize,
+    &Map<String, Value>,
+) -> Result<String, Refusal>;
+
+/// Whether the sound device is still being opened. It's asked without the song.
+pub type StillOpens = Box<dyn Fn() -> bool + Send>;
 
 /// Waits for what an agent reads. It's called on that agent's own thread, without the song.
 pub type Later = Box<dyn FnOnce(GoesOn) -> Result<String, Refusal> + Send>;
@@ -706,7 +760,7 @@ const MOST: usize = 8_000;
 const TOOLS: [(&str, Tool); 7] = [
     ("look", Tool::WithSong(look::look)),
     ("edit", Tool::InTurns(edit::in_turns)),
-    ("cue", Tool::TakesLong(cue::in_time)),
+    ("cue", Tool::Halfway(cue::in_turns)),
     ("undo", Tool::WithSong(undo::undo)),
     ("find", Tool::ForAnyone(find::find_beside)),
     ("hear", Tool::Halfway(hear::in_turns)),

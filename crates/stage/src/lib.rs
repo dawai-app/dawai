@@ -20,22 +20,29 @@
 //! - `find` is the one search, for agents and the window.
 //! - `levels` is how loud a source begins, also in place of another.
 //! - `moving` puts a node somewhere else, also on another track, for agents and the window.
+//! - `ends` says whether the song has played to its end, and what could still begin.
+//! - `ahead` is what's to come up to there: the next bars, and what waits that the song stops before.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
+//! - `gives_way` is what becomes of an agent's waiting swap when another track is sent through what it would take away.
 //! - `stop_agents` ends everything that agents have waiting or running.
 //! - `keep` makes clips of the last bars that were heard, from the log.
-//! - `played` says which bars were played with the sound on since a change landed, from the log and a record beside it.
+//! - `played` says which bars were played since a change landed, from the log.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
 
 mod about;
+mod ahead;
 mod asking;
 mod clock;
+mod ends;
 mod find;
+mod gives_way;
 mod keep;
 mod landing;
 pub mod levels;
 mod log;
 mod looping;
 mod loops_in_line;
+mod marker;
 mod moments;
 mod moved_bars;
 mod moving;
@@ -58,6 +65,7 @@ pub use ::players::{
     Ask as ToRun, Gave, Moves as PlayerMoves, Note as PlayersNote, Setting as PlayersValue,
     Stopped, To, in_words as changed_in_words,
 };
+pub use ahead::NextBar;
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
 pub use keep::{
@@ -68,8 +76,10 @@ pub use log::{
     Did, Entry, LoopPlayed, Moves, Noted, Press, Ran, SetBy, Then, Together, WasSet, What,
 };
 pub use looping::{Looping, Loops, bars_in_words};
-pub use loops_in_line::{MORE_BARS, NextBar};
-pub use moving::{CameAcross, copy_rack, in_a_rack, move_node, move_rack, put_rack, use_rack};
+pub use loops_in_line::MORE_BARS;
+pub use moving::{
+    CameAcross, Used, add_saved, copy_rack, in_a_rack, move_node, move_rack, put_rack, use_rack,
+};
 pub use note_tools::{
     Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
 };

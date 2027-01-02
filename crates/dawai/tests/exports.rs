@@ -2,10 +2,12 @@
 mod common;
 
 use common::{Place, until};
+use dawai::picked::Picked;
 use dawai::{
-    Export, Exported, Exports, HowItIs, Moves, OpenSong, RATE, Render, Rendered, Renders, ToExport,
-    What, test_song,
+    Export, Exported, Exports, Goes, HowItIs, Moves, OpenSong, RATE, Render, Rendered, Renders,
+    ToExport, What, test_song,
 };
+use link::PickFor;
 use song::{By, Id, Kind, Part, Step, Value, Who};
 use sound_files::{Format, SoundFile};
 use stage::Ask;
@@ -84,10 +86,21 @@ impl Desk {
         format: Format,
         bars: Vec<f64>,
     ) -> Result<(Export, Made), String> {
+        self.goes(Goes::InExports(self.songs()), name, render, format, bars)
+    }
+
+    fn goes(
+        &self,
+        goes: Goes,
+        name: &str,
+        render: Render,
+        format: Format,
+        bars: Vec<f64>,
+    ) -> Result<(Export, Made), String> {
         let (tell, told) = channel();
         let export = self.exports.begin(ToExport {
             render,
-            songs: self.songs(),
+            goes,
             name: name.into(),
             stems: None,
             format,
@@ -261,6 +274,96 @@ fn finder_is_not_asked_for_what_is_not_in_the_folder() {
     fs::create_dir(desk.folder()).unwrap();
     symlink(elsewhere.join("Song.wav"), &file).unwrap();
     assert_eq!(shows(&export), gone);
+}
+
+impl Desk {
+    /// The first bar, into a folder in the test's own place that's picked for it.
+    fn short_in(&self, folder: &str, name: &str) -> (Export, Made) {
+        let picked = Picked::new(Some(self.place.at("")));
+        let picks = picked.takes(PickFor::Exports, &self.place.at(folder));
+        let (number, called) = picks.unwrap();
+        assert_eq!(called, folder);
+        let goes = Goes::Picked(picked.for_exports(number).unwrap());
+        let (render, ends) = (self.open.to_hear(bars(1, 1)), ends(&self.open, 1, 1));
+        self.goes(goes, name, render, Format::Float32, ends)
+            .unwrap()
+    }
+
+    /// What's in a folder in the test's own place.
+    fn inside(&self, folder: &str) -> Vec<String> {
+        let all = fs::read_dir(self.place.at(folder)).unwrap();
+        let all = all.map(|file| file.unwrap().file_name().into_string().unwrap());
+        let mut all: Vec<String> = all.collect();
+        all.sort();
+        all
+    }
+}
+
+#[test]
+fn in_a_picked_folder_nothing_is_written_over_and_where_it_is_stays_unsaid() {
+    let desk = Desk::new();
+    fs::create_dir(desk.place.at("Bounces")).unwrap();
+    fs::write(desk.place.at("Bounces/song.wav"), "someone's").unwrap();
+    let held = desk.hold();
+    // One name in two folders is no reason for a number.
+    let (ours, ours_made) = desk.short("Song");
+    let (first, one) = desk.short_in("Bounces", "Song");
+    let (second, two) = desk.short_in("Bounces", "Song");
+    fs::write(desk.place.at("Bounces/Song 2.wav"), "someone's too").unwrap();
+    drop(held);
+    assert_eq!(done(&ours, &ours_made).file, desk.folder().join("Song.wav"));
+    let folder = desk.place.at("Bounces").canonicalize().unwrap();
+    for (export, made, name) in [(first, one, "Song 3.wav"), (second, two, "Song 4.wav")] {
+        assert_eq!(ended(&export), HowItIs::Done(says("made")));
+        assert_eq!(export.file(), folder.join(name));
+        // Whoever puts it into words can't say more.
+        assert_eq!(made.recv().unwrap().file, PathBuf::from(name));
+        assert_eq!(export.picked(), Some("Bounces"));
+        assert_eq!(shows(&export), (Some(folder.join(name)), Ok(())));
+    }
+    let all = ["Song 2.wav", "Song 3.wav", "Song 4.wav", "song.wav"];
+    assert_eq!(desk.inside("Bounces"), all);
+    let theirs = |name| fs::read(folder.join(name)).unwrap();
+    assert_eq!(theirs("song.wav"), b"someone's");
+    assert_eq!(theirs("Song 2.wav"), b"someone's too");
+}
+
+/// Where a USB disk was, a new folder would be on the Mac's own.
+#[test]
+fn a_picked_folder_that_is_gone_is_never_made_again() {
+    let desk = Desk::new();
+    fs::create_dir(desk.place.at("Bounces")).unwrap();
+    let held = desk.hold();
+    let (export, _) = desk.short_in("Bounces", "Song");
+    fs::remove_dir(desk.place.at("Bounces")).unwrap();
+    drop(held);
+    let why = "the chosen folder isn't there any more";
+    assert_eq!(ended(&export), HowItIs::Failed(why.into()));
+    assert!(!desk.place.at("Bounces").exists());
+}
+
+#[test]
+fn nothing_goes_through_a_link_where_a_picked_folder_was() {
+    let desk = Desk::new();
+    fs::create_dir(desk.place.at("Bounces")).unwrap();
+    let held = desk.hold();
+    let (waits, _) = desk.short_in("Bounces", "Song");
+    fs::rename(desk.place.at("Bounces"), desk.place.at("Elsewhere")).unwrap();
+    symlink(desk.place.at("Elsewhere"), desk.place.at("Bounces")).unwrap();
+    drop(held);
+    let why = "something else is where the chosen folder was";
+    assert_eq!(ended(&waits), HowItIs::Failed(why.into()));
+    assert_eq!(desk.inside("Elsewhere"), Vec::<String>::new());
+
+    // Nor is Finder sent through one.
+    fs::remove_file(desk.place.at("Bounces")).unwrap();
+    fs::rename(desk.place.at("Elsewhere"), desk.place.at("Bounces")).unwrap();
+    let (export, _made) = desk.short_in("Bounces", "Song");
+    assert_eq!(ended(&export), HowItIs::Done(says("made")));
+    fs::rename(desk.place.at("Bounces"), desk.place.at("Elsewhere")).unwrap();
+    symlink(desk.place.at("Elsewhere"), desk.place.at("Bounces")).unwrap();
+    let gone = "“Song.wav” isn't in Bounces any more. It may have been moved, renamed or deleted.";
+    assert_eq!(shows(&export), (None, Err(gone.into())));
 }
 
 #[test]
@@ -449,10 +552,7 @@ fn the_whole_song_is_what_is_heard_of_it() {
     let (export, made) = desk.begin("Song", render, Format::Float32, ends).unwrap();
     let made = done(&export, &made);
     assert_eq!(made.seconds, heard.len() as f64 / f64::from(RATE));
-    assert_eq!(
-        (made.over, made.silent, made.still_sounding),
-        (0, vec![], false)
-    );
+    assert_eq!((made.over, made.silent), (0, vec![]));
     assert!(read(&made.file) == heard);
 }
 
@@ -563,13 +663,13 @@ fn at_44_1_khz_bars_and_the_ring_out_last_as_long_as_at_48() {
     assert_eq!(read.into_vec().len(), long);
     assert_eq!(made.seconds, long as f64 / 44_100.0);
 
-    // The whole song stops when its sound has died away, which is the same moment at both.
-    let seconds = [RATE, 44_100].map(|rate| {
+    // The whole song is as long as its two bars at both.
+    for rate in [RATE, 44_100] {
         let render = desk.open.to_hear(What::Song).at_rate(rate);
         let (export, made) = desk.begin("Song", render, Format::Float32, vec![]).unwrap();
-        done(&export, &made).seconds
-    });
-    assert!((seconds[0] - seconds[1]).abs() < 0.05, "{seconds:?}");
+        let end = time.seconds(Ticks(2 * BAR)).nearest_sample(rate.into());
+        assert_eq!(done(&export, &made).seconds, end as f64 / f64::from(rate));
+    }
 }
 
 /// Makes these steps as an agent would.
@@ -680,16 +780,88 @@ fn the_stems_add_up_to_what_arrives_at_master() {
     }
 }
 
-/// Without bars they end together, once the last of them has died away, though the others were silent long before.
+/// The sample on which the song ends, where that's known.
+fn sample_of(open: &OpenSong, at: Ticks) -> usize {
+    let at = open.stage().time_map().seconds(at);
+    at.nearest_sample(RATE.into()) as usize
+}
+
+/// Whether that's a clip's end, one that's set in the middle of a note, or an empty clip's. The last 5 ms fade out, and before that
+/// not one sample is different from the same bars by themselves, which aren't faded. Stems fade as the mix does, so they still add up.
 #[test]
-fn stems_of_the_whole_song_all_ring_out_as_long_as_the_song() {
-    let open = a_mixer();
-    let song = open.to_hear(What::Song).run(|_| {}).unwrap();
-    let (stems, went) = stems(&open, None);
-    assert!(!went.still_sounding);
-    // Master may hold on to the last of it a little differently, but stems are listened to as well as Master.
-    assert!(went.samples >= song.samples, "{went:?} {song:?}");
-    assert!(stems.values().all(|stem| stem.len() == went.samples));
+fn the_whole_song_and_its_stems_end_exactly_where_the_song_does() {
+    const FADE: usize = 240;
+    let with = |step: fn(&mut OpenSong) -> Vec<Step>| {
+        let mut open = a_mixer();
+        let steps = step(&mut open);
+        if !steps.is_empty() {
+            let by = By::new(&Who::new("p1"), 0, 1);
+            open.edit(steps, Ask::person(by)).unwrap();
+        }
+        open
+    };
+    let set = |_: &mut OpenSong| vec![Step::set(Id::SONG, "end", Ticks(2 * BAR + 1_000))];
+    let empty = |open: &mut OpenSong| {
+        let drums = track(open, "Drums");
+        let clip = open.make_steps(|song| song.new_id(Kind::Clip));
+        let fields: [(&str, Value); 6] = [
+            ("in", drums.into()),
+            ("name", "Empty".into()),
+            ("loop", Ticks(BAR).into()),
+            ("from", Ticks(0).into()),
+            ("at", Ticks(9 * BAR).into()),
+            ("for", Ticks(BAR + 480).into()),
+        ];
+        vec![Step::make(clip, fields)]
+    };
+    let ends = [
+        (with(|_| vec![]), Ticks(8 * BAR)),
+        (with(set), Ticks(2 * BAR + 1_000)),
+        (with(empty), Ticks(10 * BAR + 480)),
+    ];
+    for (open, end) in ends {
+        let long = sample_of(&open, end);
+        let whole = to_hear(&open, What::Song);
+        assert_eq!(whole.len(), long);
+        let some = What::Bars {
+            from: Ticks(0),
+            to: end,
+            tracks: vec![],
+            only_these: false,
+            launched: vec![],
+            given: None,
+        };
+        let some = to_hear(&open, some);
+        let left = |at: usize| (long - 1 - at).min(FADE) as f32;
+        assert!(whole[..long - FADE] == some[..long - FADE]);
+        for at in long - FADE..long {
+            assert_eq!(whole[at], some[at].map(|x| x * left(at) / FADE as f32));
+        }
+
+        let records = open.stage().song().records();
+        let tracks = records.of(Kind::Track).map(|(id, _)| id);
+        let arriving = What::Arriving {
+            from: Ticks(0),
+            to: end,
+            tracks: tracks.filter(|id| *id != Id::MAIN).collect(),
+            launched: vec![],
+        };
+        let mut rendering = open.to_hear(arriving).begin().unwrap();
+        let mut arrives: Vec<[f32; 2]> = vec![];
+        while let Some(pieces) = rendering.next() {
+            arrives.extend_from_slice(pieces.last().unwrap());
+        }
+        let (stems, went) = stems(&open, None);
+        assert_eq!((went.samples, stems.len()), (long, 4));
+        assert!(stems.values().all(|stem| stem.len() == long));
+        for (at, arrives) in arrives.iter().enumerate() {
+            for side in 0..2 {
+                let sum: f32 = stems.values().map(|stem| stem[at][side]).sum();
+                let off = (sum - arrives[side] * left(at) / FADE as f32).abs();
+                assert!(off <= 1e-6, "{off} at {at} of {long}"); // -120 dB
+            }
+        }
+    }
 }
 
 /// Every stem whole, by its track.
@@ -731,7 +903,7 @@ impl Desk {
         let bars = Some((Ticks(0), Ticks(bars * BAR)));
         self.exports.begin(ToExport {
             render: self.open.to_hear(What::Stems { bars }),
-            songs: self.songs(),
+            goes: Goes::InExports(self.songs()),
             name: "Night stems".into(),
             stems: Some(stems),
             format: Format::Float32,
@@ -852,7 +1024,7 @@ fn a_fault_once_an_export_has_its_name_still_says_where_it_is() {
     let stems = desk.stems(1, named(&desk.open), |_| panic!("a fault, on purpose"));
     let mix = desk.exports.begin(ToExport {
         render: desk.open.to_hear(bars(1, 1)),
-        songs: desk.songs(),
+        goes: Goes::InExports(desk.songs()),
         name: "Night".into(),
         stems: None,
         format: Format::Float32,

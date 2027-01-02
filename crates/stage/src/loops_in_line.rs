@@ -1,6 +1,5 @@
-//! Asking for a loop: whether it can be, when it starts, and what becomes of others that are waiting. And the next bars as
-//! they'll be heard, with everything that's waiting to take the song elsewhere.
-use crate::looping::{Went, bars_in_words, has, whole_bars};
+//! Asking for a loop: whether it can be, when it starts, and what becomes of others that are waiting.
+use crate::looping::{bars_in_words, has, whole_bars};
 use crate::stage::{Cue, Item};
 use crate::{Act, Landed, Looping, Loops, Place, Refused, Stage, Told, When, time_map};
 use song::{LONGEST, Who};
@@ -9,20 +8,6 @@ use time::{Line, SHORTEST_ROUND, Ticks};
 
 /// What to do about a loop that's too short to go round.
 pub const MORE_BARS: &str = "Use more bars";
-
-/// One of the next bars, as they'll be heard.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NextBar {
-    pub bar: i64,
-    /// How long the whole bar is. Less of it is heard if the song goes elsewhere before its end.
-    pub long: Ticks,
-    /// The running tick it starts on.
-    pub running: Ticks,
-    /// It doesn't follow the bar before it: the song goes back right here, or elsewhere.
-    pub goes: bool,
-    /// And only does so because of something that's still waiting.
-    pub waits: bool,
-}
 
 fn loops_in(acts: &[Act]) -> Option<Loops> {
     acts.iter().find_map(|act| match act {
@@ -76,9 +61,10 @@ impl Stage {
         }
     }
 
-    /// What goes round if the song goes to this place, for a player that starts there.
-    pub fn round_from(&self, at: Ticks) -> Option<(Ticks, Ticks)> {
-        self.clock.round_from(at)
+    /// The bars that go round with the song in them now. A loop can be on without that: the song plays towards it, or is past it.
+    /// The song's [`course`](Stage::course) says whether it comes there.
+    pub fn goes_round_now(&self) -> Option<(Ticks, Ticks)> {
+        self.clock.goes_round_now()
     }
 
     /// Whether the song stays where it is if these bars go round from this running tick on. It's by how things are now, so
@@ -95,9 +81,9 @@ impl Stage {
         Some((at, self.clock.place(at).song))
     }
 
-    /// Where the song goes on if it was heard up to here: right there, or at the loop's start if that's outside the loop.
-    pub fn inside(&self, at: Ticks) -> Ticks {
-        self.clock.inside(at)
+    /// Where the song goes on if it was heard up to here: right there, or at the loop's start if it goes back right there.
+    pub fn goes_on_from(&self, at: Ticks) -> Ticks {
+        self.clock.goes_on_from(at)
     }
 
     /// Whether a cue can do what it does about the loop, together with everything else in it.
@@ -134,18 +120,25 @@ impl Stage {
             let wrong = format!("{words} {is} too short to loop at this tempo");
             return Err(Refused::stage(wrong, MORE_BARS));
         }
-        let mut outside = acts.iter().filter_map(|act| match act {
-            Act::Play { from } => from.filter(|at| !has(band, *at)),
+        let mut after = acts.iter().filter_map(|act| match act {
+            Act::Play { from } => from.filter(|at| *at >= band.1),
             _ => None,
         });
-        let Some(at) = outside.next() else {
+        let Some(at) = after.next() else {
             return Ok(());
         };
         let bar = map.bar_beat(at).bar;
-        let wrong = format!(
-            "Bar {bar} isn't in {words}, so the song can't go there and loop those at once"
-        );
+        let wrong = format!("Bar {bar} is after {words}, so the song would never come to them");
         Err(Refused::stage(wrong, "Leave one of them out"))
+    }
+
+    /// The same acts, so that a loop and a Play in one cue go together: the bars go round first, and then the song goes to its place,
+    /// also if that's before them.
+    pub(crate) fn loops_before_it_plays(&self, acts: &[Act]) -> Vec<Act> {
+        let (mut all, others): (Vec<Act>, Vec<Act>) =
+            (acts.iter().cloned()).partition(|act| matches!(act, Act::Loop(_)));
+        all.extend(others);
+        all
     }
 
     /// A person's loop starts at once if the song is in it, and otherwise on the next bar. For anything else it's as for an
@@ -240,13 +233,13 @@ impl Stage {
         self.queue.insert(number, item);
     }
 
-    /// If the cue for that was taken back, the song stays where it is, so the loop goes off.
+    /// If the cue for that was taken back, the song plays on from where it is. The loop stays on, for when the song comes there.
     pub(crate) fn stays_outside(&mut self) -> Option<Landed> {
         if !self.clock.is_outside() {
             return None;
         }
         let before = self.clock.clone();
-        self.clock.goes_off(None);
+        self.clock.stays_here();
         let at = self.now();
         self.work_out_again(&before, at.running);
         Some(Landed {
@@ -271,73 +264,5 @@ impl Stage {
             place.song = end;
         }
         place
-    }
-
-    /// The next so many bars as they'll be heard, as things are now: with the loop, and with every loop, jump and stop that's
-    /// waiting. The one that plays now isn't in it, unless it begins right here. It ends where the song stops.
-    pub fn next_bars(&self, count: usize) -> Vec<NextBar> {
-        let mut clock = self.clock.clone();
-        let waiting = self.queue.values().filter(|item| !item.due && item.turns());
-        let mut cues: Vec<Item> = waiting.cloned().collect();
-        let mut bars: Vec<NextBar> = vec![];
-        let mut from = clock.now().running;
-        // What goes round only does so by a cue that's still waiting.
-        let mut by_a_cue = false;
-        let mut went = false;
-        while bars.len() < count {
-            let line = clock.next_line(Line::Bar, from);
-            let next = cues.iter().filter_map(|item| item.moment).min();
-            let next = next.filter(|next| *next <= line);
-            let at = next.unwrap_or(line).max(from);
-            if next.is_some() {
-                let before = clock.clone();
-                clock.played_to(clock.place(at).sample);
-                let is_now = |item: &Item| item.moment.is_some_and(|moment| moment <= at);
-                let (now, later): (Vec<Item>, Vec<Item>) = cues.into_iter().partition(is_now);
-                cues = later;
-                for item in &now {
-                    if item.own && !clock.is_outside() {
-                        continue;
-                    }
-                    for act in item.acts() {
-                        match act {
-                            Act::Stop => return bars,
-                            Act::Play { from: Some(to) } => {
-                                clock.goes_to(*to);
-                                went = true;
-                            }
-                            Act::Loop(loops) => {
-                                let does = clock.loops(*loops, &item.who, item.person);
-                                went |= does == Went::Elsewhere;
-                                by_a_cue |= does != Went::No;
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                for item in &mut cues {
-                    (item.moment, item.missed) = self.moment_again(item, &before, &clock, at);
-                }
-                // Where the song has gone to, something else can be due at once.
-                let more = cues.iter().any(|item| item.moment.is_some_and(|m| m <= at));
-                if more || !went && clock.next_line(Line::Bar, at) != at {
-                    from = at;
-                    continue;
-                }
-            }
-            let song = clock.place(at).song;
-            let goes_back = clock.next_round(Ticks(at.0 - 1)) == Some(at);
-            let (start, end) = whole_bars(clock.map(), (song, Ticks(song.0 + 1)));
-            bars.push(NextBar {
-                bar: clock.map().bar_beat(song).bar,
-                long: Ticks(end.0 - start.0),
-                running: at,
-                goes: went || goes_back,
-                waits: went || goes_back && by_a_cue,
-            });
-            from = Ticks(at.0 + 1);
-            went = false;
-        }
-        bars
     }
 }

@@ -6,7 +6,7 @@
 //! - `files` takes in a sound file, on a connection of its own.
 //! - `browse` is about the folders of sounds a person picked, on a connection of its own too.
 //! - `picks` takes a folder that a person picked, from the Mac app alone.
-//! - `racks` is about the racks that are saved for every song.
+//! - `racks` is about the racks that are saved for every song, and `versions` about those of the song.
 //! - `messages` writes what dawai says. `edits` puts together what a window asks for: `steps` reads the plain steps, and `actions` the larger ones. `line` is what waits to be sent.
 //!
 //! It stands on the stage. The rest of what it needs, it asks for in [`Dawai`].
@@ -22,17 +22,19 @@ mod keeps;
 mod line;
 mod measuring;
 mod messages;
+mod older;
 mod performs;
 mod picks;
 mod racks;
 mod songs;
 mod sounds;
 mod steps;
+mod versions;
 mod windows;
 
 pub use browse::{
-    BringsSound, Browses, CantRead, Coming, FolderIs, FoundSound, FoundSounds, Has, Listed,
-    ListedFolder, ROWS, WantsSounds,
+    BringsSound, Browses, CantRead, Coming, FolderIs, FoundRows, FoundSong, FoundSongs, FoundSound,
+    FoundSounds, Has, InnerFolder, Listed, ListedFolder, NotRenamed, ROWS, WantsRows, WantsSounds,
 };
 pub use chosen::Chosen;
 pub use door::{Beside, Door, Heard, open, open_with};
@@ -47,18 +49,24 @@ pub use picks::{App, CantPick, PickFor};
 pub use racks::{
     BringsRack, BroughtRack, CantUse, Instead, OfRacks, RackSaved, RacksNow, SavedRow,
 };
-pub use songs::{CutInto, OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
+pub use songs::{
+    CutInto, InFolder, OfSongs, RecentSong, SongsAnswer, SongsAsked, SongsWent, WantsExport,
+};
 pub use sounds::{
     Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_saved, add_sound, swap_node, use_sound,
 };
+pub use versions::{OfVersions, VersionRow, VersionsNow};
 pub use windows::{Busy, Failed, HowBusy, NotHere, Playback, Saving, Volume, Windows};
 
 use song::saving::Trouble;
 use song::{Id, Song, Step, Who};
+use stage::levels::Measuring;
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, RecordingOver, Refused,
     Stage, StoppedAgents, Waits, When,
 };
+use std::collections::BTreeSet;
+use std::time::Instant;
 use time::Ticks;
 
 /// Of the messages, as in messages.ts.
@@ -115,11 +123,11 @@ pub struct TryInFolder {
     pub velocity: u8,
 }
 
-/// Why a sound from a folder can't be heard, for a person. It never says where that is.
+/// Why a sound from a folder or a saved rack can't be heard, for a person. It never says where that is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotHeard {
     pub wrong: String,
-    pub fix: Option<&'static str>,
+    pub fix: Option<String>,
 }
 
 /// What came of one: the number of the window's connection with the window's own for the note, and whether it's heard.
@@ -157,6 +165,16 @@ impl Silent {
             Silent::NotLoaded => "not loaded",
         }
     }
+}
+
+/// A number that a node shows, by its id there: the least and the most it was for a while, in its own unit.
+pub type Reading = (Id, &'static str, [f32; 2]);
+
+/// What the watched nodes have shown, and where cables have had their settings, each by its id and with what it's set to in it.
+#[derive(Default)]
+pub struct Readings {
+    pub shown: Vec<Reading>,
+    pub swings: Vec<Reading>,
 }
 
 /// What a window needs of the program. Whoever has the song does it.
@@ -210,6 +228,11 @@ pub trait Dawai {
             "Quit dawai and open it again",
         ))
     }
+    /// Begins to measure what the effects in the Notes boxes of this track's instrument take away, for what comes in its place. It
+    /// returns at once. Nothing if there are none that have to be measured.
+    fn measures_old(&mut self, _track: Id, _until: Instant) -> Option<Measuring> {
+        None
+    }
     /// What came over this connection, for the song as it is now. Nothing if none has been read there, or it's gone.
     fn brought(&self, _line: u64) -> Option<Brought> {
         None
@@ -245,6 +268,11 @@ pub trait Dawai {
     fn try_in_folder(&mut self, _by: (u64, u64), _sound: TryInFolder) -> Result<(), String> {
         Err("this dawai can't play sounds from folders".into())
     }
+    /// The same with a rack that's saved for every song, `sound` being its number. It isn't louder than dawai's own sounds, whatever
+    /// is in it.
+    fn try_rack(&mut self, _by: (u64, u64), _rack: TryInFolder) -> Result<(), String> {
+        Err("this dawai can't play saved racks".into())
+    }
     /// What came of those since this was last asked, each with its `by`. If its key was up or another sound was pressed before it
     /// was read, nobody hears it, and it's [`Silent::NotLoaded`].
     fn tried_in_folder(&mut self) -> Vec<TriedInFolder> {
@@ -270,12 +298,12 @@ pub trait Dawai {
     fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep>;
     /// Makes clips of what was heard, and gives what it did.
     fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept>;
-    fn play(&mut self, by: song::By) -> Result<(), String>;
+    /// From the play marker, or if it `goes_on`, from where it stopped. What plays already goes on.
+    fn play(&mut self, goes_on: bool, by: song::By) -> Result<(), String>;
+    /// A person says where Play begins from now on. The song stays where it is.
+    fn moves_the_play_marker(&mut self, to: Ticks) -> Result<(), String>;
     /// What still rings goes on.
     fn pause(&mut self, by: song::By) -> Result<(), String>;
-    /// Pauses if it plays, and cuts what rings, in a few milliseconds. Like a pause, nothing is heard until the person presses
-    /// Play again.
-    fn silence(&mut self, by: song::By) -> Result<(), String>;
     fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;
     /// How loud a person hears it here. Windows are told when that changes.
     fn volume(&self) -> Volume;
@@ -299,6 +327,14 @@ pub trait Dawai {
     /// How far from 0 the sound of each track has been at most, left and right, since this was last asked. Nothing is missed in
     /// between, so only one may ask.
     fn levels(&mut self) -> Vec<(Id, [f32; 2])>;
+    /// From now on [`readings`](Self::readings) is about these nodes: what all the windows together show. One that the song doesn't
+    /// have, or that shows no numbers, counts as soon as that's different.
+    fn watches(&mut self, _nodes: &BTreeSet<Id>) {}
+    /// What those have shown since this was last asked. Nothing is missed in between, so only one may ask. While the song stands
+    /// still, `swings` is all that's known of them, also if nothing is new.
+    fn readings(&mut self) -> Readings {
+        Readings::default()
+    }
     /// How many times [`levels`](Self::levels) has found Master over 0 dB since this song was opened. It only goes up, so whoever
     /// hears any later number knows of every clip before it.
     fn clipped(&self) -> u64;
@@ -336,12 +372,26 @@ pub trait Dawai {
     fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
+    /// The lines for History that are no change to the song. Windows are told each new one.
+    fn beside(&self) -> &song::saving::Beside;
+    /// The name that others see for the person at this Mac, in songs they're sent. Windows are told when that changes.
+    fn your_name(&self) -> &str {
+        ""
+    }
+    /// What the folder is called that this song is in, and never where that is. None if it's kept nowhere.
+    fn song_in(&self) -> Option<String> {
+        None
+    }
     /// What the person has chosen now, in the window that said so last, or nothing any more. It's only there to be told: it's no
     /// edit, and it's never saved.
     fn chooses(&mut self, _what: Option<Chosen>) {}
     /// The racks that are saved for every song, if there's news since `known`: the number that this gave with them the last time, and
     /// 0 at first. Windows are told all of them then. It never waits for the disk.
     fn racks(&self, _known: u64) -> Option<(u64, RacksNow)> {
+        None
+    }
+    /// The song's versions, if there's news since `known`, in the same way.
+    fn versions(&self, _known: u64) -> Option<(u64, VersionsNow)> {
         None
     }
     /// The files being made, of this song or one before, and the last ones that ended.

@@ -1,10 +1,10 @@
-// The Sounds tab, on the window with a program that stands in for dawai.
+// The browser, on the window with a program that stands in for dawai.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
-import { frames, pretend, type Its } from "./pretending.ts";
+import { fold, frames, half, heading, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const inTheField = (page: Page) => page.waitForFunction(() => document.activeElement?.matches(".sounds input"));
@@ -16,8 +16,7 @@ const onto = (page: Page, name: string) => panel(page).locator("li[id^='sound-']
 const goes = (page: Page) => panel(page).locator(".goes").innerText();
 const tracks = (page: Page) => page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].flatMap((t) => (t.kind === "track" ? [t.name] : [])));
 const added = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).filter((s) => "do" in s && s.do === "add_sound"));
-const field = (page: Page) => panel(page).getByRole("searchbox", { name: "Search sounds" });
-const category = (page: Page, name: string) => panel(page).getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name, exact: true });
+const field = (page: Page) => panel(page).getByRole("searchbox", { name: "Search everything" });
 const names = (page: Page) => panel(page).locator(".what .name").allInnerTexts();
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "find" ? [m.for] : [])));
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
@@ -30,12 +29,11 @@ const empty = async (page: Page) => {
 test("Add says where a sound goes: on the chosen track that has none, else on a new one", async () => {
   const { page, faults } = await open();
   await page.getByRole("button", { name: "Browser", exact: true }).click();
-  const list = panel(page).getByRole("list", { name: "Sounds" });
+  const list = panel(page).getByRole("list", { name: "Devices" });
   assert.equal(await goes(page), "Use puts it on Bass. Add makes a new track.");
   assert.equal(await list.getByRole("button", { name: /^Add /, includeHidden: true }).count(), 20);
   // In Song the bass is chosen from the start, so effects say where they would go.
   assert.equal(await list.locator(".day .where").innerText(), "At the end of Bass");
-  assert.equal(await list.locator(".day").getByText("This song").count(), 0, "no recordings");
   await clean(page);
   await empty(page);
   assert.equal(await goes(page), "Adds to Track 3");
@@ -57,19 +55,68 @@ test("Add says where a sound goes: on the chosen track that has none, else on a 
   assert.deepEqual(faults, []);
 });
 
-test("many recordings with long names come after dawai's own, in the order they came in", async () => {
+test("the open song shows ten of its sounds, then all, in the order they came in", async () => {
   const { page, faults } = await open();
   await pretend(page, (p) => p.by("a2", ...Array.from({ length: 200 }, (_, i) => ({ make: { id: `?s${i}` as const, kind: "sample" as const, name: `Rain on a tin roof, take ${i + 1}, recorded from the kitchen window`, file: `${i}.wav`, rate: 48000, frames: 48000, channels: 2 } }))));
   await page.keyboard.press("/");
+  await half(page, "Files").click();
   const names = panel(page).locator(".what .name");
-  assert.equal(await names.count(), 220);
-  assert.match(await names.nth(20).innerText(), /take 1,/);
-  assert.match(await names.nth(219).innerText(), /take 200,/);
+  assert.equal(await names.count(), 10);
+  assert.match(await heading(page, "Sounds").innerText(), /^Sounds\s+Now$/);
+  await panel(page).getByRole("button", { name: "Show 190 more" }).focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await names.count(), 200);
+  assert.match(await names.nth(0).innerText(), /take 1,/);
+  assert.match(await names.nth(199).innerText(), /take 200,/);
+  assert.match(await page.evaluate(() => (document.activeElement as HTMLElement).innerText), /take 11,/, "the keyboard goes to the first of the new ones");
   await clean(page);
   const sideways = await panel(page).locator(".scrolls").evaluate((e) => e.scrollWidth - e.clientWidth);
   assert.equal(sideways, 0, "a long name is cut, not the panel widened");
   await panel(page).locator("[data-item]").last().scrollIntoViewIfNeeded();
   assert.ok(await panel(page).locator(".goes").isVisible());
+  assert.deepEqual(faults, []);
+});
+
+test("every heading folds and says how many it holds, Right opens it, Left folds it, and that's remembered", async () => {
+  const { page, faults } = await open();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  const head = (name: string) => heading(page, name);
+  assert.equal(await head("Instruments").getAttribute("aria-expanded"), "true");
+  await head("Instruments").focus();
+  await page.keyboard.press("ArrowLeft");
+  assert.match(await head("Instruments").innerText(), /^Instruments\s+8$/);
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await head("Instruments").getAttribute("aria-expanded"), "false", "Left again leaves it");
+  await page.keyboard.press("ArrowDown");
+  assert.match(await page.evaluate(() => (document.activeElement as HTMLElement).innerText), /^Effects/);
+  await page.keyboard.press("Enter");
+  assert.match(await head("Effects").innerText(), /^Effects\s+12$/);
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await head("Effects").getAttribute("aria-expanded"), "true");
+  await clean(page);
+  await half(page, "Files").click();
+  assert.equal(await head("Sounds").count(), 1);
+  assert.equal(await panel(page).getByText("No samples in this song yet.").count(), 1);
+  await fold(page, "Sounds");
+  assert.match(await head("Sounds").innerText(), /^Sounds\s+0$/);
+  await clean(page);
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  assert.equal(await half(page, "Files").getAttribute("aria-checked"), "true");
+  assert.equal(await head("Sounds").getAttribute("aria-expanded"), "false");
+  await page.reload();
+  await page.locator("main").waitFor();
+  if (!(await page.locator(".sounds").count())) await page.getByRole("button", { name: "Browser", exact: true }).click();
+  assert.equal(await half(page, "Files").getAttribute("aria-checked"), "true", "also in a window opened later");
+  await half(page, "Devices").click();
+  assert.equal(await head("Instruments").getAttribute("aria-expanded"), "false");
+  // A search looks in what's folded too, and the halves give way until it's cleared.
+  await field(page).fill("saw");
+  await answered(page);
+  assert.deepEqual(await names(page), ["Saw"]);
+  assert.equal(await panel(page).getByRole("radiogroup", { name: "Show" }).count(), 0);
+  await field(page).fill("");
+  await half(page, "Devices").waitFor();
   assert.deepEqual(faults, []);
 });
 
@@ -82,13 +129,16 @@ test("with no tracks, Search sounds opens the list, and it can all be done and u
   const focused = () => page.evaluate(() => (document.activeElement as HTMLElement).innerText.replace(/\s+/g, " "));
   await inTheField(page);
   await page.keyboard.press("ArrowDown");
+  assert.match(await focused(), /^Instruments/);
+  await page.keyboard.press("ArrowDown");
   assert.match(await focused(), /^Saw/);
-  assert.equal(await goes(page), "Adds a new track");
+  assert.equal(await goes(page), "Add makes a new track.");
   await clean(page);
   await page.keyboard.press("Escape");
   assert.match(await focused(), /Search sounds/, "back where it was");
   await page.keyboard.press("/");
   await inTheField(page);
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
@@ -106,7 +156,7 @@ test("with no tracks, Search sounds opens the list, and it can all be done and u
 test("an effect goes last on the chosen track, its box is chosen, and with no track it's off", async () => {
   const { page, faults } = await open("Sound");
   await page.keyboard.press("/");
-  const list = panel(page).getByRole("list", { name: "Sounds" }), where = list.locator(".day .where"), add = list.getByRole("button", { name: "Add Echo", includeHidden: true });
+  const list = panel(page).getByRole("list", { name: "Devices" }), where = list.locator(".day .where"), add = list.getByRole("button", { name: "Add Echo", includeHidden: true });
   assert.equal(await where.innerText(), "At the end of Bass");
   await onto(page, "Echo");
   await add.focus();
@@ -140,11 +190,10 @@ test("a track with no sound has a Search sounds button in its Sound tab", async 
   assert.deepEqual(faults, []);
 });
 
-test("what's searched for is what dawai found that can be added here, in the chosen category", async () => {
+test("what's searched for is what dawai found that can be added here, under its headings", async () => {
   const { page, faults } = await open();
   await pretend(page, (p) => p.by("a2", ...Array.from({ length: 50 }, (_, i) => ({ make: { id: `?s${i}` as const, kind: "sample" as const, name: `Rain on a tin roof, take ${i + 1}, recorded from the kitchen window`, file: `${i}.wav`, rate: 48000, frames: 48000, channels: 2 } }))));
   await page.getByRole("button", { name: "Browser", exact: true }).click();
-  const list = panel(page).getByRole("list", { name: "Sounds" });
   assert.deepEqual(await asked(page), [], "nothing is asked while nothing is typed");
   // The stand-in finds by name only, and everything that has it, so Level and Sampler come back too. They can't be added here.
   for (const gone of ["evel", "ampler"]) {
@@ -155,8 +204,9 @@ test("what's searched for is what dawai found that can be added here, in the cho
   await field(page).fill("ilt");
   await answered(page);
   assert.deepEqual(await names(page), ["Filter"]);
-  assert.equal(await list.locator(".day").count(), 0, "one list without headings");
-  assert.match(await list.locator("li", { hasText: "Filter" }).innerText(), /Effect · Darker or thinner/);
+  const results = panel(page).getByRole("list", { name: "Results" });
+  assert.deepEqual(await results.locator(".day").allInnerTexts(), ["Effects"]);
+  assert.match(await results.locator("li", { hasText: "Filter" }).innerText(), /Effect · Darker or thinner/);
   assert.equal(await panel(page).locator(".effects-go").innerText(), "Effects go at the end of Bass");
   await clean(page);
   await field(page).fill("rain");
@@ -164,21 +214,9 @@ test("what's searched for is what dawai found that can be added here, in the cho
   assert.equal((await names(page)).length, 50);
   assert.equal(await panel(page).locator(".scrolls, .sounds").first().evaluate((e) => e.scrollWidth - e.clientWidth), 0);
   await clean(page);
-  await category(page, "Effects").click();
-  await panel(page).getByText("Nothing in Effects.").waitFor();
-  await clean(page);
-  await panel(page).getByRole("button", { name: "Search all" }).click();
-  assert.equal((await names(page)).length, 50);
   await field(page).fill("zither");
   await answered(page);
   await panel(page).getByText("Nothing here fits “zither”.").waitFor();
-  assert.equal(await panel(page).getByRole("button", { name: "Search all" }).count(), 0);
-  // With nothing typed, a category has no headings.
-  await field(page).fill("");
-  await category(page, "Instruments").click();
-  await settled(page);
-  assert.equal((await names(page)).length, 8);
-  assert.equal(await list.locator(".day").count(), 0);
   // dawai's refusal stands under the field.
   await pretend(page, (p) => { p.refusal = { wrong: "A search can't be longer than 200 characters", fix: "Use a few words" }; });
   await field(page).fill("x".repeat(201));
@@ -284,7 +322,7 @@ test("an answer to something that isn't typed any more isn't shown", async () =>
 test("Use puts another sound on the chosen track, one after the other, and each is undone by itself", async () => {
   const { page, faults } = await open();
   await page.getByRole("button", { name: "Browser", exact: true }).click();
-  const list = panel(page).getByRole("list", { name: "Sounds" }), use = (name: string, on = "Bass") => list.getByRole("button", { name: `Use ${name} on ${on}`, exact: true });
+  const list = panel(page).getByRole("list", { name: "Devices" }), use = (name: string, on = "Bass") => list.getByRole("button", { name: `Use ${name} on ${on}`, exact: true });
   const uses = () => list.getByRole("button", { name: /^Use /, includeHidden: true }).count();
   const onIt = () => page.evaluate(() => { const all = [...(window as unknown as Its).pretend.song.values()], bass = all.find((t) => t.kind === "track" && t.name === "Bass")!.id; return all.flatMap((t) => (t.kind === "node" && t.in === bass ? [t.name] : [])).sort(); });
   const label = () => page.evaluate(() => document.activeElement!.getAttribute("aria-label"));
@@ -329,7 +367,7 @@ test("Use puts another sound on the chosen track, one after the other, and each 
   await clean(page);
   await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((t) => (t.kind === "track" && t.id !== "main" ? [{ remove: t.id }] : []))));
   await settled(page);
-  assert.equal(await goes(page), "Adds a new track");
+  assert.equal(await goes(page), "Add makes a new track.");
   assert.equal(await uses(), 0);
   assert.deepEqual(faults, []);
 });

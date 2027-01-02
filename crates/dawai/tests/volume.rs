@@ -3,13 +3,18 @@ use common::Pretend;
 use dawai::{Moves, OpenSong, Owner, test_song};
 use mac::{Out, Speakers};
 use serde_json::{Value, json};
+use song::{By, Id, Step, Who};
+use stage::Ask;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
+use time::Ticks;
 use window::Window;
 
 #[path = "../../mac/tests/common/mod.rs"]
 mod common;
+#[path = "common/echo.rs"]
+mod echo;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
 
@@ -24,7 +29,7 @@ struct Running {
 }
 
 fn usual() -> Out {
-    let words = "--data /a --agents-port 0 --window-port 0 --songs /b".split(' ');
+    let words = "--data /a --agents-port 0 --window-port 0 --songs /b --aloud".split(' ');
     dawai::launch::read(words.map(Into::into)).unwrap().out()
 }
 
@@ -134,6 +139,62 @@ fn it_starts_at_24_below_and_a_hand_in_a_window_turns_it_up_slowly() {
     assert!(loud[80_000..].iter().any(|x| x.abs() > 0.01));
 }
 
+/// The song is stopped, and an echo grows by itself. Volume works after everything, so it's heard on that as soon as on a song that
+/// plays. Then somebody switches the echo off, and it's gone, also with Volume up again.
+#[test]
+fn volume_is_heard_at_once_on_what_rings_after_a_stop() {
+    let it = started(usual());
+    let (mut window, _) = it.window();
+    it.ask(4_800);
+    it.owner.ask(|song| echo::add(song, 110.0)).unwrap();
+    asks(&mut window, json!({"is": "play"}));
+    it.ask(100_000);
+    asks(&mut window, json!({"is": "pause"}));
+    it.ask(250_000);
+    let most = |sound: &[f32]| sound.iter().fold(0f32, |most, x| most.max(x.abs()));
+    let steps = |sound: &[f32]| {
+        let steps = sound.windows(3).map(|w| (w[2] - w[0]).abs());
+        steps.fold(0f32, f32::max)
+    };
+    let before = it.ask(48_000);
+    let howl = most(&before);
+    assert!(howl > 0.05 * 10_f32.powf(-24.0 / 20.0), "it doesn't howl");
+    // 20 dB down is a tenth, and the echo itself grows by a tenth each time round.
+    for (to, least) in [(json!(-44), 0.1 * 1.2), (json!("off"), 0.0)] {
+        turns(&mut window, to.clone());
+        let down = it.ask(24_000);
+        // 10 ms, for a slide of 5.
+        let is = most(&down[2 * 480..]);
+        println!("{to}: {is} of {howl}");
+        assert!(is <= least * howl, "{to}: {is} of {howl}");
+        assert!(
+            steps(&down) <= steps(&before) + howl / 50.0,
+            "{to}: a click"
+        );
+    }
+    turns(&mut window, json!(-24));
+    it.ask(48_000);
+    assert!(most(&it.ask(48_000)) > 0.9 * howl, "Volume only hides it");
+
+    // An agent does it, through the thread that has the song.
+    let off = |song: &mut OpenSong| {
+        let mut nodes = song.stage().song().records().of(song::Kind::Node);
+        let echo = nodes.find(|(_, node)| node.get("is") == Some(&"echo".into()));
+        let echo = echo.unwrap().0;
+        drop(nodes);
+        let agent = Ask::agent(By::new(&Who::new("a1"), 0, 1));
+        song.edit(vec![Step::set(echo, "on", false)], agent)
+            .unwrap();
+    };
+    it.owner.ask(off).unwrap();
+    // Once this is answered, all that comes after the edit is done too.
+    it.owner.ask(|_| ()).unwrap();
+    let after = it.ask(24_000);
+    assert!(steps(&after) <= steps(&before) + howl / 50.0, "a click");
+    let ends = most(&after[2 * 2_400..]);
+    assert!(ends < howl / 1_000.0, "50 ms later: {ends} of {howl}");
+}
+
 /// Two windows, one that goes and one that comes, pressing everything else there is: nothing of it moves Volume.
 #[test]
 fn nothing_but_that_request_moves_it() {
@@ -147,7 +208,7 @@ fn nothing_but_that_request_moves_it() {
     it.ask(960);
     let (mut two, first) = it.window();
     assert_eq!(first, now);
-    for what in ["play", "pause", "play", "silence", "stop_agents"] {
+    for what in ["play", "pause", "play", "stop_agents"] {
         asks(&mut two, json!({"is": what}));
         it.ask(960);
         assert_eq!(it.level(), -30.0, "{what}");
@@ -215,6 +276,13 @@ fn how_loud_it_has_been_is_the_song_itself_and_never_a_guess() {
     let song = rendered();
     let it = started(usual());
     let (mut window, _) = it.window();
+    let goes_on = |open: &mut OpenSong| {
+        // Or it would stop by itself.
+        let end = Step::set(Id::SONG, "end", Ticks::from_quarters(400.0));
+        let person = Ask::person(By::new(&Who::new("p1"), 0, 1));
+        open.edit(vec![end], person).unwrap();
+    };
+    it.owner.ask(goes_on).unwrap();
     turns(&mut window, json!("off"));
     it.ask(4_800);
     asks(&mut window, json!({"is": "play"}));

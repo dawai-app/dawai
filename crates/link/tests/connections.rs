@@ -4,7 +4,7 @@ use link::{
     App, Beside, BringsRack, BringsSound, Browses, CantPick, Coming, Door, Heard, NotTaken,
     PickFor, TakesFile,
 };
-use link::{FoundSounds, Listed, WantsSounds};
+use link::{FoundRows, FoundSongs, FoundSounds, Listed, NotRenamed, WantsRows, WantsSounds};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::Write;
@@ -289,6 +289,13 @@ impl Browses for Nobodys {
     fn finds(&self, _: &WantsSounds) -> Option<FoundSounds> {
         None
     }
+    fn rows(&self, _: &WantsRows) -> Option<FoundRows> {
+        None
+    }
+    fn finds_songs(&self, _: &str) -> FoundSongs {
+        FoundSongs::default()
+    }
+    fn renames(&self, _: u64, _: String, _: Box<dyn FnOnce(Result<(), NotRenamed>) + Send>) {}
     fn shows(&self, _: u64, _: Vec<u64>) {}
     fn lengths(&self, _: u64) -> Vec<(u64, f64)> {
         vec![]
@@ -447,7 +454,7 @@ fn with_app() -> (u16, Receiver<(PickFor, PathBuf)>, Receiver<Heard>) {
             brings.send((what, folder.to_path_buf())).unwrap();
             match folder.ends_with("theirs") {
                 true => Err(CantPick::AnotherApp),
-                false => Ok(7),
+                false => Ok((7, "Drums".into())),
             }
         }),
     };

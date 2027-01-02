@@ -3,15 +3,18 @@
 //! 1. Numbers are set aside before they're given out.
 //! 2. Someone new, or a new name, is written before their change.
 //! 3. A change goes at the end of the history.
-//! 4. The song is written beside the old one, and swapped in. It never has a change that the history hasn't.
+//! 4. Lines beside the history come after the change they name.
+//! 5. The song is written beside the old one, and swapped in. It never has a change that the history hasn't.
 //!
 //! Anything that fails can be asked for again: nothing counts as written until all of it is on disk.
+use super::beside::Beside;
 use super::disk::{Disk, half, swap_in};
 use super::text::{put_change, put_people, put_record};
-use super::{HISTORY, NUMBERS, PEOPLE, SONG, VERSION, is_full};
+use super::versions::{CantVersion, Kept, MadeVersion, NewVersion, Versions, remove_half};
+use super::{BESIDE, HISTORY, NUMBERS, PEOPLE, SONG, VERSION, is_full};
 use crate::aside::Numbers;
 use crate::{Change, People, Records};
-use std::io::{self, Write};
+use std::io;
 use std::sync::Arc;
 
 /// What the files hold as they were found or made.
@@ -28,6 +31,9 @@ pub(super) struct Start {
     pub people: People,
     /// What was there for them and couldn't be read, to be kept beside the new one.
     pub people_unread: Option<Vec<u8>>,
+    pub beside: Beside,
+    /// The same for the lines beside the history.
+    pub beside_unread: Option<Vec<u8>>,
 }
 
 /// A history that isn't right, or that may not all be on disk.
@@ -50,6 +56,9 @@ pub(super) struct Writer<D> {
     done: u64,
     /// The edition of the people that's certain to be on disk, if any is.
     people_saved: Option<u64>,
+    /// The edition of the lines beside the history that's on disk, or that isn't to be written.
+    beside_saved: u64,
+    versions: Kept,
 }
 
 pub(super) fn history_starts(after: u64) -> Vec<u8> {
@@ -64,6 +73,8 @@ impl<D: Disk> Writer<D> {
             done: start.last,
             synced: false,
             people_saved: None,
+            beside_saved: start.beside.edition(),
+            versions: Kept::default(),
             now: start,
         }
     }
@@ -79,6 +90,8 @@ impl<D: Disk> Writer<D> {
             mend: None,
             people: People::default(),
             people_unread: None,
+            beside: Beside::default(),
+            beside_unread: None,
         };
         let mut writer = Writer::new(disk, start);
         writer.set_aside(numbers)?;
@@ -141,6 +154,54 @@ impl<D: Disk> Writer<D> {
         Ok(())
     }
 
+    /// Removes every list of the people that couldn't be read and was kept beside, also one that's only half written. A
+    /// person's old name can be in it.
+    pub fn remove_unread_people(&mut self) -> io::Result<()> {
+        for name in self.disk.names("")? {
+            let its = name.strip_suffix(".new").unwrap_or(&name);
+            let its = its.strip_prefix("people-unread-");
+            let number = its.and_then(|its| its.strip_suffix(".json"));
+            if number.is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())) {
+                self.disk.remove(&name)?;
+            }
+        }
+        self.disk.sync_names("")
+    }
+
+    pub fn beside(&self) -> &Beside {
+        &self.now.beside
+    }
+
+    /// The lines beside the history as they are now. They're written when that's asked for.
+    pub fn set_beside(&mut self, beside: Beside) {
+        self.now.beside = beside;
+    }
+
+    pub fn beside_saved(&self) -> u64 {
+        self.beside_saved
+    }
+
+    pub fn beside_is_behind(&self) -> bool {
+        self.beside_saved != self.now.beside.edition() || self.now.beside_unread.is_some()
+    }
+
+    /// Writes them, unless they're on disk already or the file is to be left alone. A song that never had any gets no file.
+    pub fn write_beside(&mut self) -> io::Result<()> {
+        if !self.beside_is_behind() {
+            return Ok(());
+        }
+        if !self.now.beside.is_left_alone() {
+            if let Some(old) = &self.now.beside_unread {
+                keep_beside(&mut self.disk, BESIDE, old)?;
+                self.now.beside_unread = None;
+            }
+            let all = self.now.beside.written();
+            swap_in(&mut self.disk, BESIDE, all.as_bytes())?;
+        }
+        self.beside_saved = self.now.beside.edition();
+        Ok(())
+    }
+
     pub fn song_is_behind(&self) -> bool {
         self.now.in_song < self.now.last
     }
@@ -159,9 +220,10 @@ impl<D: Disk> Writer<D> {
             return Ok(());
         }
         // What a crash left half written. It's no use, and takes room.
-        for name in [SONG, HISTORY, NUMBERS, PEOPLE] {
+        for name in [SONG, HISTORY, NUMBERS, PEOPLE, BESIDE] {
             let _ = self.disk.remove(&half(name));
         }
+        remove_half(&mut self.disk);
         let Some(mend) = &self.now.mend else {
             self.disk.sync(HISTORY)?;
             self.synced = true;
@@ -201,6 +263,7 @@ impl<D: Disk> Writer<D> {
                     ))
                 })?;
                 self.done = change.number;
+                self.versions.changed(&self.now.records, &change.facts);
             }
             put_change(&mut more, last, change);
             more.push(b'\n');
@@ -223,21 +286,53 @@ impl<D: Disk> Writer<D> {
             let why = "the song has changes that aren't in the history yet";
             return Err(io::Error::other(why));
         }
-        let (records, last) = (&self.now.records, self.now.last);
-        let count = records.len();
-        let mut all = vec![];
-        writeln!(
-            all,
-            "{{\"dawai\":\"song\",\"version\":{VERSION},\"last\":{last},\"records\":{count}}}"
-        )?;
-        for (id, record) in records.iter() {
-            put_record(&mut all, id, record);
-            all.push(b'\n');
-        }
-        swap_in(&mut self.disk, SONG, &all)?;
+        let last = self.now.last;
+        swap_in(&mut self.disk, SONG, &written(&self.now.records, last))?;
         self.now.in_song = last;
         Ok(())
     }
+
+    /// Looks which versions there are, if that hasn't been done.
+    pub fn find_versions(&mut self) -> io::Result<()> {
+        let now = &self.now;
+        self.versions.find(&mut self.disk, &now.records, self.done)
+    }
+
+    pub fn versions(&self) -> Option<Versions> {
+        self.versions.now()
+    }
+
+    /// Makes a version of the song with everything that's in the history.
+    pub fn make_version(&mut self, new: &NewVersion) -> Result<MadeVersion, CantVersion> {
+        self.mend()?;
+        if self.done > self.now.last {
+            let why = "the song has changes that aren't saved yet";
+            return Err(CantVersion::Couldnt(why.into()));
+        }
+        let (records, last) = (&self.now.records, self.now.last);
+        let song = || written(records, last);
+        let disk = &mut self.disk;
+        self.versions.make(disk, (records, last), song, new)
+    }
+
+    pub fn name_version(&mut self, number: u64, name: Option<String>) -> Result<(), CantVersion> {
+        self.find_versions()?;
+        self.versions.name(&mut self.disk, number, name)
+    }
+}
+
+/// The song's own file, with every change up to `last`.
+fn written(records: &Records, last: u64) -> Vec<u8> {
+    let count = records.len();
+    let start = format!(
+        "{{\"dawai\":\"song\",\"version\":{VERSION},\"last\":{last},\"records\":{count}}}\n"
+    );
+    let mut all = start.into_bytes();
+    for (id, record) in records.iter() {
+        put_record(&mut all, id, record);
+        all.push(b'\n');
+    }
+    all
 }
 
 /// Under the first name that's free, and only once.

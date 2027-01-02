@@ -170,6 +170,7 @@ fn gives_a_value(fact: &Fact, on: &On) -> bool {
                 Kind::Node => field.starts_with("set.") || field == "on" || field == "tempo",
                 Kind::Cable => field == "amount" || field == "tap",
                 Kind::Tempo => field == "bpm",
+                Kind::Song => field == "end",
                 _ => false,
             }
 }
@@ -350,7 +351,8 @@ pub fn made_on(start: &Records, song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u
     let (mut whole, mut said) = (plain(start), BTreeMap::<Id, u64>::new());
     let mut copies: BTreeMap<Id, u64> = BTreeMap::new();
     let mut types: BTreeMap<Id, u64> = BTreeMap::new();
-    let each = song.since(0).filter_map(|change| {
+    let mut all = BTreeMap::<u64, Vec<On>>::new();
+    for change in song.since(0) {
         for fact in &change.facts {
             match fact {
                 Fact::Set { id, field, now, .. } => {
@@ -368,7 +370,7 @@ pub fn made_on(start: &Records, song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u
             }
         }
         if gone.contains(&change.number) {
-            return None;
+            continue;
         }
         let is_swap = |fact: &Fact| {
             let of_node = fact.id().kind() == Kind::Node;
@@ -377,9 +379,23 @@ pub fn made_on(start: &Records, song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u
         let nodes: Vec<_> = { change.facts.iter() }
             .map(|fact| {
                 let is_name = |field: &song::Field| field.to_string() == "name";
+                // An undo of a swap needs what that swap needed. If the swap was cancelled, this is as if it was made now.
+                if let Some(oldest) = change.undoes.iter().min().filter(|_| is_swap(fact)) {
+                    let node = fact.id();
+                    let of_change = |n: &u64| {
+                        let facts = &song.change(*n)?.facts;
+                        let mut facts = facts.iter().zip(all.get(n)?);
+                        let its = facts.find(|(f, _)| is_swap(f) && f.id() == node);
+                        its.map(|(_, on)| on.node)
+                    };
+                    let mut undoes = change.undoes.clone();
+                    undoes.sort();
+                    let now = || Some((node, *said.get(&node).filter(|by| *by < oldest)?));
+                    return undoes.iter().find_map(of_change).unwrap_or_else(now);
+                }
                 let node = match fact {
                     Fact::Gone(..) => None,
-                    fact if is_swap(fact) => change.undoes.is_empty().then_some(fact.id()),
+                    fact if is_swap(fact) => Some(fact.id()),
                     Fact::Set { id, field, .. } if id.kind() == Kind::Player && is_name(field) => {
                         None
                     }
@@ -394,9 +410,7 @@ pub fn made_on(start: &Records, song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u
                 said.insert(fact.id(), change.number);
             }
         }
-        let sets = |fact: &Fact, id: Id, name: &str| {
-            matches!(fact, Fact::Set { id: its, field, .. } if *its == id && field.to_string() == name)
-        };
+        let sets = |fact: &Fact, id: Id, name: &str| matches!(fact, Fact::Set { id: its, field, .. } if *its == id && field.to_string() == name);
         let is_source = |fact: &Fact| {
             let id = fact.id();
             let into = whole.get(&id).and_then(|record| record.get("into"));
@@ -429,7 +443,8 @@ pub fn made_on(start: &Records, song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u
                 is_source: is_source(fact),
             }
         });
-        Some((change.number, on.collect()))
-    });
-    each.collect()
+        let on = on.collect();
+        all.insert(change.number, on);
+    }
+    all
 }

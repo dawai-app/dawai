@@ -623,7 +623,7 @@ fn a_node_that_is_silent_without_its_recording_says_so() {
     let mut desk = desk.without_its_recordings();
     let step = json!([{"add": "sample", "name": "A", "render": ["slab/box"], "bars": "1"}]);
     let says = desk.refuses(step);
-    let why = "Nothing comes out of Slab/Box in bar 1. The recording \"Chop\" is missing, so it's silent there. ";
+    let why = "Nothing comes out of Slab/Box in bar 1. The sample \"Chop\" is missing, so it's silent there. ";
     assert!(says.starts_with(why), "{says}");
 }
 
@@ -746,13 +746,11 @@ fn main_is_the_whole_song_where_only_a_track_makes_sense() {
     assert!(says.unwrap().contains("-3 dB"));
 
     let hears = json!({"what": ["main"], "bars": "17"});
-    let says = desk
-        .call(|call| hear(call)?(&|| Ok(())), hears)
-        .unwrap_err();
-    assert_eq!(
-        says,
-        "Master is the whole mix. Leave \"what\" out to hear it."
-    );
+    let says = desk.call(|call| hear(call)?(&|| Ok(())), hears).unwrap();
+    // In `what` it's the whole mix with no track's line.
+    assert!(says.contains("\nTogether, as it leaves Master: "), "{says}");
+    assert!(says.contains(" measured by themselves,"), "{says}");
+    assert!(!says.contains("Each track by itself"), "{says}");
     // Here the section or the row can be meant.
     let unclear = "could be 3 things";
     for steps in [

@@ -81,7 +81,7 @@ test("picking: in the Sound view, the Sound tab and a full panel, refused, and w
   await page.locator(".graph-rail .track-name").nth(1).click();
   // A field still takes Backspace.
   await page.keyboard.press("/");
-  const search = page.getByLabel("Search sounds", { exact: true });
+  const search = page.getByLabel("Search everything", { exact: true });
   await search.fill("a");
   await page.keyboard.press("Backspace");
   assert.equal(await search.inputValue(), "");

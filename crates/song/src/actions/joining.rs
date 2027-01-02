@@ -308,6 +308,26 @@ pub fn heard_sources(records: &Records, track: Id) -> Vec<Id> {
     all
 }
 
+/// The effects that are on and that all sound of this source goes through in its Notes box. None for one that's in no box.
+pub fn goes_through_in_its_box(records: &Records, source: Id) -> Vec<Id> {
+    let holder = records.get(source).and_then(Record::owner);
+    let Some(holder) = holder.filter(|holder| holder.kind() == Kind::Node) else {
+        return vec![];
+    };
+    let flow = Flow::new(records, holder);
+    let end = flow.end(Part::Out);
+    let all = flow.nodes().filter(|id| {
+        let is_effect = flow
+            .info(*id)
+            .is_some_and(|info| role(info) == Role::Effect);
+        is_effect
+            && rules::is_on(records, *id)
+            && flow.reaches(source, *id, None)
+            && !flow.reaches(source, end, Some(*id))
+    });
+    all.collect()
+}
+
 impl SongDraft<'_> {
     /// Adds a node and joins it to what's there.
     pub fn add_node(&mut self, add: AddNode) -> Result<Added, Refusal> {
@@ -321,7 +341,7 @@ impl SongDraft<'_> {
         if self.records().track_of(holder) != Some(Id::MAIN) {
             return Ok(());
         }
-        let wrong = "the final mix plays what the tracks send to it";
+        let wrong = "Master plays what the tracks send to it";
         let no = Refusal::new(wrong, "Add a new track instead").why(Why::NotAllowed);
         Err(Refusal {
             name: self.records().name(Id::MAIN).map(String::from),
@@ -401,7 +421,8 @@ impl SongDraft<'_> {
             );
         }
         if plays_notes && !is_box && role == Role::Control {
-            let wrong = "it follows notes, so it has to be in the box with the notes it follows";
+            let wrong =
+                "it follows notes, so it has to be in the Notes box with the notes it follows";
             return refuse(wrong, "Put it in a Notes box", Why::NotAllowed, holder);
         }
         let needs_a_box = plays_notes && !is_box;
@@ -649,7 +670,8 @@ impl SongDraft<'_> {
                     }
                     Role::Source if !info.holds_nodes => {
                         let wrong = "only an effect or a whole Notes box can move to another track";
-                        let fix = "Move the box it's in, or copy it there and take this one out";
+                        let fix =
+                            "Move the Notes box it's in, or copy it there and take this one out";
                         return is_no(wrong, fix);
                     }
                     Role::Source | Role::Effect => {}
@@ -771,11 +793,7 @@ impl SongDraft<'_> {
     /// Takes away each cable of a node that has come into a box or out of one, if it isn't allowed any more: by itself, or because
     /// sound or a control would go round across the edge of the box.
     pub(super) fn leave_what_cannot_cross(&mut self, node: Id) -> Result<(), Refusal> {
-        // Boxes that are in each other would be followed for ever. The whole edit is refused then.
-        let can_follow = self
-            .records()
-            .of(Kind::Node)
-            .all(|(id, _)| self.is_somewhere(id));
+        let can_follow = self.can_follow();
         let cables: Vec<Id> = self.records().naming_of(node, Kind::Cable).collect();
         for cable in cables {
             let goes_round = can_follow && rules::goes_round_an_edge(self.records(), cable);
@@ -784,6 +802,13 @@ impl SongDraft<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Whether a way round can be looked for. Boxes that are in each other would be followed for ever. The whole edit is refused
+    /// then.
+    pub(super) fn can_follow(&self) -> bool {
+        let mut nodes = self.records().of(Kind::Node);
+        nodes.all(|(id, _)| self.is_somewhere(id))
     }
 
     /// Whatever sound comes into it goes on to where it goes as well. A cable that's there already isn't made again.

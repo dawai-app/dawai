@@ -43,6 +43,8 @@ export interface Put { copies: readonly { of: string; id: string; track: string 
 
 /** What a person does to clips. Each answers once dawai has, with nothing if it didn't happen. */
 export interface ClipActs {
+  /** Says so if any of these clips, put there without being dragged, is after the song's end. */
+  afterEnd?: (ids: readonly (string | undefined)[]) => void;
   moveClips: (to: readonly Landing[]) => Promise<void> | void;
   copyClips: (to: readonly Landing[]) => Promise<string[] | void> | void; // the copies, in the same order
   removeClips: (ids: readonly string[]) => Promise<void> | void;

@@ -2,9 +2,10 @@
 use super::NotLoaded;
 use super::in_time::{Broken, Shape};
 use super::push::{Aimed, Push, Reach};
+use super::side;
 use crate::about::{IN_TUNE, counted, few};
 use crate::{MOST, NotHere};
-use measure::{Clash, Note, Numbers, Swing};
+use measure::{Clash, Note, Numbers, Side, Swing};
 use song::NoteNames;
 
 /// Under the numbers in every reply: an agent has no other place to learn what they mean.
@@ -45,6 +46,10 @@ pub struct Track {
     /// How many semitones brighter it gets along the bars, or duller below 0. None unless it's the only track listened to, and
     /// clearly does.
     pub brighter: Option<f64>,
+    /// Where it is between left and right, if that isn't simply the middle.
+    pub side: Option<Side>,
+    /// Where it is in each part of the bars, for the only track listened to, if it moves.
+    pub by_part: Option<String>,
     /// Other tracks go into it.
     pub is_fed: bool,
     /// How the song's key spells them.
@@ -52,12 +57,13 @@ pub struct Track {
     pub goes_nowhere: bool,
 }
 
-/// All of it. If there are more tracks than fit, it's cut at a whole one, and says how to hear the rest.
+/// All of it. `all` are the tracks that get a line, and `rest` is the line about the others. If there are more tracks than
+/// fit, it's cut at a whole one, and says how to hear the rest.
 pub fn reply(
     first: &str,
     master: &str,
     numbers: &Numbers,
-    all: &[Track],
+    (all, rest_line): (&[Track], &str),
     clashes: &str,
     along: &str,
     after: &str,
@@ -77,7 +83,8 @@ pub fn reply(
                 "\n{more} don't fit here, from {name} on. To hear them, name them in `what`."
             );
         }
-        let mut means = means_for_bars(all);
+        text += rest_line;
+        let mut means = means_for_bars(all) + &sides_means(shown);
         if !along.is_empty() {
             means = format!("{means} {}", super::along::MEANS);
         }
@@ -88,6 +95,18 @@ pub fn reply(
         shown -= 1;
     }
     whole(shown)
+}
+
+/// What goes under the numbers if a line says where its track is, or was.
+fn sides_means(all: &[Track]) -> String {
+    let heard = || all.iter().filter(|track| !track.numbers.silent);
+    if !heard().any(|track| track.side.is_some() || track.by_part.is_some()) {
+        return String::new();
+    }
+    let moves = |track: &Track| matches!(track.side, Some(Side::Goes { .. } | Side::Moves { .. }));
+    let wanders = heard().any(|track| track.by_part.is_some() && !moves(track));
+    let wanders = if wanders { side::WANDERS } else { "" };
+    format!("{}{wanders}", side::MEANS_AFTER)
 }
 
 /// One note through one track.
@@ -103,7 +122,8 @@ pub fn note(
     let shape = shape.map_or(String::new(), |shape| format!("\n{shape}"));
     let tracks = tracks(std::slice::from_ref(track));
     let more = track.moves().map_or("", |_| MOVES);
-    format!("{first}\n{tracks}\n{together}{shape}{after}\n\n{MEANS}{more}")
+    let sides = sides_means(std::slice::from_ref(track));
+    format!("{first}\n{tracks}\n{together}{shape}{after}\n\n{MEANS}{more}{sides}")
 }
 
 /// One that falls by less than this stays about as loud.
@@ -302,16 +322,16 @@ pub fn missing(not_loaded: &[NotLoaded]) -> String {
     silent_in(not_loaded, "here").map_or(String::new(), |says| format!("\n\n{says}."))
 }
 
-/// `The recording "break" is missing, so it's silent here`
+/// `The sample "break" is missing, so it's silent here`
 pub(crate) fn silent_in(not_loaded: &[NotLoaded], here: &str) -> Option<String> {
     Some(match not_loaded {
         [] => return None,
         [one] => format!(
-            "The recording \"{}\" {}, so it's silent {here}",
+            "The sample \"{}\" {}, so it's silent {here}",
             one.name,
             one.is()
         ),
-        some => format!("These recordings are silent {here}: {}", with_why(some)),
+        some => format!("These samples are silent {here}: {}", with_why(some)),
     })
 }
 
@@ -327,7 +347,7 @@ pub fn with_why(not_loaded: &[NotLoaded]) -> String {
 /// `Together, as it leaves Master: loudness -14.2 LUFS, …`
 pub fn together(master: &str, numbers: &Numbers) -> String {
     let mut line = format!("Together, as it leaves {master}: ");
-    line += &measured(numbers).unwrap_or("silent".into());
+    line += &measured(numbers, true).unwrap_or("silent".into());
     if numbers.over > 0 {
         line += &format!(", {} over 0 dB, so it clips", samples(numbers.over));
     }
@@ -356,7 +376,9 @@ pub fn timing(all: &[OffTime]) -> String {
     if all.is_empty() {
         return String::new();
     }
-    let mut lines = "\n\nNotes that don't sound where they're written:".to_string();
+    let mut lines =
+        "\n\nNotes that don't sound where they're written (those at the same moment count as one):"
+            .to_string();
     for track in all.iter().take(OFF_TRACKS) {
         lines += &format!("\n{}: {}", track.name, off(track));
     }
@@ -475,6 +497,7 @@ pub fn tracks(tracks: &[Track]) -> String {
     let mut lines: Vec<String> = vec![];
     for track in tracks {
         lines.push(track.line());
+        lines.extend(track.by_part.clone().filter(|_| !track.numbers.silent));
         lines.extend(pieces(&track.name, &track.pieces));
     }
     if tracks.iter().any(|track| track.numbers.over > 0) {
@@ -515,9 +538,12 @@ fn pieces(name: &str, all: &[(f64, f64)]) -> Option<String> {
 impl Track {
     pub fn line(&self) -> String {
         let numbers = &self.numbers;
-        let Some(mut line) = measured(numbers) else {
+        let Some(mut line) = measured(numbers, false) else {
             return format!("{}: {}", self.name, self.why_silent);
         };
+        if let Some(side) = self.side.filter(|_| !numbers.silent) {
+            line += &format!(", {}", side::words(side));
+        }
         line += &self.moves().unwrap_or_default();
         if numbers.over > 0 {
             line += &format!(", {} over 0 dB", samples(numbers.over));
@@ -565,12 +591,29 @@ impl Track {
     }
 }
 
-/// Nothing if there's no sound at all.
-fn measured(numbers: &Numbers) -> Option<String> {
-    let peak = tenths(numbers.peak?);
-    if numbers.silent {
-        return Some(format!("almost silent: its peak is {peak} dB"));
+/// `peak -1 dB (8.5 dB above that)`: "that" is the loudness, said just before. Without one there's nothing to be above.
+/// It's worked out before rounding, and it's below for a sound that's both very dense and wide.
+pub(super) fn peak_beside(peak: f64, loudness: Option<f64>) -> String {
+    let mut said = format!("peak {} dB", tenths(peak));
+    if let Some(loudness) = loudness {
+        let above = peak - loudness;
+        let side = match tenths(above).starts_with('-') {
+            true => "below",
+            false => "above",
+        };
+        said += &format!(" ({} dB {side} that)", tenths(above.abs()));
     }
+    said
+}
+
+/// Nothing if there's no sound at all. With `is_mix`, it says how far the peak is above the loudness: a track's line
+/// doesn't, to stay short.
+fn measured(numbers: &Numbers, is_mix: bool) -> Option<String> {
+    let peak = numbers.peak?;
+    if numbers.silent {
+        return Some(format!("almost silent: its peak is {} dB", tenths(peak)));
+    }
+    let peak = peak_beside(peak, numbers.loudness.filter(|_| is_mix));
     let loudness = match numbers.loudness {
         Some(loudness) => format!("loudness {} LUFS", tenths(loudness)),
         None => "too quiet for a loudness".into(),
@@ -582,7 +625,7 @@ fn measured(numbers: &Numbers) -> Option<String> {
     let balance = numbers.balance.map(|x| x.map_or("none".into(), whole));
     let balance = balance.join(" ");
     Some(format!(
-        "{loudness}, peak {peak} dB, brightness {brightness}, width {width}, balance {balance}"
+        "{loudness}, {peak}, brightness {brightness}, width {width}, balance {balance}"
     ))
 }
 
@@ -653,10 +696,27 @@ mod tests {
             pieces: vec![],
             swing: None,
             brighter: None,
+            side: None,
+            by_part: None,
             is_fed: false,
             spelled: NoteNames::default(),
             goes_nowhere: false,
         }
+    }
+
+    #[test]
+    fn a_wide_sound_that_isnt_said_to_move_is_said_to_wander() {
+        let parts = |side| Track {
+            side,
+            by_part: Some("Side by bar: 1 the middle, 2 35 % left".into()),
+            ..drums(DRUMS)
+        };
+        assert!(sides_means(&[parts(None)]).ends_with(side::WANDERS));
+        let goes = Side::Goes {
+            from: -50.0,
+            to: 50.0,
+        };
+        assert_eq!(sides_means(&[parts(Some(goes))]), side::MEANS_AFTER);
     }
 
     #[test]
@@ -687,7 +747,7 @@ mod tests {
         ];
         assert_eq!(
             timing(&all),
-            "\n\nNotes that don't sound where they're written:\n\
+            "\n\nNotes that don't sound where they're written (those at the same moment count as one):\n\
              Hats: 8 of 16 start 38 to 41 ms late, at 17|1, 17|1.5, 17|2 and 5 more\n\
              Snare: 2 of 4 make no sound, at 18|2 and 18|4\n\
              Bass: 1 of 8 starts 24 ms late, at 17|3, and for 3 it isn't clear\n\
@@ -967,6 +1027,34 @@ mod tests {
     }
 
     #[test]
+    fn the_mix_says_how_far_its_peak_is_above_its_loudness() {
+        // From the numbers before rounding: -4.06 is 13.88 above -17.94, though -4.1 is 13.8 above -17.9.
+        let mix = together("Master", &DRUMS);
+        assert!(
+            mix.contains(" LUFS, peak -4.1 dB (13.9 dB above that), "),
+            "{mix}"
+        );
+        assert_eq!(
+            peak_beside(-6.0, Some(-6.04)),
+            "peak -6 dB (0 dB above that)"
+        );
+        assert_eq!(
+            peak_beside(-6.0, Some(-5.96)),
+            "peak -6 dB (0 dB above that)"
+        );
+        assert_eq!(
+            peak_beside(-1.0, Some(0.5)),
+            "peak -1 dB (1.5 dB below that)"
+        );
+        let faint = Numbers {
+            loudness: None,
+            ..DRUMS
+        };
+        let mix = together("Master", &faint);
+        assert!(mix.contains("loudness, peak -4.1 dB, brightness "), "{mix}");
+    }
+
+    #[test]
     fn only_the_whole_mix_clips() {
         let over = Numbers { over: 1, ..DRUMS };
         let mix = together("Master", &over);
@@ -996,7 +1084,7 @@ mod tests {
         };
         let first = "Bars 17-24 of the song after #417.";
         let some: Vec<Track> = (1..=30).map(track).collect();
-        let said = reply(first, "Master", &DRUMS, &some, "", "", "");
+        let said = reply(first, "Master", &DRUMS, (&some, ""), "", "", "");
         assert!(said.chars().count() < MOST, "{}", said.chars().count());
         // They still fit with all there can be said about clashes, and notes on a kick.
         let worst = Clash {
@@ -1017,7 +1105,7 @@ mod tests {
             ..track(n)
         };
         let beating: Vec<Track> = (1..=30).map(on_a_kick).collect();
-        let full = reply(first, "Master", &DRUMS, &beating, &longest, "", "");
+        let full = reply(first, "Master", &DRUMS, (&beating, ""), &longest, "", "");
         assert!(full.chars().count() < MOST, "{}", full.chars().count());
         assert!(
             full.contains("\nTrack number 30: ") && !full.contains("don't fit"),
@@ -1031,7 +1119,7 @@ mod tests {
             first,
             "Master",
             &DRUMS,
-            &many,
+            (&many, ""),
             "",
             "",
             &missing(&[lacks("break", NotHere::Missing)]),
@@ -1045,13 +1133,13 @@ mod tests {
             shown + 1
         );
         assert!(said.contains(&next), "{said}");
-        assert!(said.contains("\n\nThe recording \"break\" is missing, so it's silent here.\n\n"));
+        assert!(said.contains("\n\nThe sample \"break\" is missing, so it's silent here.\n\n"));
         let two = [
             lacks("break", NotHere::CantBeRead("This file is damaged.".into())),
             lacks("my kick", NotHere::Loading),
         ];
-        let said = reply(first, "Master", &DRUMS, &some, "", "", &missing(&two));
-        let says = "\n\nThese recordings are silent here: \"break\" (can't be read) and \"my kick\" (still loading).\n\n";
+        let said = reply(first, "Master", &DRUMS, (&some, ""), "", "", &missing(&two));
+        let says = "\n\nThese samples are silent here: \"break\" (can't be read) and \"my kick\" (still loading).\n\n";
         assert!(said.contains(says), "{said}");
     }
 

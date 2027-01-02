@@ -1,5 +1,5 @@
 // A track’s sound: its boxes, their settings and cables, and what can be added by hand.
-import type { Coming as Later, Mover } from "../../look/index.ts";
+import type { Cabled, Coming as Later, Mover, Round } from "../../look/index.ts";
 import type { SettingInfo } from "../../link/messages.ts";
 import type { MacroLink } from "./racks.ts";
 import type { Recording, Lack } from "./browser.ts";
@@ -9,18 +9,18 @@ import type { Song, Wrong } from "./song.ts";
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. `recording`: it's one that a person chooses, such as Grains'. `id`: the one that's
  *  chosen, which can be a slice. */
-export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; coming?: () => Later | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; recording?: { id?: string }; fixed?: boolean; back?: WayBack; fast?: true; read?: Reads; notches?: number }
+export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; coming?: () => Later | undefined; text: string; movedBy?: string; cabled?: Cabled; moved?: boolean; words?: boolean; recording?: { id?: string }; fixed?: boolean; back?: WayBack; fast?: true; read?: Reads; notches?: number; steps?: number; start?: number; round?: Round }
 
 /** What typed words stand for on a setting: where its knob points then, and the value itself, which is kept as it was typed
  *  and not rounded as a turn is. `stands`: what stood in the field, for the unit of a bare number. */
-export type Reads = (text: string, stands: string) => { at: number; exact: number } | { wrong: string };
+export type Reads = ((text: string, stands: string) => { at: number; exact: number } | { wrong: string }) & { opens?: string }; // `opens`: the value with all its digits
 
 /** A control's `onType`, or nothing where there's nothing to type. */
-export const typing = (read: Reads | undefined, turn: (at: number, exact: number) => void) => read && ((text: string, stands: string) => {
+export const typing = (read: Reads | undefined, turn: (at: number, exact: number) => void) => read && Object.assign((text: string, stands: string) => {
   const is = read(text, stands);
   if ("wrong" in is) return is.wrong;
   turn(is.at, is.exact);
-});
+}, { opens: read.opens });
 
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
  *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off.
@@ -45,7 +45,11 @@ export interface SoundTo { into: string; setting?: number | string }
 /** `ways`: it gives sound, and these are where that goes, without the sends to other tracks, which `sends` says it has.
  *  `takes`: a sound can go into it. `fed`: the boxes whose sound goes into it besides the one that `after` says, by their
  *  ids. `moving`: the boxes whose settings its sound moves. */
-export interface Node { /** Its type, such as "filter". */ is?: string; ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: Order; /** The rack it's in, also by way of its Notes box. */ rack?: string }
+export interface Node { /** What it's called where there's little room. */ short?: string; /** Its type, such as "filter". */ is?: string; /** What it is, in the browser's names: "Compressor". */ what?: string; ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: Order; /** The rack it's in, also by way of its Notes box. */ rack?: string; measured?: Measured }
+
+/** What a device measures of the sound: the dB a compressor or limiter turns it down, how far a gate is shut in percent, or
+ *  how far a Drive bends it in percent. `at`: the least and the most since the last time dawai said, and nothing at rest. */
+export interface Measured { id: "turned_down" | "shut" | "distortion"; high: number; at: () => readonly [number, number] | undefined }
 
 /** The boxes it can change places with. `past`: on Master, for a step past the level, what it goes after. */
 export interface Order { earlier?: string | null; later?: string | null; past?: { earlier?: string; later?: string } }
@@ -107,6 +111,9 @@ export function heardAt({ tracks }: Pick<Song, "tracks">, id: string): { name: s
   }
   return { name: "Something else" };
 }
+
+/** Its name and then what it is, as it's read aloud and as the bar at the bottom says it where only names are drawn. */
+export const withWhat = ({ name, what }: Pick<Node, "name" | "what">) => (what ? `${name}, ${what}` : name);
 
 /** What's wrong with a box that isn't joined up. */
 export const whyLoose = ({ loose }: Node) => loose && (loose === "out" ? "Its sound doesn’t reach the mixer." : "No sound goes into it.");

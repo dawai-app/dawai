@@ -47,7 +47,13 @@ impl Place {
         self.0.join(path)
     }
 
+    /// Every test starts the program with this. None is ever heard: `with` adds the word that sees to that, without one it
+    /// doesn't start, and the one that lets it be heard ends the test here.
     pub fn command(&self, words: &[OsString]) -> Command {
+        assert!(
+            !words.iter().any(|word| word == "--aloud"),
+            "no test may be heard: {words:?}"
+        );
         let mut command = Command::new(DAWAI);
         command
             .args(words)
@@ -70,7 +76,8 @@ pub fn both(data: &Path, ports: (u16, u16)) -> Vec<OsString> {
     with(data, ports, &["--test-song", "1"])
 }
 
-/// The same with these after them, which have to say what song.
+/// The same with these after them, which have to say what song. It's muted if they don't say that it's stepped, so nothing
+/// is ever heard: on a Mac it has the real sound device.
 pub fn with(data: &Path, (agents, window): (u16, u16), more: &[&str]) -> Vec<OsString> {
     let mut words = vec![
         "--data".into(),
@@ -81,6 +88,9 @@ pub fn with(data: &Path, (agents, window): (u16, u16), more: &[&str]) -> Vec<OsS
         window.to_string().into(),
     ];
     words.extend(more.iter().map(OsString::from));
+    if !more.contains(&"--stepped") {
+        words.push("--muted".into());
+    }
     words
 }
 
@@ -139,10 +149,10 @@ impl Dawai {
 
     /// One that plays a song for tests, on a clock that only moves when it's told to.
     pub fn stepped(place: &Place, data: &str, song: u32) -> Dawai {
-        Dawai::with_song(place, data, song, &["--stepped"])
+        Dawai::keeps(place, data, &["--test-song", &song.to_string()])
     }
 
-    /// One with a song that's kept, on a clock that only moves when it's told to. `more` says which song.
+    /// The same with a song that's kept. `more` says which.
     pub fn keeps(place: &Place, data: &str, more: &[&str]) -> Dawai {
         let words = with(&place.at(data), (0, 0), &[more, &["--stepped"]].concat());
         Dawai::start_with(place, &words, Stdio::piped()).unwrap_or_else(|why| panic!("{why}"))
@@ -152,22 +162,6 @@ impl Dawai {
     pub fn song(&self) -> PathBuf {
         let said: serde_json::Value = serde_json::from_str(&self.said).expect("one line");
         said["song"].as_str().expect("it's kept").into()
-    }
-
-    /// One that wasn't started to be asked anything.
-    pub fn deaf(place: &Place, data: &str, song: u32) -> Dawai {
-        Dawai::with_song(place, data, song, &[])
-    }
-
-    fn with_song(place: &Place, data: &str, song: u32, more: &[&str]) -> Dawai {
-        let song = song.to_string();
-        let words = with(
-            &place.at(data),
-            (0, 0),
-            &[&["--test-song", &*song], more].concat(),
-        );
-        let started = Dawai::start_with(place, &words, Stdio::piped());
-        started.unwrap_or_else(|why| panic!("{why}"))
     }
 
     pub fn try_start(place: &Place, words: &[OsString]) -> Result<Dawai, String> {

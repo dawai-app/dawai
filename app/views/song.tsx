@@ -128,12 +128,13 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
           moved={(m?.id === t.id ? " moving" : "") + (t.leaving ? "" : there === i ? " drop-before" : there === ids.length && i === there - 1 ? " drop-after" : "")}
           part={{ ...part, track: t, line, kept: keeping.of("over", t.id) }} />;
       })}
-      <div className="pair-row add-track"><Button small cannot={notYet(part.act, "addTrack")} onPress={() => void part.act.addTrack()}>Add a track</Button><span /></div>
+      <div className="pair-row add-track"><Button small label="Add a track" cannot={notYet(part.act, "addTrack")} onPress={() => void part.act.addTrack()}>+ Track</Button><span /></div>
       {/* The mixer has a column for Master. */}
       {song.master && !mixer?.shown && <MasterRow part={part} master={song.master} selected={selected === "main"} open={open && selected === "main"} chosen={open && selected === "main" ? box : undefined} onOpen={openMaster} />}
       <Spoken song={song} picked={picked} />
       {lanes.menu}
     </div>
+    {song.master && !mixer?.shown && <i className="master-at" />}
     {mixer?.shown ? <MixerPanel under="Song" part={part} keeping={keeping} selected={selected} onPress={mixer.press} onHide={mixer.hide} />
       : open ? <Editor part={part} tabs={tabs} keeping={keeping} track={below} tab={tab} onTab={onTab} opened={opened} tall={tall} inSong={{ line, asked, addClip: () => void addClip() }} panel={{ onHide: close, onName: () => onOpen(false) }} onMixer={mixer?.show} />
       : <ShutPanel track={named} letter={letters.get(named.id)} onOpen={openNamed} onShow={mixer?.last ? mixer.show : openNamed} onMixer={mixer?.show} />}

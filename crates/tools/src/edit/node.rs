@@ -63,7 +63,7 @@ pub fn copy(draft: &mut Making, fields: &Fields, source: Id) -> Result<String, R
         let kind = kind_of(song, Some(kind.id), &names.name(track))?;
         let name = match maybe(fields, "name")? {
             Some(name) => {
-                names.can_call(None, Some(track), name)?;
+                names.can_call_on(Kind::Node, Some(track), name)?;
                 name.trim().to_string()
             }
             None => names.free(track, &shown_name(song, source)),

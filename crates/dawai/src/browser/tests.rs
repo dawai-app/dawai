@@ -160,6 +160,138 @@ fn of_very_many_so_many_come_at_once() {
     assert_eq!(browser.finds(&wants), None);
 }
 
+fn rows(browser: &Browser, within: Option<u64>, from: usize) -> Option<FoundRows> {
+    let folder = 1;
+    browser.rows(&WantsRows {
+        folder,
+        within,
+        from,
+        songs: false,
+    })
+}
+
+/// What's shown with every folder open: each with its number and how many it says it has, and the sounds.
+fn opens(browser: &Browser, within: Option<u64>, deep: usize, all: &mut Vec<(String, u64)>) {
+    let found = rows(browser, within, 0).unwrap();
+    assert_eq!(found.all, found.folders.len() + found.sounds.len());
+    let space = "  ".repeat(deep);
+    for one in &found.folders {
+        all.push((format!("{space}{} ({})", one.name, one.sounds), one.number));
+        opens(browser, Some(one.number), deep + 1, all);
+    }
+    for one in &found.sounds {
+        assert_eq!(one.lies_in.as_ref().map(|its| its.0), within);
+        all.push((format!("{space}{}", one.name), one.number));
+    }
+}
+
+#[test]
+fn a_folder_gives_what_is_right_in_it() {
+    let place = Place::new();
+    for name in [
+        "Kick 2.wav",
+        "Breaks/Old/Dusty/1.wav",
+        "Breaks/Old/Dusty/2.wav",
+        "Breaks/Old/Kicks/3.wav",
+        "Kicks/808.wav",
+        "Kicks/Soft/4.wav",
+        "Kicks/Soft/5.wav",
+        "Nothing/Here/words.txt",
+    ] {
+        place.puts(name);
+    }
+    let sounds = place.sounds();
+    let browser = Browser::new(Picked::holds(&[&sounds]), Library::start().unwrap());
+    // Nothing of it is known yet, and that's no fault.
+    assert_eq!(rows(&browser, None, 0), Some(FoundRows::default()));
+    assert_eq!(rows(&browser, Some(1), 0), None);
+
+    let tree = || {
+        let mut all = vec![];
+        opens(&browser, None, 0, &mut all);
+        all
+    };
+    let lines = |all: &[(String, u64)]| -> Vec<String> {
+        all.iter().map(|(line, _)| line.clone()).collect()
+    };
+    assert_eq!(reads(&browser, 1), FolderIs::Read);
+    let first = tree();
+    let right = [
+        "Breaks (3)",
+        "  Old (3)",
+        "    Dusty (2)",
+        "      1.wav",
+        "      2.wav",
+        "    Kicks (1)",
+        "      3.wav",
+        "Kicks (3)",
+        "  Soft (2)",
+        "    4.wav",
+        "    5.wav",
+        "  808.wav",
+        "Kick 2.wav",
+    ];
+    assert_eq!(lines(&first), right);
+    let numbers: HashSet<u64> = first.iter().map(|(_, number)| *number).collect();
+    assert_eq!(numbers.len(), right.len(), "two have the same number");
+    assert_eq!(rows(&browser, Some(first[3].1), 0), None, "it's a sound");
+
+    // Looked at again, what's still there keeps its number, also a folder that only has folders.
+    fs::remove_dir_all(sounds.join("Breaks/Old/Dusty")).unwrap();
+    place.puts("Breaks/Old/Kicks/6.wav");
+    assert_eq!(reads(&browser, 1), FolderIs::Read);
+    let again = tree();
+    let right = [
+        "Breaks (2)",
+        "  Old (2)",
+        "    Kicks (2)",
+        "      3.wav",
+        "      6.wav",
+        "Kicks (3)",
+    ];
+    assert_eq!(lines(&again)[..6], right);
+    for (now, before) in [(0, 0), (1, 1), (2, 5), (3, 6), (5, 7), (6, 8)] {
+        assert_eq!(again[now].1, first[before].1, "{}", again[now].0);
+    }
+    assert_eq!(rows(&browser, Some(first[2].1), 0), None, "it's gone");
+
+    assert!(browser.takes_out(1));
+    assert_eq!(rows(&browser, None, 0), None);
+}
+
+#[test]
+fn what_is_right_in_a_folder_comes_in_pages() {
+    let place = Place::new();
+    for n in 0..205 {
+        place.puts(&format!("Folder {n}/{n}.wav"));
+    }
+    for n in 0..205 {
+        place.puts(&format!("{n}.wav"));
+    }
+    let browser = Browser::new(Picked::holds(&[&place.sounds()]), Library::start().unwrap());
+    assert_eq!(reads(&browser, 1), FolderIs::Read);
+    let mut names = vec![];
+    for many in [200, 200, 10, 0] {
+        let page = rows(&browser, None, names.len()).unwrap();
+        assert_eq!(page.all, 410);
+        assert_eq!(page.folders.len() + page.sounds.len(), many);
+        names.extend(page.folders.into_iter().map(|one| one.name));
+        names.extend(page.sounds.into_iter().map(|one| one.name));
+    }
+    let folders = (0..205).map(|n| format!("Folder {n}"));
+    let right = folders.chain((0..205).map(|n| format!("{n}.wav")));
+    assert!(names.into_iter().eq(right));
+    let past = rows(&browser, None, usize::MAX).unwrap();
+    assert!(past.folders.is_empty() && past.sounds.is_empty());
+
+    // Its own come in many pieces here.
+    let (browser, _tries) = on(&["/many"]);
+    assert_eq!(reads(&browser, 1), FolderIs::Read);
+    let last = rows(&browser, None, 49_990).unwrap();
+    assert_eq!((last.all, last.sounds.len()), (50_000, 10));
+    assert_eq!(last.sounds[9].name, "secret 49999.wav");
+}
+
 #[test]
 fn a_folder_says_how_it_goes() {
     let (browser, tries) = on(&["/top", "/no", "/fault", "/good"]);
@@ -180,6 +312,7 @@ fn a_folder_says_how_it_goes() {
     assert_eq!(is(&browser, 4), FolderIs::Waiting);
     // What's there so far can be seen, and asking doesn't wait for the disk.
     assert_eq!(finds(&browser, "").all, 1);
+    assert_eq!(rows(&browser, None, 0).unwrap().sounds.len(), 1);
     tries.passes(3);
     assert_eq!(is(&browser, 1), FolderIs::Quiet(1));
     tries.passes(8);

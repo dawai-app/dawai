@@ -36,7 +36,7 @@ ASKS = [
 ALWAYS = "    if: always()"
 # What the jobs of the merge queue say, without comments. The rules below don't read commands: without `set -o pipefail`, say,
 # every change would pass unchecked. So whatever changes there changes this line too, and then somebody reads it.
-JOBS = "a46268fcba8464538f6f83cba5789162ee6836eac63c7f35db0150c0b9050f00"
+JOBS = "b694613a992516e3b7a33b37688190050ff46b2e83d18bc61e6dc3474c8cbaeb"
 wrong = []
 
 

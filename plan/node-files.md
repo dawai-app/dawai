@@ -180,7 +180,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `holds_nodes: true` | Only for the Notes box: other nodes go inside it, and the engine does its work. The shared tests refuse it on any other node |
 | `settings` | Each has an id, which never changes, in small letters, digits and _. Then a unit, a range, a starting value and one plain line of help. `fast` after the range lets a sound move it |
 | `list` | One setting that's a list, such as a sampler's recordings. Its values can be set, not moved |
-| `shows` | Numbers it sends to its panel, each with a unit, a range and one line of help. The range says what a full meter is: a number outside it is drawn at the end. They can be dropped, and never go in the song. 8 at most |
+| `shows` | Numbers it sends to its panel, each with a unit, a range and one line of help. The range says what a full meter is: a number outside it is drawn at the end. The engine only passes them on while a window shows the node: the least and the most since the last look, over the voices that sound. Or for `hear`, which tells agents what each usually was, the least and the most. So its name has to make sense there with nothing drawn. They can be dropped, and never go in the song. 8 at most |
 | `test_with` | What to set so that the shared tests hear it work, such as `hold` for a stutter |
 
 `list`, `shows` and `test_with` go below `settings`, in that order. None of the parts from `settings` on needs a comma after it. If one is in the wrong place, the build says which has to move, and where to. A stutter that's only heard while it holds ends like this:

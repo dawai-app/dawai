@@ -1,0 +1,10 @@
+/* The EQ's panel: see eq.tsx. Above the knobs in Sound, and at their left in the panel below, which is low. */
+.eq-panel { max-width: 640px; padding-top: 8px; }
+.eq-panel .shape .picture { height: 160px; }
+/* Switched off, the line is dim, and can still be moved. */
+.eq-panel[data-off] canvas { opacity: 0.4; }
+.graph-low .box-panel:has(.eq-panel) { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 1fr); align-content: start; column-gap: 14px; }
+.graph-low .box-panel:has(.eq-panel) > * { grid-column: 1 / -1; }
+.graph-low .box-panel > .eq-panel { grid-column: 1; }
+.graph-low .box-panel > .eq-panel ~ .all { grid-column: 2; align-content: start; }
+.graph-low .eq-panel .shape .picture { height: 120px; }

@@ -156,7 +156,7 @@ test("Song: clicking a lane selects its track, double-clicking a clip opens it t
   // A box's panel takes the keyboard when it's opened, and not when it's only there again.
   const name = page.getByRole("button", { name: "Kick", exact: true }), panel = page.locator(".editor .box-panel"), has = (at: Locator) => at.evaluate((e) => e.contains(document.activeElement));
   await page.locator(".editor").getByRole("tab", { name: "Sound", exact: true }).click();
-  await page.locator(".editor [data-part=chain] button").nth(1).dblclick();
+  await page.locator(".editor [data-part=chain] .node > [data-item]").nth(1).dblclick();
   await panel.waitFor();
   await settled(page);
   assert.equal(await has(panel), true);

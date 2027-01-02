@@ -1,20 +1,19 @@
 // A rack in a graph: a frame with its name, its knobs and its devices, and folded one box with its knobs and the names of
-// what's inside. Whether it's open isn't in the song: each window keeps it, as it does with open panels.
+// what's inside. Whether it's open isn't in the song: this computer keeps it for each song (folded.ts).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Icon, Knob, Mark, Rename, failed, trackVars, useMenu, type MenuItem, type Point, type Waiting } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
 import { Ring } from "../pulling.tsx";
 import { moves } from "./cuts.tsx";
-import { useKept, type Kept } from "../kept.ts";
+import { useFolds } from "../folded.ts";
 import { closes, typing, wayBack, type Act, type Node, type Rack, type RackDoes, type Song } from "../model.ts";
 import "./rack.css";
 
 /** Which racks of a track are open. They start folded. */
-export function useOpenRacks(kept: Kept) {
-  const [open, set] = useKept<Readonly<Record<string, boolean>>>(kept, "racks", NONE);
-  return { open: (rack: string) => !!open[rack], fold: (rack: string, to: boolean) => set({ ...open, [rack]: to }) };
+export function useOpenRacks(song: string) {
+  const [open, set] = useFolds(song);
+  return { open: (rack: string) => !!open[rack], fold: (rack: string, to: boolean) => set({ [rack]: to }) };
 }
-const NONE: Readonly<Record<string, boolean>> = {};
 
 /** What a rack says of itself: that a device in it has failed, also while it's open. Folded, it also says what else is wrong
  *  inside, as that can't be seen then. */
@@ -102,7 +101,7 @@ export function RackKnobs({ rack, song, act }: { rack: Rack; song: Song; act: Ac
     <span ref={home} hidden />
     {rack.knobs.map((m, i) => (
       <span key={m.id} className="rack-knob" data-rack-knob={m.id}>
-        <Knob size="small" select={`knob:${m.id} value`} name={m.name} value={m.value} at={m.at} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0}
+        <Knob size="small" select={`knob:${m.id} value`} name={m.name} value={m.value} round={m.round} at={m.at} cabled={m.cabled} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0}
           back={wayBack(act, m.back)} onTurn={(v) => act.macro(m.id, v)} onType={typing(m.read, (v, exact) => act.macro(m.id, v, exact))}
           pick={connects.picking !== undefined && connects.picking !== m.id ? "cannot" : undefined}
           onRename={renaming === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name) : undefined, () => rename(undefined)) : undefined}
@@ -130,13 +129,13 @@ export function RackFrame({ far, rack, open, onFold, onSwitch, selected, state, 
   const { props, menu } = useMenu(rack.name, items);
   const inside = names.length ? names.join(", ") : "Nothing in it";
   return (<>
-    <section className={"rack " + (open ? "open" : "folded node") + (selected ? " selected" : "") + (bad ? " failed" : "") + (coming ? " coming" : "")} aria-label={`${rack.name}, rack`}
+    <section className={"rack " + (open ? "open" : "folded node") + (rack.off ? " off" : "") + (selected ? " selected" : "") + (bad ? " failed" : "") + (coming ? " coming" : "")} aria-label={`${rack.name}, rack`}
       data-box-id={rack.id} data-rack {...(!open && { "data-part": "chain" })} style={track === undefined ? undefined : trackVars(track)}>
       <header>
         {renaming ? <Rename label={`Name of ${rack.name}`} name={rack.name} onDone={onRename} /> : (
-          <button type="button" className="rack-name" data-item aria-pressed={selected} onClick={onPress} onDoubleClick={() => onFold(!open)} {...props}
+          <button type="button" className="rack-name" data-item aria-pressed={selected} onClick={onPress} onDoubleClick={() => onFold(!open)} data-hint={far ? `${rack.name}, Rack` : undefined} {...props}
             aria-label={[rack.name, "rack", state, !open && `with ${inside}`].filter(Boolean).join(", ")}>
-            <Icon name="rack" /><b>{rack.name}</b>
+            <Icon name="rack" /><b>{rack.name}</b><span className="is-a">Rack</span>
           </button>
         )}
         {(bad || far) && state && <span className="state">{state}</span>}

@@ -1,10 +1,11 @@
 import { hinted } from "../hinted.ts";
-import { useMemo, useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, type CSSProperties, type FocusEvent, type PointerEvent, type ReactNode } from "react";
 import { useFrame } from "../clock.ts";
 import { useDial } from "../dial.ts";
 import { Drawing, type Note } from "../draw.tsx";
 import { colours, trackPaint, trackVars } from "../tokens.ts";
 import { Mark, type Person } from "../who.tsx";
+import { Icon } from "./icons.tsx";
 import { Spots } from "./shape.tsx";
 import { SELECTED_SAID } from "../several.ts";
 import { Button, Rename, cannotYet, keyName, useMenu, type MenuItem } from "./basic.tsx";
@@ -106,7 +107,15 @@ export function WaitingLabel({ who, text, track, lasts, onPress }: { who?: Perso
 
 /** A node. With `children` (its knobs) in a patch, without in the Sound view. In a patch, `Board` draws them. */
 export interface BoxProps {
+  /** An On switch at its top, right of the name. Without `onSwitch` it has none. */
+  on?: boolean; onSwitch?: () => void;
+  /** An arrow beside On that folds it. Without `onFold` there's none. Folded, give it no knobs. */
+  open?: boolean; onFold?: () => void;
+  /** How many knobs it has: three stand beside each other, and more than six make it wider, so there are two rows at most. */
+  knobs?: number;
   name: string;
+  /** What it is, such as "Compressor": a small line under the name, read right after it. Always, also when the name says it. */
+  what?: string;
   hint?: string; // on hover
   label?: string; // what's read aloud, when that says more than the name and the state
   within?: string; // the box it's in, read aloud: "in Notes box"
@@ -126,27 +135,59 @@ export interface BoxProps {
   onRename?: (name: string | undefined) => string | void | Promise<string | void>; // while it's being renamed where it stands. Answer with what's wrong, if anything
   onOpen?: () => void; // double-click, Enter or "4 more"
   children?: ReactNode;
+  /** A small drawing over the knobs, as wide as the device. It doesn't widen it. */
+  picture?: ReactNode;
+  /** What the device says of itself as it plays, for the bar at the bottom. `of`: its id, to ask dawai for it. A screen reader
+   *  hears it once, when the keyboard comes to the name. */
+  reading?: { of: string; says: () => string };
+}
+
+/** For the name of a device that says something as it plays: see `reading`. */
+export function useReading(reading: BoxProps["reading"], hint: string | undefined) {
+  const element = useRef<HTMLButtonElement>(null);
+  const write = () => {
+    const e = element.current;
+    if (!e) return;
+    const words = reading?.says();
+    if (!words) e.removeAttribute("data-reading");
+    else if (e.getAttribute("data-reading") !== words) e.setAttribute("data-reading", words);
+  };
+  useFrame(write);
+  useLayoutEffect(write);
+  if (!reading) return { ref: element };
+  // Written when the keyboard arrives and not again, so it's not read out each time it changes.
+  const describe = (e: Element, words: string) => (words ? e.setAttribute("aria-description", words) : e.removeAttribute("aria-description"));
+  return {
+    ref: element, "data-watch": reading.of,
+    onFocus: (e: FocusEvent<Element>) => { if (e.target === e.currentTarget) describe(e.currentTarget, [hint, reading.says()].filter(Boolean).join(". ")); },
+    onBlur: (e: FocusEvent<Element>) => { if (e.target === e.currentTarget) describe(e.currentTarget, hint ?? ""); },
+  };
 }
 
 export const failed = (state: string | undefined) => /fail|missing|not working/i.test(state ?? "");
 
-export function Box({ name, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children }: BoxProps) {
+export function Box({ on, onSwitch, open = true, onFold, knobs = 0, name, what, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children, picture, reading }: BoxProps) {
   const { props: opens, menu } = useMenu(name, items);
   const bad = wrong || failed(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
+  const named = useReading(reading, hint);
   return (<>
-    <div className={"node" + (selected ? " selected" : "") + (state ? " idle" : "") + (bad ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
+    <div className={"node" + (selected ? " selected" : "") + (onSwitch ? " switched" : "") + (onFold ? " folds" : "") + (open ? "" : " shut") + (state ? " idle" : "") + (bad ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
       style={track === undefined ? undefined : trackVars(track)}>
-      {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} {...hinted(hint)} onClick={onPress} onDoubleClick={onOpen}
+      {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} {...hinted(hint)} {...named} onClick={onPress} onDoubleClick={onOpen}
         onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
-        aria-label={[...(label ? [label] : [name, state]), within && `in ${within}`, loading && "loading", moved && "mapped", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
+        aria-label={[...(label ? [label] : [name, what, state]), within && `in ${within}`, loading && "loading", moved && "mapped", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
         {moved && <i className="moved" />}
         <b>{name}</b>
-        {state && <span className="state">{state}</span>}
+        {what && <span className="is-a">{what}</span>}
+        {state && !(onSwitch && state === "Off") && <span className="state">{state}</span>}
         {loading && <span className="state">Loading {Math.round(progress * 100)} %</span>}
         {wait && <span className={"wait" + (coming || going ? " plain" : "")}><Mark who={wait.who} />{wait.text}</span>}
       </button>}
-      {children && <div className="knobs">{children}</div>}
-      {!!more && <Button small kind="quiet" label={`${more} ${children ? "more settings" : more === 1 ? "setting" : "settings"} of ${name}`} onPress={onOpen}>{more} {children ? "more" : more === 1 ? "setting" : "settings"}</Button>}
+      {onFold && <button type="button" className="node-fold" aria-expanded={open} aria-label={`${open ? "Fold" : "Unfold"} ${name}`} disabled={pick === "cannot"} onClick={onFold}><Icon name={open ? "down" : "right"} /></button>}
+      {onSwitch && <button type="button" className="node-switch" aria-pressed={on} aria-label={`${name} on`} disabled={pick === "cannot"} onClick={onSwitch}>{on ? "On" : "Off"}</button>}
+      {picture && <div className="node-picture">{picture}</div>}
+      {children && <div className="knobs" style={{ "--cols": knobs ? Math.min(knobs, Math.max(3, Math.ceil(knobs / 2))) : 3 } as CSSProperties}>{children}</div>}
+      {open && !!more && <Button small kind="quiet" label={`${more} ${children ? "more settings" : more === 1 ? "setting" : "settings"} of ${name}`} onPress={onOpen}>{more} {children ? "more" : more === 1 ? "setting" : "settings"}</Button>}
     </div>
     {menu}
   </>);

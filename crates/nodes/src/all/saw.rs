@@ -2,7 +2,7 @@ use kit::*;
 
 node! {
     id: "saw", name: "Saw",
-    about: "A bright, buzzing tone at the pitch of the note. With several copies it's thick and wide.",
+    about: "A bright, buzzing tone at the pitch of the note. With several voices it's thick and wide.",
     takes: [notes],
     gives: Sound,
     settings: {

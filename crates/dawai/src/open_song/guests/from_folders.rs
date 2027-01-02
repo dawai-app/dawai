@@ -108,7 +108,7 @@ fn it_sounds_as_a_recording_of_the_song_that_is_tried() {
         has.loaded(vec![("tone.wav", RATE, tone(3))]);
         if playing {
             for each in [&mut open, &mut has] {
-                each.play_aloud().unwrap();
+                each.play().unwrap();
                 plays(each, 1_000);
             }
         }
@@ -154,7 +154,7 @@ fn its_memory_goes_by_itself() {
         let mut open = empty();
         open.has_folders(browser.clone());
         if playing {
-            open.play_aloud().unwrap();
+            open.play().unwrap();
         }
         // As the song's thread does, whatever is asked.
         let goes_on = |open: &mut OpenSong, seconds: usize| {
@@ -197,7 +197,7 @@ fn a_disk_that_hangs_holds_up_nothing() {
     open.has_folders(browser);
     press(&mut open, 1, sound);
     until("it's stuck", || tries.disk.stuck() == 1);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     assert!(loudest(&plays(&mut open, SECOND)) > 0.01);
     let (_, steps) = open.make_steps(|song| song.new_track("More", 1, 9.0));
     let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::Now);
@@ -225,11 +225,10 @@ fn a_disk_that_hangs_holds_up_nothing() {
 #[test]
 fn a_key_that_is_up_before_it_is_read_is_never_heard() {
     type Ends = fn(&mut OpenSong);
-    let ends: [(&str, Ends); 4] = [
+    let ends: [(&str, Ends); 3] = [
         ("let go", |open| Dawai::let_go_note(open, (1, 1))),
         ("its window goes", |open| Dawai::lets_go_of_notes(open, 1)),
         ("a pause", |open| open.pause().unwrap()),
-        ("silence", |open| open.silence()),
     ];
     let (_place, browser, numbers) = files(&[("one.wav", 1), ("other.wav", 1)]);
     let not_heard = Ok(Some(Silent::NotLoaded));

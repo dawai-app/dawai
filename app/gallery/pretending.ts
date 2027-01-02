@@ -7,6 +7,10 @@ import { settled } from "./open.ts";
 export type Its = { pretend: Pretend; dawai: Dawai };
 /** Does something with the program that's pretended. */
 export const pretend = <T>(page: Page, f: (p: Pretend) => T) => page.evaluate(`(${f})(window.pretend)`) as Promise<T>;
+/** The browser's halves, its headings that fold, and folding some of them away. */
+export const half = (page: Page, name: "Devices" | "Files") => page.locator(".sounds").getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name, exact: true });
+export const heading = (page: Page, name: string) => page.locator(".sounds .fold > button").filter({ has: page.locator(".name").getByText(name, { exact: true }) });
+export const fold = async (page: Page, ...names: string[]) => { for (const name of names) await heading(page, name).click(); };
 export const knob = (page: Page) => page.getByRole("slider", { name: "Energy" });
 export const says = (page: Page, text: string | RegExp) => page.locator(".notice", { hasText: text }).waitFor();
 export const frames = (page: Page, n = 4) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }, n);

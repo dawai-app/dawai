@@ -102,7 +102,7 @@ test("in a text box Shift M writes an M", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
   await page.locator(".master-row").waitFor();
   await page.keyboard.press("/");
-  const search = page.getByRole("searchbox", { name: "Search sounds" }).or(page.getByRole("textbox", { name: "Search sounds" }));
+  const search = page.getByRole("searchbox", { name: "Search everything" }).or(page.getByRole("textbox", { name: "Search everything" }));
   await has(page, search);
   await page.keyboard.press("Shift+M");
   assert.equal(await search.inputValue(), "M");

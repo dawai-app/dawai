@@ -31,6 +31,26 @@ fn a_name_makes_one_file_in_one_folder() {
 }
 
 #[test]
+fn a_new_name_is_one_that_no_other_song_has() {
+    let others = ["Rain", "Snow"];
+    for taken in ["Rain", "rAIN", "snow"] {
+        let no = check_new_name(taken, others);
+        assert_eq!(no, Err(No::Taken(taken.into())));
+    }
+    assert_eq!(check_new_name("Rain copy", others), Ok(()));
+    assert_eq!(check_new_name(" ", others), Err(No::NoName));
+    assert!(matches!(check_new_name("a/b", others), Err(No::Name(_))));
+}
+
+/// The open one has a name that its folder gets later, and in Finder another got it first.
+#[test]
+fn one_that_has_the_open_ones_name_can_be_opened() {
+    let mut songs = all(&["Rain", "Rain"]);
+    songs[0].is_open = true;
+    assert!(!named(&songs, "Rain").unwrap().is_open);
+}
+
+#[test]
 fn capitals_only_matter_between_two() {
     let songs = all(&["Rain", "rain", "Snow"]);
     let at = |name: &str| named(&songs, name).map(|one| one.name.as_str());
@@ -50,6 +70,7 @@ fn a_person_reads_only_whats_wrong() {
         No::Cant(Cant {
             why: why.into(),
             said: said.map(String::from),
+            because: None,
         })
     };
     let full = || No::NotSaved("the disk is full.".into());
@@ -128,7 +149,7 @@ fn a_song_that_came_too_late_isnt_closed_on_the_songs_thread() {
         made_after: None,
         song: Box::new(Held(tell)),
     };
-    assert!(swap(&Refused, other).is_err());
+    assert!(swap(&Refused, other, Which::Open).is_err());
     let here = std::thread::current().id();
     assert_eq!(told.try_iter().collect::<Vec<_>>(), [here]);
 }

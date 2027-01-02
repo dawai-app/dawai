@@ -3,8 +3,8 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, bars, connect, copy, curve, double, files, from_draft, keep, lists, marks,
-    node, players, rack, record, remove, shape, slices, swap, values,
+    Making, Wanted, bars, connect, copy, curve, double, entries, files, from_draft, keep, lists,
+    marks, node, players, rack, record, remove, saved, shape, slices, swap, values,
 };
 use crate::Refusal;
 use crate::about::{few, in_order, inside, shown_name, time_in, timeline, track_of};
@@ -14,11 +14,12 @@ use crate::places::{Bars, Rows, plain};
 use crate::volume;
 use serde_json::{Map, Value as Json, json};
 use song::{ClipAt, Id, Kind, NewNote, Record, RowAt};
+use std::collections::HashMap;
 use time::Ticks;
 
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
-disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, \
+disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, add a saved rack, \
 double a clip's loop, group or ungroup devices as a rack, copy a clip, bars, a track, a node or a rack, move a clip, a node or a rack, clear bars, add bars or take them out, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 16] = [
@@ -45,7 +46,8 @@ const CLIP: &str = "Use {\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer
 
 pub type Fields = Map<String, Json>;
 
-/// What this step needs first, if it isn't there yet: the hits of a sample, a recording or a sound file.
+/// What this step needs first, if it isn't there yet: the hits of a sample, a recording, a sound file or a
+/// saved rack, or how loud the sound was that it swaps.
 pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
     let Some(fields) = step.as_object() else {
         return Ok(None);
@@ -53,6 +55,12 @@ pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
     let word = WORDS.into_iter().find(|word| fields.contains_key(*word));
     if files::asks_for_one(step).is_some() {
         return Ok(files::wants(draft, fields));
+    }
+    if let Some(wanted) = saved::wants(draft, fields)? {
+        return Ok(Some(wanted));
+    }
+    if word == Some("swap") {
+        return Ok(super::swap::wants(draft, fields).map(Wanted::Old));
     }
     if word == Some("add") && fields["add"] == "sample" {
         return record::wants(draft, fields);
@@ -64,7 +72,7 @@ pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
     }
     draft.is_still_there()?;
     let reading = draft.reading();
-    let (_, lists) = values_of(&reading, fields)?;
+    let (_, lists) = values_of(&reading, fields, &draft.replaced)?;
     let cut = lists
         .into_iter()
         .filter(|(thing, _, to)| thing.id.kind() == Kind::Sample && slices::is_hits(to));
@@ -110,6 +118,7 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
                 Some(on) => rack::add_macro(draft, fields, on).map(said),
                 None => add::a_macro(draft, fields).map(said),
             },
+            "rack" => saved::add(draft, fields).map(said),
             "row" => add::row(draft, fields).map(said),
             "player" => players::add(draft, fields, by).map(said),
             "section" => add::section(draft, fields).map(said),
@@ -232,7 +241,11 @@ pub fn needed<'a>(fields: &'a Fields, name: &str, example: &str) -> Result<&'a s
 
 /// Settings and fields all at once, and then each list.
 fn set(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
-    let (mut changes, lists) = values_of(&draft.reading(), fields)?;
+    let (mut changes, lists) = values_of(&draft.reading(), fields, &draft.replaced)?;
+    let of_entries = changes.iter().map(|change| change.thing.id);
+    draft
+        .entries_set
+        .extend(of_entries.filter(|id| id.kind() == Kind::Entry));
     moved_onto(&draft.reading(), &mut changes)?;
     let mut acts = vec![];
     if !changes.is_empty() {
@@ -323,9 +336,17 @@ fn moved_onto(reading: &Reading, changes: &mut [Change]) -> Result<(), Refusal> 
 
 type Lists<'a> = Vec<(Thing, &'static str, &'a Json)>;
 
+/// What a step is, and its fields.
+pub fn words_of(step: &Json) -> Option<(&'static str, &Fields)> {
+    let fields = step.as_object()?;
+    let word = WORDS.into_iter().find(|word| fields.contains_key(*word))?;
+    Some((word, fields))
+}
+
 fn values_of<'a>(
     reading: &Reading,
     fields: &'a Fields,
+    replaced: &HashMap<Id, String>,
 ) -> Result<(Vec<Change>, Lists<'a>), Refusal> {
     only(fields, "set", &["set"])?;
     let Some(all) = fields["set"].as_object().filter(|all| !all.is_empty()) else {
@@ -333,7 +354,10 @@ fn values_of<'a>(
         return Err(Refusal::new("\"set\" takes names and values", fix));
     };
     let things = all.iter().map(|(name, to)| {
-        let thing = reading.names.find(name)?;
+        let thing = match entries::named(name) {
+            Some(named) => entries::find(reading, name, &named, replaced)?,
+            None => reading.names.find(name)?,
+        };
         Ok((thing, to))
     });
     let things: Vec<(Thing, &Json)> = things.collect::<Result<_, Refusal>>()?;
@@ -383,7 +407,7 @@ fn twice(reading: &Reading, thing: Thing) -> Refusal {
 }
 
 pub fn clip_called(reading: &Reading, name: &str) -> Result<Id, Refusal> {
-    let id = reading.names.find(name)?.id;
+    let id = reading.names.find_one_of(name, &[Kind::Clip])?.id;
     if id.kind() == Kind::Clip {
         return Ok(id);
     }
@@ -493,7 +517,7 @@ fn add_clip(reading: &Reading, fields: &Fields, over: bool) -> Result<(Act, Id),
     }
     let name = match maybe(fields, "name")? {
         Some(name) => {
-            names.can_call(None, Some(track), name)?;
+            names.can_call_on(Kind::Clip, Some(track), name)?;
             name.trim().to_string()
         }
         None => names.free(track, "Clip"),

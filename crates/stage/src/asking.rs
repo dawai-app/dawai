@@ -165,6 +165,7 @@ impl Stage {
         }
         let tracks = self.tracks_of(&acts);
         self.can_loop(&acts)?;
+        let does = self.loops_before_it_plays(&acts);
         let asked = match ask.person {
             true => ask.when.unwrap_or(self.usual_for_a_person(&acts)),
             false => ask.moment(),
@@ -196,7 +197,7 @@ impl Stage {
             next_time: self.has_gone_by(asked),
             cue: Some(Cue {
                 title: title.into(),
-                acts: acts.clone(),
+                acts: does,
                 spares,
                 units,
             }),
@@ -205,6 +206,9 @@ impl Stage {
             due: asked == When::Now || come || at_once,
             ..Item::new(ask.by.who.clone())
         };
+        if item.person {
+            self.marks_the_loop(item.loops());
+        }
         let number = self.song.new_number();
         let asked = self.put_in_queue(number, item);
         self.goes_there_soon();
@@ -353,6 +357,12 @@ impl Stage {
     /// too is taken out, and they're told. Or the music would stop or jump a bar later, because of something asked before.
     /// One that also launches something goes as a whole: a cue is done in full or not at all.
     pub fn a_person_went_first(&mut self) {
+        self.takes_out_what_turns(&Told::PersonFirst);
+        self.was_moved();
+    }
+
+    /// Takes out what agents have waiting that would start, stop or move the song, and tells them this.
+    pub(crate) fn takes_out_what_turns(&mut self, told: &Told) {
         let agents = self.queue.iter().filter(|(_, item)| !item.person);
         let would = agents.filter(|(_, item)| {
             let mut acts = item.cue.iter().flat_map(|cue| &cue.acts);
@@ -360,10 +370,9 @@ impl Stage {
         });
         for number in would.map(|(number, _)| *number).collect::<Vec<_>>() {
             if let Some(item) = self.queue.remove(&number) {
-                self.tell(&item.who, number, Told::PersonFirst);
+                self.tell(&item.who, number, told.clone());
             }
         }
-        self.was_moved();
     }
 
     /// Takes back one thing that's still waiting, and nothing else, even if it's in a group. Nothing that can be heard
@@ -532,14 +541,18 @@ impl Stage {
         let is_edit = item.cue.is_none();
         self.queue.insert(number, item);
         // Even if it isn't due itself, a person's that's held may need just this.
-        let held_too = is_edit && !self.landing.is_simple(number);
+        let held_too =
+            is_edit && (self.swaps_give_way_to(number) || !self.landing.is_simple(number));
         let landed = self.settle_what_is_due(held_too);
         let waits = self.queue.contains_key(&number);
         // The answer says what it waits for, so that can't come later.
         if self.unlisted.contains(&number) {
             self.say_what_it_lacks(number);
         }
-        let waiting = waits.then(|| self.line(number, &self.landing.files_to_come()));
+        let waiting = waits.then(|| {
+            let (files, too_late) = (self.landing.files_to_come(), self.too_late());
+            self.line(number, &files, too_late.as_ref())
+        });
         Asked {
             number,
             landed,

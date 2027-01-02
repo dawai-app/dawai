@@ -148,8 +148,10 @@ fn go<'a>(bars: &str, one: &'a str, more: &'a str) -> &'a str {
 pub struct Before {
     /// What the cue does about it, and the bars that go round by that.
     does: Option<(Loops, Option<Band>)>,
-    /// What went round.
+    /// The loop that was on, also with the song elsewhere.
     on: Option<Band>,
+    /// The song went round it, or came to it.
+    comes_there: bool,
     /// It would be as it is.
     same: bool,
     /// Every cue that was waiting and does something about the loop.
@@ -167,8 +169,10 @@ impl Before {
         let waiting = stage.waiting();
         // Something that waits can still change it, and then it isn't sure.
         let is_sure = !waiting.iter().any(|one| turns(&one.acts));
+        let was_playing = call.dawai.playback().is_playing;
+        let is_there = !was_playing || stage.goes_round_now().is_some();
         let same = match does {
-            Some((Loops::These { .. } | Loops::On, band)) => band == on && on.is_some(),
+            Some((Loops::These { .. } | Loops::On, band)) => band == on && on.is_some() && is_there,
             Some((Loops::Off, _)) => on.is_none(),
             Some((Loops::Remove, _)) => now.is_none(),
             None => false,
@@ -182,7 +186,8 @@ impl Before {
             on,
             same: same && is_sure,
             waiting: loops.collect(),
-            was_playing: call.dawai.playback().is_playing,
+            comes_there: stage.course().goes_round().is_some(),
+            was_playing,
         }
     }
 
@@ -258,7 +263,8 @@ impl Before {
                 ),
                 false => format!("The song jumps to bar {first} then."),
             }];
-            if let Some(on) = self.on.filter(|on| *on != band) {
+            let on = self.on.filter(|on| *on != band && self.comes_there);
+            if let Some(on) = on {
                 let bars = begins(&words(stage, on));
                 says.push(format!(
                     "{bars} {} round until then.",
@@ -277,38 +283,64 @@ impl Before {
             (true, _) if !self.was_playing || has_jump => vec![],
             (true, true) => vec![format!("The song is at bar {first} now.")],
             (true, false) => vec![],
-            (false, true) => vec![format!(
-                "The song is at bar {first} now, and {they} round once it plays."
-            )],
-            (false, false) => vec![format!("{} round once the song plays.", begins(they))],
+            // Nothing plays, so what counts is where Play would begin, and not where the song stands.
+            (false, _) => {
+                let play_at = stage.play_begins_at();
+                // A loop that starts after the song's end doesn't keep the song going to it.
+                let end = stage.song().records().ends_at();
+                let before_end = end.is_none_or(|end| band.0 <= end.max(play_at));
+                let place = |at: Ticks| {
+                    let at = stage.time_map().bar_beat(at);
+                    format!("{}|{}", at.bar, (at.beat * 1000.0).round() / 1000.0)
+                };
+                let them = go(&bars, "it", "them");
+                let stands = if play_at >= band.1 {
+                    format!("Play begins at {}, past {them}", place(play_at))
+                } else if before_end || stage.goes_round_now().is_some() {
+                    return vec![format!("{} round once the song plays.", begins(they))];
+                } else {
+                    let at = place(stage.now().song);
+                    format!("The song stands at {at}, outside {them}")
+                };
+                vec![format!(
+                    "{stands}. Play it from bar {first} to hear {them}."
+                )]
+            }
         }
     }
 
     fn goes_off(&self, stage: &Stage, waits: bool) -> Vec<String> {
         let last = self
             .on
+            .filter(|_| self.comes_there)
             .map(|on| stage.time_map().bar_beat(Ticks(on.1.0 - 1)).bar);
         let then = if waits { " then" } else { "" };
         let says = last.map(|last| format!("The song{then} goes on past bar {last}."));
         says.into_iter().collect()
     }
 
-    /// A jump to a place outside turns it off too.
+    /// It stays on, also after a jump to a place outside.
     fn is_left(&self, stage: &Stage, acts: &[Act], waits: bool) -> Vec<String> {
         let Some(on) = self.on else {
             return vec![];
         };
-        let is_outside = |act: &Act| match act {
-            Act::Play { from: Some(at) } => !(on.0..on.1).contains(at),
-            _ => false,
-        };
-        if !acts.iter().any(is_outside) {
+        let to = acts.iter().find_map(|act| match act {
+            Act::Play { from } => from.filter(|at| !(on.0..on.1).contains(at)),
+            _ => None,
+        });
+        let Some(to) = to else {
             return vec![];
-        }
-        let bars = begins(&words(stage, on));
-        vec![match waits {
-            true => format!("{bars} {} looping then.", go(&bars, "stops", "stop")),
-            false => format!("{bars} stopped looping with that."),
+        };
+        let (bars, then) = (words(stage, on), if waits { " then" } else { "" });
+        vec![match to < on.0 {
+            true => format!(
+                "The song{then} plays on into {bars}, and {} round.",
+                go(&bars, "that goes", "those go")
+            ),
+            false => format!(
+                "The loop of {bars} stays on, but the song is past {}{then}.",
+                go(&bars, "it", "them")
+            ),
         }]
     }
 }
@@ -328,8 +360,9 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
             ))
         }
         Told::WentBy { bar, to } => {
-            let mut said =
-                format!("#{number} was for bar {bar}, which had gone by when the loop went off.");
+            let mut said = format!(
+                "#{number} was for bar {bar}, which has gone by and doesn't come round any more."
+            );
             let mut waiting = stage.waiting().into_iter();
             let still = waiting.find(|one| one.number == number);
             let lands = still.map_or(*to, |one| one.lands);

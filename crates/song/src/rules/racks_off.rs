@@ -265,7 +265,11 @@ fn refusal(records: &Records, rack: Id, twice: Twice) -> Refusal {
         name(twice.through),
         past.join(" > ")
     );
-    let fix = "Leave the rack on, or take away one of those two ways";
+    // Not to switch the device off instead: it would let the sound through as well.
+    let through = name(twice.through);
+    let fix = format!(
+        "Leave the rack on, or take away one of those two ways: without the one through {through}, nothing of {through} is heard"
+    );
     let own = |fields: &[&'static str]| fields.iter().map(|f| Field::own(f)).collect::<Vec<_>>();
     let hangs_on = || {
         let cables = twice.cables.iter();

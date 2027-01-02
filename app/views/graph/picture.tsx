@@ -1,13 +1,11 @@
-// The small picture on a device in the large graph: what its knobs do, from their values as they're heard. A device with
+// The small picture on a device: what its knobs do, from their values as they're heard. A device with
 // nothing to show has none.
-import { createContext, useLayoutEffect, useRef } from "react";
-import { failed, useFrame } from "../../look/index.ts";
+import { useLayoutEffect, useRef } from "react";
+import { useFrame, useMeter } from "../../look/index.ts";
 import type { Node } from "../model.ts";
 import { HIGH, SHAPES, WIDE } from "./shapes.ts";
+import { isOff, shareOf } from "../measured.tsx";
 import "./picture.css";
-
-/** Whether the devices in a graph have pictures. The low graph has none. */
-export const Pictured = createContext(false);
 
 export function Picture({ node }: { node: Node }) {
   const path = useRef<SVGPathElement>(null), drawn = useRef(""), shape = node.is === undefined ? undefined : SHAPES[node.is];
@@ -23,9 +21,19 @@ export function Picture({ node }: { node: Node }) {
   useFrame(draw);
   useLayoutEffect(draw);
   if (!shape) return null;
-  return (
-    <svg className="device-picture" data-off={node.off || failed(node.state) || undefined} viewBox={`0 0 ${WIDE} ${HIGH}`} preserveAspectRatio="none" aria-hidden>
+  const drawing = (
+    <svg className={node.measured ? undefined : "device-picture"} data-off={isOff(node) || undefined} viewBox={`0 0 ${WIDE} ${HIGH}`} preserveAspectRatio="none" aria-hidden>
       <path ref={path} />
     </svg>
   );
+  // With a bar along its top, the two stand in one box.
+  if (!node.measured) return drawing;
+  return <span className="device-picture" data-off={isOff(node) || undefined} data-watch={isOff(node) ? undefined : node.id}>{drawing}{!isOff(node) && <Bar node={node} />}</span>;
+}
+
+/** What it measures: what it takes away from the right, and what it adds from the left. */
+function Bar({ node }: { node: Node }) {
+  const ref = useRef<HTMLElement>(null);
+  useMeter(ref, () => shareOf(node));
+  return <i ref={ref} className="measured-bar" data-from={node.measured!.id === "distortion" ? "left" : "right"} aria-hidden />;
 }

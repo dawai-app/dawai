@@ -204,7 +204,7 @@ fn what_cant_come_in_says_what_to_do() {
                 room: 120 * mb,
                 limit: 4_000 * mb,
             },
-            "Break needs 350 MB, and there's room for 120 MB more. Recordings can take 4 GB on this Mac. Use a shorter file"
+            "Break needs 350 MB, and there's room for 120 MB more. Samples can take 4 GB on this Mac. Use a shorter file"
                 .into(),
         ),
     ] {

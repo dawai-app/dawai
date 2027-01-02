@@ -113,6 +113,13 @@ impl TimingMeter {
         })
     }
 
+    /// The sound ends sooner than [`new`](TimingMeter::new) was told: so many samples is all there is. A note from there on
+    /// isn't looked at. Call it before more than that has been added.
+    pub fn ends_at(&mut self, samples: u64) {
+        self.samples = samples.min(self.samples);
+        self.notes.retain(|note| note.start < samples);
+    }
+
     pub fn add(&mut self, sound: &[[f32; 2]]) {
         for sample in sound {
             if self.at >= self.samples {

@@ -7,7 +7,7 @@ A fairly standard DAW that agents can play as well as a person can.
 **Playing live**
 - Changes from agents land on a beat, bar or loop. They wait in a visible list, and can be cancelled from it.
 - A person's own knob moves and jumps are heard at once. Clips they launch wait for the next bar.
-- An agent can stop the music and start it again, and you hear it, once you've pressed Play or "Unmute" and until you pause. The first sound after dawai opens, and the first after your pause, is always yours. The owner, on 24 December 2026: "Yes, once I've pressed Play". And the same day, asked whether agents may also start music with sound after "Hear it" (now "Unmute"), as after your own Play: "yes to your one question no rush above."
+- An agent can start and stop the music, and it's heard, also right after dawai opens and after your own pause. Your pause stops it at once and cancels plays that agents have waiting. The owner, on 29 December 2026: "I don't like how it starts muted and the agent can't unmute. That shouldn't be a feature."
 - Clip launching, and fades: a setting that moves over a number of bars.
 - **Players:** small generators that keep the music changing while agents think.
 - Capture: the last bars, as performed, become part of the song.
@@ -44,6 +44,13 @@ A fairly standard DAW that agents can play as well as a person can.
 - Song, Clips and Sound views of one song.
 - Keyboard control and readable contrast, checked automatically.
 - **The browser:** sounds, samples, instruments, effects and racks in one list. You listen to a sound before you use it, and drag it onto a track, between two devices, or to a new track. There's a library for the whole app and one for the song. First what comes with dawai, then folders of your own, which dawai looks through for sounds, then what you save yourself. What you save in one song can be used in any other. ([#1508](https://github.com/dawai-app/dawai/issues/1508))
+- **Coming in the browser:** two halves, Devices and Files. Files has the open song and your folders, and a song opens up there like a folder, to its sounds and its versions. ([#2251](https://github.com/dawai-app/dawai/issues/2251))
+- **Coming: songs as projects.** ([#2161](https://github.com/dawai-app/dawai/issues/2161)) The owner said yes on 2 January 2027, to be built after copy 36.
+  - A song is kept wherever you save it. A folder can hold several, such as an album.
+  - Versions of a song: you keep one whenever you like, open any of them and work on from there. None is lost or rewound. The owner: "a version is just a version".
+  - Save as makes a song of its own and brings everything along.
+  - A File menu, with Open Recent.
+  - Agents may rename any song and make versions.
 
 ## Not building
 

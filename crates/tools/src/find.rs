@@ -1,10 +1,10 @@
 //! `find`: looks up what there is, in any words. The search is the stage's, and this is its text. All it says of a node
 //! comes from what it says about itself, so a new one turns up by itself. The pages of help are in `help.rs`.
 use crate::about::{counted, plain_spaces, slices, track_of};
-use crate::edit::{Role, role};
+use crate::edit::{Role, by_in_another_unit, role};
 use crate::look::{full, page, values::Reading};
 use crate::names::Thing;
-use crate::{MOST, Refusal, pages};
+use crate::{MOST, Refusal, SavedRacks, pages};
 use serde_json::{Map, Value};
 use song::saving::{Sound, SoundSort};
 use song::{Id, Kind, Part as TrackPart, Record, Records, Song};
@@ -32,7 +32,7 @@ const NAMES_LONG: usize = 500;
 
 /// Every sort of thing there is to find, in the order they're listed: what's above them there, and what one is called.
 /// **A new source needs a line here,** and what [`about`] says of one.
-const HEADINGS: [(Is, &str, &str); 7] = [
+const HEADINGS: [(Is, &str, &str); 8] = [
     (Is::Node(Sort::Source), "Sources:", "a source"),
     (Is::Node(Sort::Effect), "Effects:", "an effect"),
     (
@@ -54,6 +54,11 @@ const HEADINGS: [(Is, &str, &str); 7] = [
         Is::Sound,
         "Ready-made sounds. Each is a whole track:",
         "a ready-made sound",
+    ),
+    (
+        Is::SavedRack,
+        "Saved racks, there for every song:",
+        "a saved rack",
     ),
     (Is::Sample, "Samples in this song:", "a sample"),
 ];
@@ -91,13 +96,14 @@ pub fn find(
     ready: &[Sound],
     fields: &Map<String, Value>,
 ) -> Result<String, Refusal> {
-    find_beside(song, ready, 0, fields)
+    find_beside(song, ready, &SavedRacks::Nowhere, 0, fields)
 }
 
-/// The same, where the person has added so many folders of their own. What's in those is in [`folders`].
+/// The same with the racks that are saved for every song, where the person has added so many folders of their own. What's in those is in [`folders`].
 pub(crate) fn find_beside(
     song: &Records,
     ready: &[Sound],
+    racks: &SavedRacks,
     added: usize,
     fields: &Map<String, Value>,
 ) -> Result<String, Refusal> {
@@ -109,9 +115,11 @@ pub(crate) fn find_beside(
     let help = pages().map(|page| Item::help(&page.name, page.about, page.also));
     things.all.extend(ready.iter().map(Item::sound));
     things.all.extend(help);
+    things.all.extend(racks.items(song.nodes()));
     let kind = fields.get("kind").and_then(Value::as_str);
     let theirs = match kind {
-        None => folders::are_there(added),
+        None => racks.not_there() + &folders::are_there(added),
+        Some("sound") => racks.not_there(),
         Some(_) => String::new(),
     };
     if let Some(kind) = kind {
@@ -152,6 +160,7 @@ pub(crate) fn find_beside(
                     (Is::NoteTool, _) => tool().map(tool_in_full),
                     (Is::Help, _) => Some(page_in_full(item)),
                     (Is::Sound, _) => sound(ready, item).map(|one| sound_in_full(song, one)),
+                    (Is::SavedRack, _) => racks.in_full(item, song.nodes()),
                     (Is::Sample, None) => None,
                 };
                 let short = line(song, ready, item, true);
@@ -337,6 +346,7 @@ fn name_of(song: &Records, item: &Item) -> String {
         Some(id) => Reading::of(song).short(id),
         // As an edit has it.
         None if matches!(item.is, Is::NoteTool | Is::Sound) => item.name.clone(),
+        None if item.is == Is::SavedRack => crate::saved::called(&item.name),
         None => item.id.clone(),
     }
 }
@@ -561,13 +571,25 @@ fn in_full(song: &Records, node: &About, (holds, id): &(String, &str)) -> String
             node.id
         );
     }
+    let in_song = song.nodes().get(node.id);
     for setting in &node.settings {
-        text += &setting_line("  ", setting);
+        let line = setting_line("  ", setting);
+        let by = in_song.and_then(|node| node.setting(setting.id));
+        let by = by.and_then(by_in_another_unit);
+        match by {
+            Some(by) => text += &format!("{} \"by\": \"{by}\".\n", line.trim_end()),
+            None => text += &line,
+        }
     }
     if let Some(list) = &node.list {
+        let one = match list.each.iter().any(|setting| setting.id == "pan") {
+            true => "\"i12.pan\": \"-20\"",
+            false => "\"i12.note\": \"D2\"",
+        };
         let _ = writeln!(
             text,
-            "  {}, a list. {} Set the whole list at once. Each entry has:",
+            "  {}, a list. {} Set the whole list at once. To change only some of it, set an entry's own values by the id \
+             `look` shows: {{\"set\": {{{one}}}}}. Each entry has:",
             list.id, list.help
         );
         for setting in &list.each {
@@ -719,9 +741,9 @@ mod tests {
     fn a_node_by_its_id_or_its_name() {
         let filter = "filter, an effect. Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.
   kind: Low, Band or High. Starts at Low. What it lets through. Low is a lowpass, High a highpass, Band a bandpass.
-  cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it.
+  cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it. \"by\": \"+12 st\".
   resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet. A sound can move it.";
-        let saw = "saw, a source. A bright, buzzing tone at the pitch of the note. With several copies it's thick and wide.
+        let saw = "saw, a source. A bright, buzzing tone at the pitch of the note. With several voices it's thick and wide.
 It plays notes, so it goes in a Notes box (notes).
   tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
   level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
@@ -830,6 +852,23 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         assert!(found.contains(line), "{found}");
         let found = said(&["semitones"]);
         assert!(found.contains("  transpose, a note tool: "), "{found}");
+    }
+
+    /// Words that aren't in its name or its first line. One that only ends like it, such as "ungroup", doesn't count.
+    #[test]
+    fn the_page_about_racks_is_found_by_other_words() {
+        for asked in ["group", "saved"] {
+            let found = said(&[asked]);
+            assert!(found.contains("rack, help"), "{asked}: {found}");
+        }
+    }
+
+    #[test]
+    fn whoever_wants_to_keep_the_song_as_it_is_finds_project() {
+        let said = said(&["keep this as it is before I change a lot"]);
+        let first: Vec<&str> = said.lines().skip(1).take(3).collect();
+        let is_it = |line: &&str| line.starts_with("  project, help:");
+        assert!(first.iter().any(is_it), "{said}");
     }
 
     #[test]

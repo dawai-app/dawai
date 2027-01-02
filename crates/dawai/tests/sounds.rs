@@ -14,6 +14,7 @@ use song::{
     Recording, Song, SongDraft, Step, Who, Why,
 };
 use stage::{Ask, levels};
+use std::time::{Duration, Instant};
 use time::Ticks;
 
 #[path = "../../link/tests/common/window.rs"]
@@ -49,9 +50,20 @@ fn gives(open: &mut OpenSong, of: Of, to: Option<Id>) -> (Id, u64) {
     })
 }
 
+/// What the effects in the old sound's box take away, however slow this computer is. Nothing if that needn't be measured.
+fn measures(open: &mut OpenSong, track: Id) -> Option<levels::Measured> {
+    let most = Duration::from_secs(600);
+    let measuring = link::Dawai::measures_old(open, track, Instant::now() + most)?;
+    let measured = measuring.waits(most).unwrap();
+    assert!(measured.by.is_some(), "it was measured");
+    Some(measured)
+}
+
 /// In place of the sound that's on the track.
 fn uses(open: &mut OpenSong, of: Of, track: Id) -> u64 {
-    let used = |draft: &mut SongDraft| use_sound(draft, ready_sounds(), of, track).ok();
+    let measured = measures(open, track);
+    let measured = measured.as_ref();
+    let used = |draft: &mut SongDraft| use_sound(draft, ready_sounds(), of, track, measured).ok();
     let (used, number) = does(open, used);
     assert_eq!(used, Some(track));
     number
@@ -353,12 +365,13 @@ fn a_sound_takes_the_place_of_another_and_the_effects_stay() {
     }
     for (of, to) in [("echo", track), ("saw", Id::MAIN)] {
         let before = open.stage().song().records().clone();
-        let why = |draft: &mut SongDraft| match use_sound(draft, ready_sounds(), Of::Sound(of), to)
-        {
-            Err(NotAdded::Here(not)) => not.why,
-            Err(NotAdded::Song(no)) => no.why,
-            _ => panic!("it isn't refused"),
-        };
+        let why =
+            |draft: &mut SongDraft| match use_sound(draft, ready_sounds(), Of::Sound(of), to, None)
+            {
+                Err(NotAdded::Here(not)) => not.why,
+                Err(NotAdded::Song(no)) => no.why,
+                _ => panic!("it isn't refused"),
+            };
         assert_eq!(does(&mut open, why).0, Why::NotAllowed);
         assert!(*open.stage().song().records() == before);
     }
@@ -1800,4 +1813,500 @@ fn a_moved_box_is_turned_down_by_all_that_can_make_it_louder() {
         came.expect("it can go there").lower
     });
     assert_eq!(lower, 15.0);
+}
+
+/// Adds a control there that moves this setting. Gives the control and its cable.
+fn moved_by(
+    draft: &mut SongDraft,
+    (is, place, set): (&str, Where, &[(&str, f64)]),
+    (node, into): (Id, &str),
+    amount: f64,
+) -> (Id, Id) {
+    let control = AddNode {
+        place,
+        is: is.into(),
+        name: is.into(),
+        box_name: String::new(),
+        set: set
+            .iter()
+            .map(|(name, to)| ((*name).into(), (*to).into()))
+            .collect(),
+    };
+    let control = draft.add_node(control).unwrap().node;
+    let cable = draft.new_id(Kind::Cable);
+    let ends = [("from", control.into()), ("to", node.into())];
+    let how = [("into", into.into()), ("amount", amount.into())];
+    let made = Step::make(cable, ends.into_iter().chain(how));
+    draft.step(made).unwrap();
+    (control, cable)
+}
+
+/// Its level is off, and an envelope lifts it to this.
+fn lifted_to(open: &mut OpenSong, track: Id, node: Id, level: f64) -> Id {
+    let around = the(open, track, "notes");
+    does(open, |draft| {
+        draft.step(Step::set(node, "set.level", -60.0)).unwrap();
+        let envelope = ("envelope", Where::In(around), &[("sustain", 100.0)][..]);
+        moved_by(draft, envelope, (node, "level"), level + 60.0).1
+    })
+    .0
+}
+
+/// "Change to…" can't turn down a level that's off already, so the lift gets smaller. One undo brings it back.
+#[test]
+fn one_that_only_a_cable_lifts_is_no_louder_as_another() {
+    let pairs = [
+        ("pluck", "saw"),
+        ("metal_noise", "noise"),
+        ("metal_noise", "kick"),
+        ("kick", "saw"),
+        ("saw", "pluck"),
+        ("noise", "metal_noise"),
+    ];
+    for (old, new) in pairs {
+        let mut open = empty();
+        let (track, node) = added_by_hand(&mut open, old);
+        let level = setting_of_level(&open, node);
+        lifted_to(&mut open, track, node, level);
+        let before = open.stage().song().records().clone();
+        let (was, _) = loud_and_peak(&mut open, track, 60);
+        let number = swaps(&mut open, node, new);
+        let (now, _) = loud_and_peak(&mut open, track, 60);
+        println!("{new} for {old}: {:+.1} LU", now - was);
+        assert!(
+            (now - was).abs() <= 6.0,
+            "{new} for {old}: {was}, then {now}"
+        );
+        let ends = levels_on(&open, track);
+        let mut numbers = vec![number];
+        for is in [old, new, old, new] {
+            numbers.push(swaps(&mut open, node, is));
+            if is == old {
+                let (back, _) = loud_and_peak(&mut open, track, 60);
+                assert!((back - was).abs() < 1.0, "{old} again: {was}, then {back}");
+            }
+        }
+        let (again, _) = loud_and_peak(&mut open, track, 60);
+        let more = levels_on(&open, track);
+        assert!(
+            (again - now).abs() < 1.0,
+            "{new} for {old}: {ends:?}, then {more:?}"
+        );
+        for number in numbers.into_iter().rev() {
+            open.undo(number, ask()).unwrap();
+        }
+        assert!(*open.stage().song().records() == before, "{new} for {old}");
+    }
+}
+
+/// A Level or a Drive in the old box that was turned down goes with it.
+#[test]
+fn a_new_one_is_no_louder_than_what_the_old_box_let_out() {
+    let cases: [(&str, &[(&str, f64)]); 5] = [
+        ("level", &[("level", -30.0)]),
+        ("level", &[("level", -12.0)]),
+        ("drive", &[("level", -40.0)]),
+        ("drive", &[("amount", 0.0), ("level", -40.0)]),
+        // Louder doesn't count, and nor does one that changes nothing.
+        ("drive", &[]),
+    ];
+    for (is, set) in cases {
+        for (new, pitch) in [("saw", 60), ("pluck", 60), ("snare", 38)] {
+            let mut open = empty();
+            let (track, node) = added_by_hand(&mut open, "saw");
+            let around = the(&open, track, "notes");
+            does(&mut open, |draft| {
+                draft.step(Step::set(node, "set.level", -15.0)).unwrap();
+                let effect = link::add_node(draft, is, Where::In(around)).ok().unwrap();
+                for (name, to) in set {
+                    let field = format!("set.{name}");
+                    draft.step(Step::set(effect, field, *to)).unwrap();
+                }
+            });
+            let (was, _) = loud_and_peak(&mut open, track, 60);
+            uses(&mut open, Of::Sound(new), track);
+            let (now, _) = loud_and_peak(&mut open, track, pitch);
+            println!("{new} for a saw with {is} {set:?}: {:+.1} LU", now - was);
+            assert!(now <= was + 6.0, "{new}, {is} {set:?}: {was}, then {now}");
+            assert!(now > -65.0, "{new}, {is} {set:?}: it's as good as silent");
+        }
+    }
+}
+
+/// The macro is off with its rack, and lifts the old one again once the rack is on. The new one is in that rack too then.
+#[test]
+fn one_lifted_by_a_control_in_its_rack_that_is_off_still_counts() {
+    for (new, pitch) in [("saw", 60), ("pluck", 60), ("snare", 38)] {
+        let mut open = empty();
+        let (track, saw) = added_by_hand(&mut open, "saw");
+        let around = the(&open, track, "notes");
+        let (rack, _) = does(&mut open, |draft| {
+            draft.step(Step::set(saw, "set.level", -60.0)).unwrap();
+            let knob = ("macro", Where::In(track), &[("value", 100.0)][..]);
+            let (knob, _) = moved_by(draft, knob, (saw, "level"), 15.0);
+            let rack = draft.group(&[around], "Growl").unwrap();
+            assert_eq!(draft.records().value(knob, "rack"), Some(rack.into()));
+            rack
+        });
+        let (was, _) = loud_and_peak(&mut open, track, 60);
+        does(&mut open, |draft| draft.switch_rack(rack, false).unwrap());
+        uses(&mut open, Of::Sound(new), track);
+        does(&mut open, |draft| draft.switch_rack(rack, true).unwrap());
+        let (now, _) = loud_and_peak(&mut open, track, pitch);
+        println!("{new} for a lifted saw: {:+.1} LU", now - was);
+        assert!((now - was).abs() <= 3.0, "{new}: {was}, then {now}");
+    }
+}
+
+/// A track with this source at -15 dB, and this effect after it in its box.
+fn behind(open: &mut OpenSong, old: &str, is: &str, set: &[(&str, f64)]) -> (Id, Id) {
+    let (track, node) = added_by_hand(open, old);
+    let around = the(open, track, "notes");
+    does(open, |draft| {
+        draft.step(Step::set(node, "set.level", -15.0)).unwrap();
+        let effect = link::add_node(draft, is, Where::In(around)).ok().unwrap();
+        for (name, to) in set {
+            let field = format!("set.{name}");
+            draft.step(Step::set(effect, field, *to)).unwrap();
+        }
+    });
+    (track, node)
+}
+
+/// Eight bars of this note, over and over.
+fn plays_on(open: &mut OpenSong, track: Id, pitch: i64) {
+    let notes = (0..32).map(|n| NewNote {
+        at: Ticks(n * 960),
+        pitch,
+        len: Ticks(480),
+        vel: 127,
+    });
+    let clip = NewClip {
+        name: "Line".into(),
+        repeats: Ticks(32 * 960),
+        from: Ticks(0),
+        notes: notes.collect(),
+        curves: vec![],
+        signature: None,
+        to: ClipAt::Song {
+            track,
+            at: Ticks(0),
+            long: Some(Ticks(32 * 960)),
+        },
+    };
+    does(open, |draft| draft.put_clip(clip).unwrap());
+}
+
+/// No setting of a Filter says how much it takes away, so it's measured, with the notes that the track plays. Before, the new
+/// one was up to 26 LU louder in these.
+#[test]
+fn a_new_one_is_no_louder_than_what_a_filter_let_out() {
+    let filter = |cutoff| [("cutoff", cutoff)];
+    for (old, cutoff, pitch) in [
+        ("saw", 60.0, 60),
+        ("saw", 1000.0, 60),
+        ("noise", 400.0, 60),
+        ("saw", 200.0, 84),
+    ] {
+        for new in ["saw", "pluck", "snare"] {
+            let mut open = empty();
+            let (track, _) = behind(&mut open, old, "filter", &filter(cutoff));
+            if pitch != 60 {
+                plays_on(&mut open, track, pitch);
+            }
+            let before = open.stage().song().records().clone();
+            let (was, _) = loud_and_peak(&mut open, track, pitch);
+            let number = uses(&mut open, Of::Sound(new), track);
+            let its = if new == "snare" { 38 } else { pitch };
+            let (now, _) = loud_and_peak(&mut open, track, its);
+            let case = format!("{new} for {old} at {cutoff} Hz, note {pitch}");
+            println!("{case}: {:+.1} LU", now - was);
+            assert!(now <= was + 3.0, "{case}: {was}, then {now}");
+            assert!(now > -65.0, "{case}: it's as good as silent");
+            open.undo(number, ask()).unwrap();
+            assert!(*open.stage().song().records() == before, "one undo");
+        }
+    }
+}
+
+/// The mix of one note, in LUFS.
+fn loud_in_the_mix(open: &mut OpenSong, track: Id, pitch: i64) -> f64 {
+    let render = open.to_hear(What::Note {
+        track,
+        pitch,
+        velocity: 127,
+        long: Ticks(960),
+    });
+    let mut rendering = render.begin().unwrap();
+    let mut sound = vec![];
+    while let Some([mix, _]) = rendering.next() {
+        sound.extend_from_slice(mix);
+    }
+    numbers(sound).loudness.unwrap_or(-99.0)
+}
+
+/// An effect that holds the sound down after the box would hide some of what the Filter in there took away. So it's off while that's
+/// measured, but what shapes the sound stays on.
+#[test]
+fn a_new_one_is_no_louder_where_a_compressor_comes_after_the_filter() {
+    type Effects = &'static [(&'static str, &'static [(&'static str, f64)])];
+    const SQUASH: (&str, &[(&str, f64)]) = ("compressor", &[("threshold", -45.0), ("ratio", 8.0)]);
+    let cases: [(&str, f64, Effects, bool); 4] = [
+        ("compressor", 60.0, &[SQUASH], false),
+        ("compressor on its group", 60.0, &[SQUASH], true),
+        ("drive", 60.0, &[("drive", &[("amount", 36.0)])], false),
+        (
+            "low cut and compressor",
+            400.0,
+            &[("eq", &[("low_cut", 1000.0)]), SQUASH],
+            false,
+        ),
+    ];
+    for (name, cutoff, effects, on_group) in cases {
+        let mut open = empty();
+        let (track, _) = behind(&mut open, "saw", "filter", &[("cutoff", cutoff)]);
+        let mut on = track;
+        if on_group {
+            on = new_track(&mut open, "Group");
+            let records = open.stage().song().records();
+            let mut cables = records.of(Kind::Cable);
+            let is_out =
+                |cable: &song::Record| cable.get("from").and_then(|id| id.id()) == Some(track);
+            let out = cables.find(|(_, cable)| is_out(cable)).unwrap().0;
+            drop(cables);
+            turns(&mut open, out, "to", on.into());
+        }
+        for (is, set) in effects {
+            does(&mut open, |draft| {
+                let effect = link::add_node(draft, is, Where::In(on)).ok().unwrap();
+                for (setting, to) in *set {
+                    let step = Step::set(effect, format!("set.{setting}"), *to);
+                    draft.step(step).unwrap();
+                }
+            });
+        }
+        let was = loud_in_the_mix(&mut open, track, 60);
+        uses(&mut open, Of::Sound("saw"), track);
+        let now = loud_in_the_mix(&mut open, track, 60);
+        println!("{name}: {was:.1} LUFS, then {:+.1} LU", now - was);
+        assert!(now <= was + 3.0, "{name}: {was}, then {now}");
+        assert!(now >= was - 6.0, "{name}: {was}, then {now}");
+    }
+}
+
+/// There's no Filter any more on the way back, and it still ends as loud as it began.
+#[test]
+fn there_and_back_from_behind_a_filter_ends_as_loud() {
+    let mut open = empty();
+    let (track, _) = behind(&mut open, "saw", "filter", &[("cutoff", 60.0)]);
+    let (was, _) = loud_and_peak(&mut open, track, 60);
+    for id in ["pluck", "saw", "tone", "saw"] {
+        uses(&mut open, Of::Sound(id), track);
+        let (now, _) = loud_and_peak(&mut open, track, 60);
+        println!("{id}: {:+.1} LU", now - was);
+        assert!((now - was).abs() <= 3.0, "{id}: {was}, then {now}");
+    }
+}
+
+/// When nobody could measure it, it's rather too quiet. But a source beside it that goes through no such effect counts as it is.
+#[test]
+fn what_wasnt_measured_counts_only_for_what_goes_through_it() {
+    for (beside, level) in [(false, -27.0), (true, levels::instead("saw"))] {
+        let mut open = empty();
+        let (track, _) = behind(&mut open, "saw", "filter", &[("cutoff", 60.0)]);
+        if beside {
+            let tone = |draft: &mut SongDraft| {
+                let node = link::add_node(draft, "tone", Where::In(track))
+                    .ok()
+                    .unwrap();
+                draft.step(Step::set(node, "set.level", -10.0)).unwrap();
+            };
+            does(&mut open, tone);
+        }
+        let used = |draft: &mut SongDraft| {
+            use_sound(draft, ready_sounds(), Of::Sound("saw"), track, None).is_ok()
+        };
+        assert!(does(&mut open, used).0);
+        assert_eq!(setting_of_level(&open, the(&open, track, "saw")), level);
+    }
+}
+
+/// Nothing is measured where the settings tell it all, or for a ready-made sound as it came. Once its Filter is moved it is.
+#[test]
+fn only_what_the_settings_dont_tell_is_measured() {
+    let mut open = empty();
+    for (is, set) in [("level", ("level", -30.0)), ("drive", ("amount", 3.0))] {
+        let (track, _) = behind(&mut open, "saw", is, &[set]);
+        assert_eq!(measures(&mut open, track), None, "{is}");
+    }
+    for id in makes_sound()
+        .map(|sound| sound.id)
+        .chain(["snare", "clap", "hats"])
+    {
+        let (track, _) = gives(&mut open, Of::Sound(id), None);
+        assert_eq!(measures(&mut open, track), None, "{id}");
+        if ["snare", "clap", "hats"].contains(&id) {
+            let filter = the(&open, track, "filter");
+            turns(&mut open, filter, "set.cutoff", 300.0.into());
+            assert_eq!(
+                levels::untold(open.stage().song().records(), track),
+                [filter]
+            );
+        }
+    }
+}
+
+/// What the track gives while two notes of its clip play, with all automation. How loud, in LUFS.
+fn loud_while_it_plays(open: &mut OpenSong, track: Id) -> f64 {
+    let render = open.to_hear(What::Bars {
+        from: Ticks(0),
+        to: Ticks(2 * 960),
+        tracks: vec![track],
+        only_these: false,
+        launched: vec![],
+        given: None,
+    });
+    let mut rendering = render.begin().unwrap();
+    let mut sound = vec![];
+    while let Some([_, track]) = rendering.next() {
+        sound.extend_from_slice(track);
+    }
+    numbers(sound).loudness.unwrap()
+}
+
+/// What lifts a level: what it is, what it's set to, and by how much.
+type Lift = (&'static str, (&'static str, f64), f64);
+
+/// In each of these the lift was reckoned wrongly, and the new one was 6 to 28 LU louder: it went past the top, something that
+/// lifts nothing took the cut, only half of it was heard, or a number that a curve covers counted.
+#[test]
+fn one_lifted_in_rarer_ways_is_no_louder_as_another() {
+    let envelope = |by| ("envelope", ("sustain", 100.0), by);
+    let a_macro = |at| ("macro", ("value", at), 50.0);
+    let tremolo = ("lfo", ("depth", 100.0), 3.0);
+    // The level, a curve over it, and what lifts it, in the order of connecting.
+    let cases: [(&str, f64, Option<f64>, Vec<Lift>); 9] = [
+        ("past the top", -3.5, None, vec![envelope(30.0)]),
+        (
+            "a macro that's off",
+            -60.0,
+            None,
+            vec![a_macro(100.0), envelope(50.0)],
+        ),
+        (
+            "a macro at 0",
+            -60.0,
+            None,
+            vec![a_macro(0.0), envelope(50.0)],
+        ),
+        (
+            "a macro at 0 comes last",
+            -60.0,
+            None,
+            vec![envelope(50.0), a_macro(0.0)],
+        ),
+        ("a macro at 70", -60.0, None, vec![a_macro(70.0)]),
+        ("a macro at 40", -60.0, None, vec![a_macro(40.0)]),
+        (
+            "a curve far below the number",
+            -3.5,
+            Some(-60.0),
+            vec![envelope(50.0)],
+        ),
+        (
+            "a small tremolo",
+            -60.0,
+            None,
+            vec![tremolo, envelope(50.0)],
+        ),
+        (
+            "a small tremolo comes last",
+            -60.0,
+            None,
+            vec![envelope(50.0), tremolo],
+        ),
+    ];
+    for (case, level, curve, lifts) in cases {
+        let mut open = empty();
+        let (track, node) = added_by_hand(&mut open, "pluck");
+        plays_on(&mut open, track, 60);
+        let around = the(&open, track, "notes");
+        let ((drawn, made), _) = does(&mut open, |draft| {
+            draft.step(Step::set(node, "set.level", level)).unwrap();
+            let drawn = curve.map(|value| {
+                let of = song::CurveOf {
+                    node,
+                    setting: "level".into(),
+                    clip: None,
+                };
+                let points = vec![song::Timed {
+                    at: Ticks(0),
+                    value: value.into(),
+                    line: false,
+                }];
+                let put = song::PutPoints {
+                    of,
+                    points,
+                    jump: false,
+                };
+                draft.put_points(put).unwrap().unwrap()
+            });
+            let mut made = vec![];
+            for (is, set, by) in &lifts {
+                let place = if *is == "envelope" { around } else { track };
+                let set = [*set];
+                let control = (*is, Where::In(place), &set[..]);
+                made.push(moved_by(draft, control, (node, "level"), *by));
+            }
+            if case == "a macro that's off" {
+                draft.step(Step::set(made[0].0, "on", false)).unwrap();
+            }
+            (drawn, made)
+        });
+        let of_kind = |kind: &str| lifts.iter().position(|(is, ..)| *is == kind);
+        let knob = of_kind("macro").map(|at| made[at].0);
+        // The same once the macro is all the way up, or the curve is gone.
+        let later = |open: &mut OpenSong| {
+            if knob.is_none() && drawn.is_none() {
+                return loud_while_it_plays(open, track);
+            }
+            let (_, number) = does(open, |draft| {
+                if let Some(knob) = knob {
+                    draft.step(Step::set(knob, "on", true)).unwrap();
+                    draft.step(Step::set(knob, "set.value", 100.0)).unwrap();
+                }
+                if let Some(curve) = drawn {
+                    draft.step(Step::Remove(curve)).unwrap();
+                }
+            });
+            let loud = loud_while_it_plays(open, track);
+            open.undo(number, ask()).unwrap();
+            loud
+        };
+        let was = loud_while_it_plays(&mut open, track);
+        let was_later = later(&mut open);
+        swaps(&mut open, node, "saw");
+        let louder = loud_while_it_plays(&mut open, track) - was;
+        let louder_later = later(&mut open) - was_later;
+        let records = open.stage().song().records();
+        let shakes = of_kind("lfo").map(|at| records.value(made[at].1, "amount"));
+        swaps(&mut open, node, "pluck");
+        let back = loud_while_it_plays(&mut open, track) - was;
+        println!("{case}: {louder:+.1} LU, later {louder_later:+.1}, and back {back:+.1}");
+        assert!(louder_later <= 3.0, "{case}: {louder_later} LU louder");
+        // All the way up it's still heard, or the knob would be good for nothing.
+        assert!(louder_later >= -20.0, "{case}: {louder_later} LU later");
+        if case == "a macro at 40" {
+            // It was hardly heard, and would be silent if it were no louder. So it may be, as long as it's hardly heard too.
+            assert!(was < -60.0, "{case}: it was at {was}");
+            assert!((-60.0..=-48.0).contains(&(was + louder)), "{case}");
+            assert!((-60.0..=-48.0).contains(&(was + back)), "{case}, back");
+            continue;
+        }
+        assert!((-6.0..=3.0).contains(&louder), "{case}: {louder} LU louder");
+        assert!(back.abs() < 1.0, "{case}: {back} LU louder there and back");
+        if let Some(amount) = shakes {
+            assert_eq!(amount, Some(3.0.into()), "{case}: it stays");
+        }
+    }
 }

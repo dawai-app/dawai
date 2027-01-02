@@ -11,7 +11,7 @@ import times from "./times.ts";
 
 /** Those that take longest, the longest first. When this isn't true any more, nothing is missed and it only takes longer: the
  *  note at the end says how long each took. */
-const FIRST = ["views", "states", "more-states", "goes", "racks", "notes", "pretend", "doing", "speed", "moved-tempo", "lowmixer", "automation", "connect", "sounds", "trouble", "window"];
+const FIRST = ["views", "states", "more-states", "racks", "history", "pretend", "goes", "notes", "speed", "moved-tempo", "window", "trouble", "automation", "doing", "connect", "sounds"];
 
 /** So many files at once, each with a browser of its own that has up to five pages open. A check should leave 4 GB of Docker's
  *  14 free (#867). Measured on 24 December 2026, each by itself: nine files took 7.6 GB and 46 s, five 5.3 GB and 52 s, four

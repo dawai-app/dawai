@@ -170,7 +170,8 @@ pub fn add(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         (at, long, bar, long.0 / one.0, fills(reading.song))
     };
     let held = held(draft.records(), &fills);
-    if !has_something_from(draft.records(), &held, at) {
+    let ends = draft.records().set_end();
+    if !has_something_from(draft.records(), &held, at) && ends < Some(at) {
         return Ok(nothing_there(bar));
     }
     let (cut, others, fill_lines) = {
@@ -210,7 +211,8 @@ pub fn remove(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> 
         (from, until, bars.bar(from), last, fills(reading.song))
     };
     let held = held(draft.records(), &fills);
-    if !has_something_from(draft.records(), &held, from) {
+    let ends = draft.records().set_end();
+    if !has_something_from(draft.records(), &held, from) && ends <= Some(from) {
         return Ok(nothing_there(first));
     }
     let (cut, others, fill_lines) = {

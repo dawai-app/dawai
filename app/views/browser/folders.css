@@ -1,21 +1,20 @@
 /* The folders of sounds in the browser: a row for each, and what stands round an open one's sounds. See folders.tsx. */
 
-/* A folder's words stand under its name, beside the icon. */
-.sounds .folders .line.flat .top .what { display: grid; grid-template-columns: auto minmax(0, auto) 1fr; column-gap: 7px; align-items: baseline; flex: 1; min-width: 0; }
-.sounds .folders .what > .icon { grid-row: 1; align-self: center; }
-.sounds .folders .what > .state { grid-column: 2 / -1; white-space: normal; }
-.sounds .folders .what > .count { white-space: nowrap; }
-.sounds .folders .line { cursor: default; }
-.sounds .folder-top { padding: 2px 0 4px; }
-.sounds .folder-top .of { display: flex; align-items: center; gap: 8px; }
-.sounds .folder-top .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
-/* In the narrow browser there's no room for the name between the two, so it goes under them. */
+/* Every row of the tree is 28px high, since the room of those that aren't drawn is counted in rows (tree.tsx). Only a picked
+   folder that says something is higher. Each level stands 16px further in. */
+.browser .sounds .list > li.day.fold.tree { padding-block: 0; padding-left: calc(5px + var(--depth) * 16px); font-weight: var(--weight-normal); }
+.browser .sounds .list > li.line[data-depth] { height: 28px; padding-left: calc(27px + var(--depth) * 16px); }
+.browser .sounds .list > li.line[data-depth]:has(.refusal, [data-coming]) { height: auto; }
+.browser .sounds .list > li.dim.end.tree { margin: 0; padding-block: 5px; padding-left: calc(27px + var(--depth) * 16px); }
+.browser .sounds .list > li.room { min-height: 0; padding: 0; overflow-anchor: none; }
+/* A folder's words stand under its name. "Look again" stands beside the name, and in the narrow browser under the words,
+   which it would squeeze. */
+.sounds .fold.picked > .state { order: 1; flex-basis: 100%; padding-left: 44px; font-size: var(--text-small); font-weight: var(--weight-normal); }
+.sounds .fold.picked > .refusal { order: 3; flex-basis: 100%; font-weight: var(--weight-normal); }
 @media (width < 1200px) {
-  .sounds .folder-top .of { flex-wrap: wrap; justify-content: space-between; }
-  .sounds .folder-top .of .name { order: 1; flex: 0 0 100%; padding-left: 5px; }
+  .sounds .fold.picked:has(> .state) > .button { order: 2; margin-left: 38px; }
 }
-.sounds .folder-top .state { display: block; padding-left: 5px; }
-.sounds :is(.none, .end) { margin: 6px 5px; font-size: var(--text-small); }
+.sounds .end { margin: 6px 5px; font-size: var(--text-small); }
 .sounds :is(.add-folder, .not-read) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 5px; }
 .sounds .not-read p { margin: 0; font-size: var(--text-small); }
 .sounds .add-folder:not(:has(*)) { display: none; }

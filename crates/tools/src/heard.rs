@@ -106,7 +106,7 @@ pub fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
         let seconds = stage.seconds_until(place).max(0.0);
         let seconds = (seconds * 100.0).round() / 100.0;
         // A bar that has gone by comes again while some bars go round.
-        let goes_round = stage.looping().is_some_and(|now| now.is_on);
+        let goes_round = stage.course().goes_round().is_some();
         let comes_again = goes_round
             && matches!(waiting.asked, When::AtBar(_))
             && place.song <= stage.now().song
@@ -117,6 +117,13 @@ pub fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
             ""
         };
         return format!("#{number} lands at {at}{again}, in {seconds} s.");
+    }
+    if let Some(end) = waiting.ends_first {
+        let end = bar_words(dawai.stage().time_map().bar_beat(end));
+        return format!(
+            "#{number} waits for {}. The song ends before that, at {end}.",
+            waiting.asked
+        );
     }
     if !waiting.held {
         return match while_looping(dawai.stage()) {
@@ -147,10 +154,9 @@ pub(crate) fn bar_words(at: BarBeat) -> String {
     }
 }
 
-/// `while bars 17-20 loop`, if some bars go round.
+/// `while bars 17-20 loop`, if the song goes round some bars, or comes to them.
 pub fn while_looping(stage: &Stage) -> Option<String> {
-    let now = stage.looping().filter(|now| now.is_on)?;
-    let bars = bars_in_words(stage.time_map(), (now.from, now.to));
+    let bars = bars_in_words(stage.time_map(), stage.course().goes_round()?);
     let loops = if bars.starts_with("bars") {
         "loop"
     } else {

@@ -3,7 +3,7 @@
 use super::finds;
 use players::{Gave, Stopped};
 use song::random::Dice;
-use song::{By, Id, Song, Step};
+use song::{By, Id, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Landed, News, OnTrack, Refused, Stage, Told};
 use std::collections::BTreeMap;
 use std::ops::Deref;
@@ -199,6 +199,14 @@ impl Both {
         finish(&mut twice);
         assert_eq!(twice.waiting(), self.finished.waiting(), "it was disturbed");
         answer
+    }
+
+    pub fn moves_the_play_marker(&mut self, to: Ticks) {
+        self.both(|stage| stage.moves_the_play_marker(to));
+    }
+
+    pub fn goes_to_the_marker(&mut self, by: &Who) {
+        self.both(|stage| stage.goes_to_the_marker(by));
     }
 
     pub fn play(&mut self) {

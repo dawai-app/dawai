@@ -3,7 +3,7 @@
 use super::going::still_heard;
 use super::others::{a_macro, a_player, other, whole_song};
 use super::outline::{ends, first_in, knob, mix, patch, waiting, with_what_it_plays};
-use super::page::{Block, Line, Rest};
+use super::page::{self, Block, Line, Rest};
 use super::values::Reading;
 use crate::Refusal;
 use crate::about::{
@@ -41,17 +41,28 @@ pub fn full(reading: &Reading, asked: &str, bars: Option<&str>) -> Result<Vec<Bl
             let players = song.of(Kind::Player).map(|(id, _)| a_player(reading, id));
             some_or(players.collect(), "The song has no players.")
         }
+        // Only a try gets here with it: of the song, `look` answers it before this.
+        "now" => {
+            let wrong = "A try isn't playing, so it has no \"now\"";
+            return Err(Refusal::new(wrong, "Leave out `try`"));
+        }
         "log" | "waiting" => {
             let wrong = format!("look can't show \"{word}\" yet");
             let also = match reading.while_playing() {
-                true => "song, macros, samples, players or waiting",
+                true => "song, macros, samples, players, waiting or now",
                 false => "song, macros, samples or players",
             };
             let fix = format!("It can show a track, clip, node or setting, and {also}");
             return Err(Refusal::new(wrong, fix));
         }
         _ => match reading.names.find(asked) {
-            Ok(thing) => in_full(reading, thing, bars)?,
+            Ok(thing) => {
+                let mut blocks = in_full(reading, thing, bars)?;
+                // The name alone meant the track, so it says what else has it.
+                let too = reading.names.track_and_sections(asked);
+                blocks.extend(too.map(|(_, sections)| said(&word, &reading.names.too(&sections))));
+                blocks
+            }
             Err(no) => vec![said(&word, &still_heard(reading, asked).ok_or(no)?)],
         },
     })
@@ -317,9 +328,11 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
             _ => format!("{late} notes start after its loop ends, so nobody hears them"),
         });
     }
+    let every: Vec<Note> = notes.iter().map(|(note, _)| *note).collect();
     if let Some((from, to)) = stretch {
         notes.retain(|(note, _)| (from..to).contains(&note.at));
     }
+    let before = about.join(". ");
     about.push(match (notes.len(), bars) {
         (0, None) => "It has no notes".into(),
         (_, None) => format!("{all}:"),
@@ -330,7 +343,15 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
         shows: vec![*id],
         rest: Rest::FromBar(count.bar(note.at)),
     });
+    let same = page::Clip {
+        notes: every,
+        round,
+        signature: count.signature(),
+        with_id: reading.names.with_id(id),
+        before,
+    };
     let mut blocks = vec![Block {
+        clip: Some(same),
         name: reading.names.name(id),
         head: about.join(". "),
         shows: vec![id],
@@ -387,6 +408,7 @@ fn curve(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Block, Refusal
         shows_field: None,
         last_bar: points.last().map_or(1, |(at, _)| count.bar(*at)),
         bars: bars.map(|bars| bars.trim().to_string()),
+        clip: None,
     })
 }
 

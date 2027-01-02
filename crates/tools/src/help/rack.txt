@@ -1,5 +1,5 @@
 Put devices next to each other in a rack, with knobs of its own
-also: group ungroup combine bundle together macro knob pin pinned chain switch off bypass copy move remove
+also: saved save browser own library group ungroup combine bundle together macro knob pin pinned chain switch off bypass copy move remove
 
 A rack is one name round devices that stand next to each other on a track, in the sound. It changes nothing you hear. `bass/growl` is the rack and `bass/dirt` its knob. What's in it keeps its name, so `bass/tone` stays `bass/tone`. No rack is in a rack, and what's in a Notes box can't be grouped without the box.
 
@@ -32,3 +32,17 @@ A rack is copied or moved as one, to a track with "to" or behind a device with "
 {"copy": "bass/growl", "to": "drums"}
 {"ungroup": "bass/growl"}
 {"remove": "drums/growl"}
+
+Racks saved to the browser are there for every song. `find` has them by name, with what's in each. The song gets a copy, with its samples:
+
+{"add": "rack", "saved": "Growl", "to": "bass"}
+
+An instrument goes beside the track's sound that way. To take its place, no louder than it was:
+
+{"swap": "bass", "saved": "Growl"}
+
+To keep a rack for other songs, save it to the browser. It's there for every song from then on, so do it only if the person asked for it or agreed:
+
+project {"me": "your name", "do": "save rack", "name": "bass/growl"}
+
+A name that's taken gets a number, and the reply says which name it got. It isn't an edit, so `undo` doesn't take it back. You can't rename, replace or remove a saved one: the person does that in dawai's window.

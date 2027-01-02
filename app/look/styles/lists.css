@@ -29,6 +29,8 @@
 .line.single .who { max-width: 100%; margin-right: 3px; vertical-align: bottom; }
 .line.single .who b { overflow: hidden; text-overflow: ellipsis; }
 .line:focus-visible { outline-offset: 1px; border-radius: 1px; }
+/* A click or "Show it" can send the keyboard to a row, and no edge shows then: the row has the ground of one pointed at. */
+:where(html:not([data-by-keys])) .side .line:focus-visible { background: var(--raised); }
 /* In a panel, the fill and the frame of a row begin 6px before its words. Its thin line begins where they do. */
 :is(.side, .popover) .list > .line { margin-left: -6px; padding-left: 6px; border-image: linear-gradient(to right, transparent 6px, var(--line) 6px) 1; }
 /* One to a line, on the plain ground with the thin line under each. Its fill comes when it's pointed at or the keyboard is in it. */
@@ -52,10 +54,13 @@
 .refusal li .button { flex: none; }
 .refusal .button:not(.quiet) { background: var(--lifted); }
 .notice { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 36px; padding: 5px 6px 5px 14px; background: var(--ink); color: var(--dark); border-radius: var(--size-radius); box-shadow: 0 6px 20px #0008; }
+/* The line the older ones fold into. */
+.notices .folded { justify-self: end; min-height: 26px; padding: 0 14px; background: var(--ink); color: var(--dark); box-shadow: 0 6px 20px #0008; }
+.notices .folded:focus-visible { outline-color: var(--ink); }
 .notice > .says { flex: 1 1 auto; min-width: 0; padding: 2px 6px 2px 0; overflow-wrap: anywhere; }
 .notice > .does { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; } /* under the words when there's no room beside them */
 .notice .failed { color: color-mix(in srgb, var(--alarm) 55%, var(--dark)); } /* a notice is bright */
-.notices { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; }
+.notices { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: 6px; } /* or, where there's no room for all, they shrink into each other rather than scroll */
 .notice button { white-space: nowrap; min-height: 26px; padding: 0 10px; background: var(--dark); color: var(--ink); }
 .notice button:focus-visible { outline-color: var(--dark); }
 .notice .progress { flex: 1; padding: 2px 8px 6px 0; }

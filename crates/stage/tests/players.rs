@@ -52,6 +52,8 @@ fn tried() -> Tried {
         Step::make(kick, of_note),
         a_player(players[0], clip, &code(1)),
         a_player(players[1], clip, &code(2)),
+        // So that it plays on after the clip.
+        Step::set(Id::SONG, "end", time(100 * BAR)),
     ]);
     song.edit(steps, by("person")).unwrap();
     Tried {
@@ -124,6 +126,7 @@ impl Tried {
     /// Plays on up to this sample as dawai does, a little at a time. Whatever is asked for is answered with this at once.
     fn plays_on(&mut self, sample: i64, answer: impl Fn(u64) -> Option<Result<Gave, Stopped>>) {
         while self.stage.played() < sample {
+            assert!(self.stage.is_playing(), "the song has stopped");
             self.answers(&answer);
             let next = self.stage.played() + 480;
             while self.stage.play_to_next(next.min(sample)).is_some() {
@@ -235,6 +238,7 @@ fn it_says_which_bar_each_loop_begins_in_also_when_the_song_goes_back() {
     t.starts(0, When::Now);
     let mut all = vec![];
     while t.stage.played() < 4 * SAMPLES {
+        assert!(t.stage.is_playing(), "the song has stopped");
         for (id, n, bar) in t.asked() {
             all.push((n, bar));
             t.stage.loop_came(id, hat(n).unwrap(), &finds);
@@ -426,6 +430,7 @@ fn a_stuck_one_is_stopped_and_those_that_wait_for_it_go_on() {
     let (mut line, mut running) = (std::collections::VecDeque::new(), None);
     let mut waited = false;
     while t.stage.played() < 11 * SAMPLES + SAMPLES / 2 {
+        assert!(t.stage.is_playing(), "the song has stopped");
         for (id, ask) in t.stage.loops_to_run() {
             let is_stuck = ask.code.ends_with("// 1") && ask.n > 2;
             line.push_back((id, is_stuck));
@@ -948,6 +953,33 @@ fn its_last_loop_is_over_where_the_clip_ends_and_plays_again_if_a_pause_goes_bac
     t.stage.play();
     t.plays_on(t.stage.played() + 960, hat);
     assert_eq!((t.in_loop(0), t.sounds()), (None, (end, None)));
+}
+
+/// Its track is silenced and given back within one time round of the clip. It's still the same loop then, late or not, and isn't
+/// asked for again.
+#[test]
+fn a_loop_thats_taken_away_and_comes_back_in_the_same_round_keeps_its_number() {
+    let mut t = tried();
+    let track = t.track;
+    t.stage.play();
+    t.starts(0, When::Now);
+    t.plays_on(SAMPLES + SAMPLES / 4, hat);
+    let (n, _) = t.in_loop(0).unwrap();
+    for (bar, is_late) in [(1, false), (2, true)] {
+        let all = |of| hat(of).filter(|_| of != n + 1);
+        let at = bar * SAMPLES + SAMPLES / 4;
+        t.plays_on(at, all);
+        let is = Some((n + bar as u64 - 1, !is_late));
+        assert_eq!(t.in_loop(0), is);
+        t.cue(Act::Silence { track }, When::Now);
+        t.plays_on(at + SAMPLES / 4, all);
+        assert_eq!(t.in_loop(0), None);
+        t.cue(Act::Back { track: Some(track) }, When::Now);
+        assert_eq!(t.in_loop(0), is);
+        assert!(t.asked().iter().all(|(_, of, _)| *of != n + bar as u64 - 1));
+    }
+    t.plays_on(3 * SAMPLES + 480, hat);
+    assert_eq!(t.in_loop(0), Some((n + 2, true)));
 }
 
 /// What's written goes on into the next clip, so nothing is over where a loop ends in which that played.

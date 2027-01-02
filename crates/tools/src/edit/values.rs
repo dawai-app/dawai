@@ -68,7 +68,11 @@ fn cant_be(reading: &Reading, thing: Thing, text: &str, fix: &str) -> Refusal {
     Refusal::new(format!("\"{text}\" can't be {name}"), fix)
 }
 
-fn setting<'a>(reading: &Reading<'a>, node: Id, name: &str) -> Option<&'a Setting> {
+/// A node's, or one of the values of an entry in one of its lists.
+pub(super) fn setting<'a>(reading: &Reading<'a>, node: Id, name: &str) -> Option<&'a Setting> {
+    if node.kind() == Kind::Entry {
+        return super::entries::setting(reading.song, node, name);
+    }
     crate::about::info(reading.song, node).and_then(|info| info.setting(name))
 }
 
@@ -154,9 +158,15 @@ fn of_field(reading: &Reading, id: Id, field: &'static str, text: &str) -> Resul
         return Ok(vec![(field.into(), value)]);
     }
     let value = match info.holds {
-        Hold::Time { .. } => time(reading, id, field, text)
-            .map_err(|no| cant(&no.fix))?
-            .into(),
+        Hold::Time { from } => {
+            let at = time(reading, id, field, text).map_err(|no| cant(&no.fix))?;
+            if (id, field) == (Id::SONG, "end") && at.0 < from {
+                let fix =
+                    "It has to be after the song's start, such as 65|1. \"none\" takes it away";
+                return Err(cant(fix));
+            }
+            at.into()
+        }
         Hold::Whole { low, high } => {
             let read = words.parse().ok();
             // A note can say it either way.
@@ -271,7 +281,7 @@ fn bars(reading: &Reading, id: Id, field: &str) -> Bars {
 fn time(reading: &Reading, id: Id, field: &str, text: &str) -> Result<Ticks, Refusal> {
     let bars = bars(reading, id, field);
     match field {
-        "at" => bars.read_place(text),
+        "at" | "end" => bars.read_place(text),
         // A clip that starts at its beginning.
         "from" if text.trim().trim_end_matches(char::is_alphabetic).trim() == "0" => Ok(Ticks(0)),
         _ => bars.read_length(text),
@@ -300,7 +310,7 @@ pub fn written(reading: &Reading, thing: Thing) -> String {
             None => NONE.into(),
         },
         Some(Of::Field(field)) => match (value(field), time_in(reading.song, id, field)) {
-            (_, Some(at)) if field == "at" => bars(reading, id, field).place(at),
+            (_, Some(at)) if ["at", "end"].contains(&field) => bars(reading, id, field).place(at),
             (_, Some(long)) => bars(reading, id, field).length(long),
             (Some(Value::Text(text)), _) => text.to_string(),
             (Some(Value::Id(id)), _) => reading.names.name(id),

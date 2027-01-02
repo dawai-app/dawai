@@ -1,5 +1,6 @@
 //! Landing what's due at one moment, and telling everyone it matters to.
 use crate::clock::time_map;
+use crate::ends::moves_the_end;
 use crate::landing::{Done, Lacks};
 use crate::looping::Went;
 use crate::moments::moves_moments;
@@ -10,6 +11,7 @@ use crate::taken::Ramps;
 use crate::{Act, Ended, Landed, Place, Restart, Stage, Told, Turn, When, tempo};
 use song::{Fact, Id, MovedBars, Who};
 use std::collections::{BTreeMap, BTreeSet};
+use time::Ticks;
 
 /// How often in a row the list is begun again before it's finished.
 const AGAIN: usize = 2;
@@ -27,6 +29,8 @@ struct Did {
     goes_round: bool,
     /// The tracks that play something else.
     afresh: BTreeSet<Id>,
+    /// The first of the bars that a cue has go round, by its number.
+    looped: Option<(u64, Ticks)>,
     /// The settings that something else sets.
     settings: BTreeSet<(Id, String)>,
     ramps: Ramps,
@@ -64,7 +68,8 @@ impl Stage {
     /// `held_too` if something has changed that can matter to what's held.
     pub(crate) fn settle_what_is_due(&mut self, held_too: bool) -> Option<Landed> {
         let any = self.queue.values().any(|item| item.due);
-        if any {
+        let ends = || self.stops_on().is_some_and(|at| at <= self.now().running);
+        if any || self.is_playing() && ends() {
             self.settle(self.now(), held_too).0
         } else {
             None
@@ -88,7 +93,11 @@ impl Stage {
         let mut cues: Vec<u64> = cues.map(|(number, _)| *number).collect();
         let mut did = Did::default();
         let facts: Vec<Fact> = done.iter().flat_map(|done| done.facts.clone()).collect();
+        if facts.iter().any(moves_the_end) {
+            self.finds_the_end();
+        }
         let bars = self.bars_that_moved(&landed);
+        self.clock.marker.goes_along(&bars);
         if !bars.is_empty() || facts.iter().any(|fact| moves_moments(fact.id())) {
             let before = self.clock.clone();
             let map = time_map(self.landing.sound());
@@ -108,7 +117,7 @@ impl Stage {
                 Went::Elsewhere => did.turned = true,
                 // `goes_there_soon` takes it there, once everything has its moment by the new bars.
                 Went::Outside if self.is_playing() => {}
-                Went::Outside => did.turned |= self.clock.goes_there(),
+                Went::Outside => did.goes_round |= self.clock.stays_here() == Went::Round,
             }
             self.work_out_again(&before, at.running);
         }
@@ -116,6 +125,7 @@ impl Stage {
         did.ramps = ramps;
         did.persons = self.persons_tracks(&cues);
         cues.retain(|number| self.does_all(*number, &mut did));
+        did.turned |= self.may_end();
         let began = self.begin(std::mem::take(&mut did.ramps));
         // Whoever turned a macro, if one was turned.
         let ramps = began.last().and_then(|which| self.taken.0.get(which));
@@ -505,10 +515,18 @@ impl Stage {
         let was_playing = self.is_playing();
         let turned = match act {
             Act::Play { from } => {
-                if let Some(to) = from {
-                    self.goes_to(*to);
+                // Without a place it begins at the marker, or at the bars that this cue has go round.
+                let begins = || match did.looped {
+                    Some((cue, first)) if cue == number => first,
+                    _ => self.play_marker(),
+                };
+                if let Some(to) = from.or_else(|| (!was_playing).then(begins)) {
+                    self.goes_to(to);
                 }
                 if !was_playing {
+                    if from.is_none() {
+                        did.afresh.extend(self.begins_clips_anew(who));
+                    }
                     self.starts();
                 }
                 from.is_some() || !was_playing
@@ -527,6 +545,8 @@ impl Stage {
                     self.work_out_again(&before, self.now().running);
                 }
                 did.goes_round |= went == Went::Round;
+                let on = self.clock.band().filter(|_| loops.starts());
+                did.looped = on.map(|(first, _)| (number, first)).or(did.looped);
                 went == Went::Elsewhere
             }
             Act::Launch { .. } | Act::Silence { .. } | Act::Back { .. } => {

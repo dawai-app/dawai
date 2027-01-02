@@ -82,6 +82,19 @@ impl Bars {
         self.map.ticks_at_bar_beat(BarBeat { bar, beat: 1.0 }).ok()
     }
 
+    /// Where each beat of a bar begins.
+    pub fn beats_in(&self, bar: i64) -> impl Iterator<Item = Ticks> + '_ {
+        let next = self.start_of(bar + 1).unwrap_or_default();
+        let beat = move |beat: i64| {
+            let place = BarBeat {
+                bar,
+                beat: beat as f64,
+            };
+            self.map.ticks_at_bar_beat(place).ok()
+        };
+        (1..).map_while(move |n| beat(n).filter(|at| at.0 < next.0))
+    }
+
     /// `17|3.5`.
     pub fn place(&self, at: Ticks) -> String {
         let BarBeat { bar, beat } = self.map.bar_beat(at);

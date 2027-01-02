@@ -1,6 +1,8 @@
 //! The loop when bars are put into the whole song or taken out of it. The loop isn't in the song, so the edit doesn't move it: the
 //! stage does, in the moment the edit lands. It reads [`Change::moved_bars`](song::Change::moved_bars), and that's the same for an
 //! undo. "Looping some bars" in plan/core.md has the rules.
+//!
+//! **The song's place goes along only while the song goes round.** Outside the loop it keeps its number, as without one.
 use crate::clock::Clock;
 use crate::looping::{Kept, Went, has};
 use crate::stage::Item;
@@ -56,8 +58,8 @@ struct LoopMoved {
 /// Bars that an edit moves, or that are moved back.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct BarsMoved {
-    edit: u64,
-    group: Option<u64>,
+    pub edit: u64,
+    pub group: Option<u64>,
     bars: MovedBars,
 }
 
@@ -68,9 +70,9 @@ pub(crate) struct Along {
     pub by: i64,
     /// The song was right where it goes back.
     goes_back: bool,
-    /// How far it was before the loop's first tick: a little, within a bar, after another signature.
-    before: i64,
-    /// What moved while the loop was on.
+    /// It went round, and wasn't outside the loop.
+    went_round: bool,
+    /// What moved while it did.
     bars: Arc<[MovedBars]>,
 }
 
@@ -231,8 +233,8 @@ impl Clock {
     /// The loop goes along with its music, and says how the song's place does. `None` if the loop is as it was: then the song's
     /// place keeps its number.
     pub fn moves_the_loop(&mut self, all: &[BarsMoved]) -> Option<Along> {
-        let band = self.band();
-        let (at, goes_back) = (self.to_come(), band.is_some() && self.is_going_back());
+        let went_round = self.goes_round_now().is_some();
+        let (at, goes_back) = (self.to_come(), self.is_going_back());
         let (mut place, mut changed, mut while_on) = (at, false, vec![]);
         for BarsMoved { edit, group, bars } in all {
             let is_on = self.kept.as_ref().is_some_and(|kept| kept.is_on);
@@ -255,7 +257,7 @@ impl Clock {
                     ..kept.clone()
                 }),
             };
-            if is_on {
+            if is_on && went_round {
                 place = goes_on(place, bars);
                 while_on.push(*bars);
             }
@@ -279,7 +281,7 @@ impl Clock {
         changed.then(|| Along {
             by: place.0 - at.0,
             goes_back,
-            before: band.map_or(0, |(from, _)| (from.0 - at.0).max(0)),
+            went_round,
             bars: while_on.into(),
         })
     }
@@ -309,32 +311,17 @@ impl Clock {
             0 => self.use_map(map, from),
             by => self.goes_along(by, map, from),
         }
-        let Some(band) = self.band() else {
-            return match self.round() {
-                None => Went::No,
-                Some(_) => {
-                    self.go_round(None);
-                    Went::Round
-                }
-            };
-        };
-        let at = self.to_come();
-        let is_there = has(band, at) || (1..=along.before).contains(&(band.0.0 - at.0));
-        let went = if along.goes_back {
-            // Wherever its end is now, it was about to begin again.
-            self.jump(band.0, Some(band));
-            Went::Elsewhere
-        } else if self.round() == Some(band) {
-            Went::No
-        } else if is_there {
-            self.go_round(Some(band));
-            Went::Round
-        } else {
-            return Went::Outside;
-        };
-        match self.is_long_enough() {
-            false if went == Went::No => Went::Round,
-            _ => went,
+        if !self.is_long_enough() {
+            return Went::Round;
+        }
+        match self.band() {
+            Some(band) if along.goes_back => {
+                // Wherever its end is now, it was about to begin again.
+                self.jump(band.0, Some(band));
+                Went::Elsewhere
+            }
+            Some(band) if along.went_round && !has(band, self.to_come()) => Went::Outside,
+            _ => self.stays_here(),
         }
     }
 

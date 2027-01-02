@@ -2,6 +2,7 @@
 //! it on where nobody hears it.
 use super::{Played, Round, newest, some_bars, waiting};
 use crate::about::{few, in_order, shown_name};
+use crate::hear::Listed;
 use crate::hear::asked::{Bars, written};
 use crate::names::Names;
 use crate::performed::{away, together};
@@ -16,14 +17,14 @@ use time::Ticks;
 pub(super) fn hear(
     dawai: &mut dyn Dawai,
     song: Played,
-    tracks: Vec<Id>,
+    (tracks, listed): (Vec<Id>, Listed),
     called: Instant,
 ) -> Result<Later, Refusal> {
     let stage = dawai.stage();
     let records = &song.records;
     let names = Names::new(records);
     let playing = Arc::new(stage.playing_now(records));
-    let first = first_line(stage, &names, &playing, &tracks, &song);
+    let mut first = first_line(stage, &names, &playing, &tracks, &song);
     let mut all = in_order(records, Kind::Track);
     all.retain(|id| *id != Id::MAIN);
     let only = match tracks.is_empty() {
@@ -33,6 +34,16 @@ pub(super) fn hear(
     let only_these = !only.is_empty();
     if only_these {
         all.retain(|id| only.contains(id));
+    }
+    // One that was named beside `main` and isn't measured, because others are soloed, would have no line.
+    if let Listed::Named(named) = &listed {
+        let left = named.iter().filter(|id| !all.contains(id));
+        let left: Vec<String> = left.map(|&id| names.name(id)).collect();
+        if !left.is_empty() {
+            let has = if left.len() == 1 { "has" } else { "have" };
+            let left = together(&left);
+            first += &format!("\n{left} {has} no line: only what's soloed is measured.");
+        }
     }
     let bar = names.bars().bar(playing.place(playing.from));
     let too_long = Refusal::new(
@@ -44,12 +55,14 @@ pub(super) fn hear(
         to: playing.to,
         bars: (bar, bar + 3),
         tracks: all,
+        listed,
         aim: None,
     };
     let round = Round {
         first,
         by_itself: true,
         only_these,
+        is_named: !tracks.is_empty(),
         too_long: Some(too_long),
         is_in_grid: false,
         launched: vec![],

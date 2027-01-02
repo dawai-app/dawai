@@ -6,6 +6,7 @@ use crate::open_song::tries::why;
 use crate::recordings::State;
 use crate::shelf::Ready;
 use crate::{OpenSong, Owner, Render, Rendering, What};
+use song::saving::{CantVersion, MadeVersion, Versions};
 use song::{By, Id, Records, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, ToRun};
 use std::io;
@@ -16,8 +17,8 @@ use std::time::Instant;
 use time::Ticks;
 use tools::{
     Agents, BroughtIn, Closing, Door, Exporter, Exporting, Failed, Find, Listens, NotHere, Other,
-    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear,
-    Tried, TriedLoops, Within,
+    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Showed, Someone, Songs, Sound,
+    ToHear, Tried, TriedLoops, Within,
 };
 
 /// Every agent that ever connected, by its id and names.
@@ -182,20 +183,12 @@ impl tools::Dawai for OpenSong {
         self.undo(number, ask)
     }
 
-    fn is_wanted(&self) -> bool {
-        self.is_wanted()
-    }
-
-    fn is_wanted_after_a_stop(&self) -> bool {
-        self.is_wanted_after_a_stop()
-    }
-
-    fn lets_go(&mut self) -> bool {
-        !self.stage().is_playing() && self.lets_go()
-    }
-
     fn no_sound(&self) -> Option<String> {
         self.no_sound()
+    }
+
+    fn still_opens(&self) -> Option<tools::StillOpens> {
+        self.still_opens()
     }
 
     fn volume(&self) -> Option<tools::Volume> {
@@ -224,7 +217,11 @@ impl tools::Dawai for OpenSong {
     }
 
     fn has_to_tell(&mut self, who: &Who) -> bool {
-        self.has_to_tell(who)
+        self.has_to_tell(who) || self.has_to_tell_that_it_ended(who)
+    }
+
+    fn came_to_its_end(&mut self, who: &Who) -> Option<Ticks> {
+        self.tells_that_it_ended(who)
     }
 
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
@@ -254,6 +251,50 @@ impl tools::Dawai for OpenSong {
 
     fn folders(&self) -> Option<Arc<dyn tools::Folders>> {
         Some(self.folders()?)
+    }
+
+    fn saved_racks(&self) -> tools::SavedRacks {
+        self.saved_racks()
+    }
+
+    fn brings_rack(
+        &mut self,
+        number: u64,
+        instead: Option<tools::InPlaceOf>,
+    ) -> Result<tools::BringsRack, tools::Refusal> {
+        let its = instead.as_ref().map(|its| (its.track, &its.before[..]));
+        let comes = self.rack_comes(number, its).map_err(crate::racks::says)?;
+        Ok(Box::new(move |is_wanted| comes.for_an_agent(is_wanted)))
+    }
+
+    fn measures_old(
+        &mut self,
+        track: Id,
+        before: &[Step],
+        until: std::time::Instant,
+    ) -> Option<stage::levels::Measuring> {
+        self.measures_old(track, before, until)
+    }
+
+    fn saves_rack(&self, rack: Id, name: &str) -> Result<tools::SavesRack, tools::Refusal> {
+        self.saves_rack(rack, name)
+    }
+
+    fn a_rack_was_saved(&mut self, who: &Who, rack: &str) {
+        self.a_rack_was_saved(who, rack);
+    }
+
+    fn makes_version_for(
+        &mut self,
+        name: Option<String>,
+        who: &Who,
+        called: &str,
+    ) -> Option<Receiver<Result<MadeVersion, CantVersion>>> {
+        self.makes_version(name, who, Some(called))
+    }
+
+    fn song_versions(&self) -> Option<Arc<Versions>> {
+        self.saved_versions()
     }
 
     fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
@@ -352,7 +393,8 @@ impl tools::Dawai for OpenSong {
     }
 
     fn songs(&self, copies: bool) -> Result<Box<dyn Songs>, String> {
-        self.songs(copies)
+        let there = self.there(copies)?;
+        Ok(Box::new(there))
     }
 
     fn exporter(
@@ -481,12 +523,30 @@ impl Sound for Heard {
         Sound::starts(&self.rendering)
     }
 
+    fn reads(&mut self, nodes: &[Id]) {
+        self.rendering.read(nodes);
+    }
+
+    fn shown(&self) -> Vec<Showed> {
+        Sound::shown(&self.rendering)
+    }
+
     fn find_push(&mut self, find: &Find) -> Result<Push, String> {
         self.again.find_push(find)
     }
 }
 
 impl Sound for Rendering {
+    fn reads(&mut self, nodes: &[Id]) {
+        self.read(nodes);
+    }
+
+    fn shown(&self) -> Vec<Showed> {
+        let each = Rendering::shown(self);
+        let each = each.map(|(node, number, did)| Showed { node, number, did });
+        each.collect()
+    }
+
     fn rate(&self) -> u32 {
         Rendering::rate(self)
     }

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
+import { boxed } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { pictured } from "./devices.ts";
 import { settled, theGallery } from "./open.ts";
@@ -72,7 +73,7 @@ test("a picture follows its knob, turned by hand or moved while it plays, and di
   assert.deepEqual(faults, []);
 });
 
-test("a device with nothing to show has no frame, and the low graph has no pictures", async () => {
+test("a device with nothing to show has no frame, and the panel below has the same devices as Sound", async () => {
   const { page, faults } = await open("");
   await device(page, "Filter").waitFor();
   await tile(page, "Chords").click();
@@ -80,8 +81,68 @@ test("a device with nothing to show has no frame, and the low graph has no pictu
   assert.equal(await device(page, "Pad").locator(".device-picture").count(), 0);
   await gallery.done(page);
 
-  const low = await gallery.open("lowgraph&pretend=pictures");
-  await low.page.locator('[data-part="chain"] .node').first().waitFor();
-  assert.equal(await low.page.locator(".device-picture").count(), 0);
-  assert.deepEqual([...faults, ...low.faults], []);
+  // Each device's size, picture and where its knobs stand. An EQ has two rows of six and five, not four of three.
+  const devices = (page: Page) => page.locator('[data-part="chain"] .node, [data-part="control"] .node').evaluateAll((all) => all.map((node) => {
+    const size = node.getBoundingClientRect(), knobs = [...node.querySelectorAll(".knob")].map((k) => k.getBoundingClientRect());
+    return { name: node.querySelector("b")!.textContent, size: `${Math.round(size.width)} x ${Math.round(size.height)}`, pictures: node.querySelectorAll(".device-picture").length, rows: new Set(knobs.map((k) => Math.round(k.top))).size, knobs: knobs.length };
+  }));
+  const [sound, below] = [await gallery.open("view=Sound&pretend=busytrack"), await gallery.open("view=Song&open=bass&tab=sound&pretend=busytrack")];
+  for (const { page } of [sound, below]) await page.locator('[data-part="chain"] .node', { hasText: "EQ" }).waitFor();
+  await settled(sound.page);
+  await settled(below.page);
+  const there = await devices(below.page);
+  assert.deepEqual(there, await devices(sound.page));
+  assert.ok(there.every((d) => d.rows <= 2), JSON.stringify(there));
+  assert.deepEqual([there.find((d) => d.name === "EQ")!.pictures, there.find((d) => d.name === "EQ")!.knobs, there.find((d) => d.name === "EQ")!.rows], [1, 11, 2]);
+  assert.deepEqual([...faults, ...sound.faults, ...below.faults], []);
+});
+
+// Song's panel below has the track's colour around it, Sound hasn't. Clips has the same panel as Song. The LFO and the
+// compressor of this song have one knob each, and are wider than it.
+test("a picture is as wide as its device, and an LFO's is neutral in every view, also folded", async () => {
+  const track = `selected=${boxed().bass}&tab=sound`;
+  for (const url of ["view=Sound&pretend=boxes", `view=Song&pretend=boxes&${track}`, `view=Clips&pretend=boxes&${track}`]) {
+    const { page, faults } = await gallery.open(url);
+    if (url.startsWith("view=Song")) await page.locator(".panel-shut .track-name").click(); // it starts shut there
+    // Bass's: the LFO in its Notes box, and the compressor after that.
+    const lfo = page.locator('[data-part="control"] > .node'), compressor = page.locator('[data-part="chain"] > .node', { has: page.getByRole("button", { name: /^compressor/i }) });
+    for (const [node, name] of [[lfo, "lfo"], [compressor, "compressor"]] as const) {
+      await node.locator(".device-picture").waitFor();
+      for (const folded of [false, true]) {
+        if (folded) await node.getByRole("button", { name: /^Fold / }).click();
+        await settled(page);
+        assert.equal(await node.locator(".knob").count(), folded ? 0 : 1, url);
+        // The device's own width, less the margin at each side. By offsets, which zooming doesn't change.
+        const short = await node.evaluate((n) => { const e = n as HTMLElement; return e.offsetWidth - e.querySelector(".device-picture")!.getBoundingClientRect().width / (e.getBoundingClientRect().width / e.offsetWidth); });
+        assert.ok(Math.abs(short - 12) < 1, `${url} ${name}${folded ? ", folded" : ""}: ${short}`);
+      }
+    }
+    const [stroke, ink] = await lfo.locator(".device-picture path").evaluate((path) => {
+      const probe = path.ownerDocument.body.appendChild(path.ownerDocument.createElement("i"));
+      probe.style.color = "var(--ink)";
+      const ink = getComputedStyle(probe).color;
+      probe.remove();
+      return [getComputedStyle(path).stroke, ink];
+    });
+    assert.equal(stroke, ink, url);
+    assert.deepEqual(faults, [], url);
+  }
+});
+
+test("in a narrow panel \"Group into rack\" goes first, and \"+ Add\", the zoom and \"Hide\" stay whole", async () => {
+  const { page, faults } = await gallery.open("view=Song&open=bass&tab=sound&pretend=busytrack");
+  const panel = page.locator(".editor"), group = panel.getByRole("button", { name: /Group into rack/ });
+  await group.waitFor();
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.getByRole("button", { name: "Browser" }).click();
+  await pretend(page, (p) => p.by("a2", { set: [...p.song.values()].find((t) => t.kind === "track" && t.name === "Bass")!.id, field: "name", now: "A bass with a very long name of its own" }));
+  await panel.locator(".track-name", { hasText: "very long name" }).waitFor();
+  await settled(page);
+  assert.equal(await group.isVisible(), false);
+  const cut = await panel.locator(".bar").evaluate((bar) => {
+    const all = bar.getBoundingClientRect();
+    return [...bar.querySelectorAll("button, [role=tab]")].filter((e) => !e.closest("[data-groups]")).filter((e) => { const r = e.getBoundingClientRect(); return r.right > all.right + 0.5 || r.left < all.left - 0.5 || (!e.classList.contains("track-name") && e.scrollWidth > e.clientWidth); }).map((e) => e.textContent);
+  });
+  assert.deepEqual(cut, []);
+  assert.deepEqual(faults, []);
 });

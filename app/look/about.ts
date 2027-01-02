@@ -25,7 +25,7 @@ function valueOf(e: Element) {
   return plain(said ?? (e instanceof HTMLSelectElement ? e.selectedOptions[0]?.textContent : undefined));
 }
 
-export interface About { name: string; value: string; hint: string }
+export interface About { name: string; value: string; hint: string; gives?: boolean } // `gives`: the value goes first when there's little room
 export const NOTHING: About = { name: "", value: "", hint: "" };
 
 /** `at`: what the pointer is on, or the keyboard has reached. */
@@ -34,11 +34,11 @@ export function about(at: Element): About {
   if (!subject) return NOTHING;
   const hinted = at.closest(HINTED) ?? subject.closest(HINTED);
   let name = nameOf(subject), hint = plain(hinted?.getAttribute("data-hint"));
-  const value = valueOf(subject);
+  const reading = plain(subject.getAttribute("data-reading")), value = valueOf(subject) || reading;
   // Each thing once.
   if (hint && [":", ",", "."].some((then) => name.endsWith(`${then} ${hint}`))) name = name.slice(0, -hint.length - 2);
   if (value && hint.startsWith(value)) hint = hint.slice(value.length).replace(/^[,.:]?\s*/, "");
   if (name && hint.startsWith(`${name}: `)) hint = hint.charAt(name.length + 2).toUpperCase() + hint.slice(name.length + 3);
   if (hint === name || hint === value) hint = "";
-  return { name, value: value === name ? "" : value, hint };
+  return { name, value: value === name ? "" : value, hint, ...(reading && { gives: true }) };
 }

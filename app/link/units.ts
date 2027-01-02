@@ -1,5 +1,6 @@
 // How a setting's value is written, and where its knob points: the same answers as crates/kit/src/describe/units.rs.
 // crates/kit/units.json has examples of every unit, and a test on each side reads it.
+import type { Round } from "../look/dial.ts";
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import type { SettingInfo } from "./messages.ts";
 import type { Value } from "./records.ts";
@@ -59,13 +60,24 @@ export function asNumber(s: Scale, value: Value | undefined): number | undefined
 /** And what a song keeps for that number, exactly. */
 export const asValue = (s: Scale, x: number): Value => (s.unit === "choice" ? s.choices![x]! : s.unit === "switch" ? x > 0 : x);
 
-/** Such as "1.2 kHz", "off" or "Sine". `names`: of the notes. Without them a note is as dawai writes it. `figures`: of a
- *  number in Hz or ms. A screen has room for three, and dawai writes six. */
-export function written(s: Scale, x: number, names: readonly string[] = NOTES, figures = 3): string {
-  return s.unit === "choice" ? asKept(s, x, names, figures) : minus(asKept(s, x, names, figures)); // a choice is a name
+/** The most decimals a person reads of a value that isn't moving, without zeros at the end. Hz and ms have three figures. */
+const PLACES: Partial<Record<SettingInfo["unit"], number>> = { level: 1, db: 1, semitones: 2, percent: 1, ratio: 2, beats: 3 };
+const short = (x: number, places: number | undefined) => (places === undefined ? digits(x) : Number(digits(x).toFixed(places)) + 0); // never "-0"
+
+/** Such as "1.2 kHz", "−19.4 dB", "off" or "Sine", as a person reads it. `names`: of the notes. Without them a note is as
+ *  dawai writes it. */
+export function written(s: Scale, x: number, names: readonly string[] = NOTES): string {
+  return words(s, x, names, true);
 }
-function asKept(s: Scale, x: number, names: readonly string[], figures: number): string {
-  const n = digits(x);
+/** The same with all of it, as dawai writes it to agents: what a typing box opens with, so nothing is lost. */
+export function inFull(s: Scale, x: number, names: readonly string[] = NOTES): string {
+  return words(s, x, names, false);
+}
+function words(s: Scale, x: number, names: readonly string[], rounded: boolean): string {
+  return s.unit === "choice" ? asKept(s, x, names, rounded) : minus(asKept(s, x, names, rounded)); // a choice is a name
+}
+function asKept(s: Scale, x: number, names: readonly string[], rounded: boolean): string {
+  const n = short(x, rounded ? PLACES[s.unit] : undefined), figures = rounded ? 3 : 6;
   /** Rounded before the unit is picked, so it's never "1000 Hz". */
   const big = (unit: string, thousands: string) => { const m = digits(n, figures); return m >= 1000 ? `${digits(m / 1000, figures)} ${thousands}` : `${m} ${unit}`; };
   switch (s.unit) {
@@ -73,7 +85,7 @@ function asKept(s: Scale, x: number, names: readonly string[], figures: number):
     case "db": return `${n} dB`;
     case "hz": return big("Hz", "kHz");
     case "ms": return big("ms", "s");
-    case "semitones": return `${signed(x)} st`;
+    case "semitones": return `${signed(n)} st`;
     case "percent": return `${n} %`;
     case "beats": return n === 1 ? "1 beat" : `${n} beats`;
     case "ratio": return `${n}:1`;
@@ -219,12 +231,73 @@ export function atPlace(s: Scale, at: number): Value {
   const [low, high] = ends(s);
   if (at <= 0 || high <= low) return asValue(s, low);
   if (at >= 1) return asValue(s, high);
+  // A round value is kept exactly, so that a third of a beat stays one.
+  const exact = on(roundsOf(s), at);
+  if (exact !== undefined) return asValue(s, exact);
   const a = toScale(s, low), wide = toScale(s, high) - a, x = fromScale(s, a + wide * at);
   if (s.moves === "never" || s.unit === "count") return asValue(s, Math.round(s.moves === "never" ? low + (high - low) * at : x));
   const step = 10 ** Math.floor(Math.log10((high - low) / 1000));
   const round = s.moves === "evenly" ? digits(Math.round(x / step) * step) : digits(x, wide > 7.2 ? 3 : 4);
   return Math.max(low, Math.min(high, round));
 }
+
+// Round values: what Shift goes to, while dragging and with the arrows. plan/look.md, "Round values".
+
+const SERIES = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
+const BEATS = [1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
+
+/** The round numbers of a unit from `low` to `high`, both of which are always among them. */
+export function roundValues(unit: string, low: number, high: number): number[] {
+  const every = (step: number) => Array.from({ length: Math.max(0, Math.floor(high / step) - Math.ceil(low / step) + 1) }, (_, i) => (Math.ceil(low / step) + i) * step);
+  /** 100, 120, 150 … 800, 1000. Down to 0.1 where the setting goes to nothing or past it, and the same below zero. */
+  const series = () => {
+    const far = Math.max(Math.abs(low), Math.abs(high)), first = low > 0 ? Math.floor(Math.log10(low)) : -1;
+    const all = [];
+    for (let tens = first; 10 ** tens <= far; tens++) all.push(...SERIES.map((x) => x * 10 ** tens));
+    return low > 0 ? all : [...all.map((x) => -x), 0, ...all];
+  };
+  const inner = unit === "semitones" ? every(high - low <= 2 ? 0.1 : 1)
+    : unit === "db" || unit === "level" ? every(1)
+    : unit === "percent" ? every(high - low > 400 ? 25 : 5)
+    : unit === "hz" || unit === "ms" ? series()
+    : unit === "beats" ? BEATS
+    : unit === "ratio" ? [...every(0.25).filter((x) => x < 2), ...every(0.5).filter((x) => x >= 2 && x <= 10), ...every(1).filter((x) => x > 10)]
+    : unit === "bpm" ? every(5) : [];
+  return [...new Set([low, ...inner.map((x) => digits(x)).filter((x) => x > low && x < high).sort((a, b) => a - b), high])];
+}
+
+/** Round values, each with its place from 0 to 1, lowest first. */
+type Rounds = { x: number; at: number }[];
+const on = (all: Rounds | undefined, at: number) => all?.find((o) => Math.abs(o.at - at) < 1e-9)?.x;
+/** The nearest of these places, or with `way` the next one that way. */
+const along = (places: readonly number[]): Round => (at, way) => {
+  if (!way) return places.reduce((a, b) => (Math.abs(b - at) < Math.abs(a - at) ? b : a));
+  // A song keeps fewer digits than this works with, so what's next is a little way off.
+  const past = places.filter((p) => (p - at) * way > 1e-6);
+  return (way > 0 ? past[0] : past.at(-1)) ?? at;
+};
+
+const settingRounds = new WeakMap<Scale, Rounds | undefined>(), settingRound = new WeakMap<Scale, Round | undefined>();
+function roundsOf(s: Scale): Rounds | undefined {
+  if (!settingRounds.has(s)) {
+    const [low, high] = ends(s), steps = s.moves === "never" || ["count", "pitch", "choice", "switch", "sample", "text"].includes(s.unit);
+    settingRounds.set(s, steps || high <= low ? undefined : roundValues(s.unit, low, high).map((x) => ({ x, at: place(s, x) })));
+  }
+  return settingRounds.get(s);
+}
+/** A setting's round values, for its control. None for one that only has steps. The same each time, as `reader` is. */
+export function roundOf(s: Scale): Round | undefined {
+  if (!settingRound.has(s)) { const all = roundsOf(s); settingRound.set(s, all && along(all.map((o) => o.at))); }
+  return settingRound.get(s);
+}
+/** The same for a control that isn't a song's setting: these values, placed by `placeOf`. */
+export const roundAlong = (values: readonly number[], placeOf: (x: number) => number): Round => along(values.map(placeOf));
+/** And for one that goes evenly from 0, with a round value every `step` of its way. The end is one too. */
+export const roundEvery = (step: number): Round => (at, way) => {
+  if (!way) { const near = Math.min(1, Math.round(at / step) * step); return 1 - at < Math.abs(near - at) ? 1 : near; }
+  const k = way > 0 ? Math.floor(at / step + 1e-3) + 1 : Math.ceil(at / step - 1e-3) - 1;
+  return Math.max(0, Math.min(1, k * step));
+};
 
 /** A key as the screen writes it, "D♭ major" for "Db major", or "No key". The song keeps b and #. */
 export const keyName = (key?: string) => (key ? key.replace(/^([A-G])([b#])/, (_, letter: string, sign: string) => letter + (sign === "b" ? "♭" : "♯")) : "No key");
@@ -251,13 +324,26 @@ export const TEMPO_SCALE: AmountScale = { unit: "bpm", moves: "evenly", low: -60
 export const FIRST_TEMPO = 10;
 
 /** Where an amount is from 0 to 1. None is in the middle, and what's moved by times is even on both sides of ×1. */
+/** The round values of a cable's amount, in the unit it's written in. */
+function amountRounds(s: AmountScale): Rounds | undefined {
+  const unit = s.moves === "semitones" ? "semitones" : s.moves === "times" ? "ratio" : s.unit;
+  if (s.unit === "count" || s.moves === "never") return undefined;
+  return roundValues(unit, s.low, s.high).map((x) => ({ x, at: amountPlace(s, x) }));
+}
+export function amountRound(s: AmountScale): Round | undefined {
+  const all = amountRounds(s);
+  return all && along(all.map((o) => o.at));
+}
+
 export function amountPlace({ moves, low, high }: AmountScale, x: number) {
   const at = moves === "times" ? 0.5 + (0.5 * Math.log(x)) / Math.log(high) : (x - low) / (high - low);
   return Math.max(0, Math.min(1, at));
 }
 
 /** The amount there, with no more digits than a person can set. */
-export function amountAt({ unit, moves, low, high }: AmountScale, at: number): number {
+export function amountAt(scale: AmountScale, at: number): number {
+  const { unit, moves, low, high } = scale, exact = on(amountRounds(scale), at);
+  if (exact !== undefined) return exact;
   const step = 10 ** Math.floor(Math.log10((high - low) / 1000));
   const x = moves === "times" ? digits(high ** (2 * at - 1), 3) : unit === "count" ? Math.round(low + (high - low) * at) : digits(Math.round((low + (high - low) * at) / step) * step);
   return Math.max(low, Math.min(high, x));
@@ -275,12 +361,18 @@ export function firstAmount(scale: AmountScale): number {
 
 /** Such as "+12 semitones", "−6 dB", "+20 %", "×2" or "+3". */
 export function amountWords(scale: AmountScale, x: number): string {
-  return minus(amountKept(scale, x));
+  return minus(amountKept(scale, x, true));
 }
-function amountKept({ unit, moves }: AmountScale, x: number): string {
-  if (moves === "times") return `×${digits(x)}`;
-  const n = signed(x);
-  if (moves === "semitones" || unit === "semitones") return `${n} ${Math.abs(digits(x)) === 1 ? "semitone" : "semitones"}`;
+/** The same with all of it, for the typing box. */
+export function amountInFull(scale: AmountScale, x: number): string {
+  return minus(amountKept(scale, x, false));
+}
+function amountKept({ unit, moves }: AmountScale, x: number, rounded: boolean): string {
+  const as = moves === "times" ? "ratio" : moves === "semitones" ? "semitones" : unit === "bpm" ? undefined : unit;
+  const kept = short(x, rounded && as ? PLACES[as] : undefined);
+  if (moves === "times") return `×${kept}`;
+  const n = signed(kept);
+  if (as === "semitones") return `${n} ${Math.abs(kept) === 1 ? "semitone" : "semitones"}`;
   return unit === "db" || unit === "level" ? `${n} dB` : unit === "percent" ? `${n} %` : unit === "bpm" ? `${n} bpm` : n;
 }
 

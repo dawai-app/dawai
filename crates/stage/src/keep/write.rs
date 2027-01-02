@@ -1,6 +1,8 @@
 //! What a keep writes: for each stretch of a track that sounded different from the song, one clip that plays what was heard.
-use super::heard::{Begins, Moving, Sounded, Source, Span, There, moving, part, sounded, timeline};
-use super::moves::{MovedOne, clips_own};
+use super::heard::{
+    Begins, Moving, Sounded, Source, Span, There, moving, on_the_timeline, part, sounded,
+};
+use super::moves::{MovedOne, clips_own, has_changed, is_one};
 use super::nodes::Nodes;
 use super::{ItsPlayer, Keep, Replaced, Which, players_on};
 use song::{ClipAt, Id, NewClip, NewCurve, NewNote, Records};
@@ -52,25 +54,33 @@ impl Keep {
                 { inside.iter() }.any(|span| clips_own(span, &one.which).is_some())
             };
             let own: Vec<&MovedOne> = moved.iter().filter(has_own).collect();
-            for one in own.iter().filter(|one| !one.is_beside) {
-                let parts = in_clips.entry(one.which.clone()).or_default();
-                parts.push(part);
-            }
+            let in_these = own.iter().copied().filter(|one| !one.is_beside);
+            let in_these: Vec<&Which> = in_these.map(|one| &one.which).collect();
+            // If this stretch is left alone, a clip in it without such a curve plays the arrangement's.
+            let stays_in = |there: &[Span], in_clips: &mut BTreeMap<Which, Vec<(i64, i64)>>| {
+                for which in &in_these {
+                    let has_own = there.iter().filter(|span| clips_own(span, which).is_some());
+                    let parts = has_own.map(|span| (span.from - by - from, span.to - by - from));
+                    in_clips.entry((*which).clone()).or_default().extend(parts);
+                }
+            };
             let had = own.iter().filter(|one| one.was_had(part));
             let which: Vec<Which> = had.map(|one| one.which.clone()).collect();
             // It becomes one clip then. If the clips' automation wasn't the same all the way, what nobody had is written out too, or it
             // would be gone from the song.
             let played = moving(inside.iter().copied(), (x, y), 0);
-            let is_one = matches!(&played[..], [one] if (one.from, one.to) == (x, y));
-            let own = own.into_iter();
-            let own = own.filter(|one| one.was_had(part) || !which.is_empty() && !is_one);
-            let own: Vec<NewCurve> = own
-                .map(|one| NewCurve {
-                    node: one.which.0,
-                    setting: one.which.1.clone(),
-                    points: one.part(song, part),
-                })
-                .collect();
+            let is_one = is_one(&played, (x, y));
+            let curve = |one: &&MovedOne| NewCurve {
+                node: one.which.0,
+                setting: one.which.1.clone(),
+                points: one.part(song, part),
+            };
+            let goes_along = |one: &&&MovedOne| one.was_had(part) || !which.is_empty() && !is_one;
+            // Nobody had any of it, but clips with other automation followed each other. That alone writes nothing.
+            let is_mixed = which.is_empty() && !is_one && !has_changed(&inside);
+            let mixed = own.iter().filter(|_| is_mixed).map(curve);
+            let mixed: Vec<NewCurve> = mixed.collect();
+            let own: Vec<NewCurve> = own.iter().filter(goes_along).map(curve).collect();
             let near = all.partition_point(|one| one.start < y);
             let mut heard = super::heard::part(&all[..near], x, y);
             let is_same = |notes: &Vec<Sounded>| super::heard::part(notes, x, y) == heard;
@@ -79,6 +89,9 @@ impl Keep {
                 && inside.iter().all(|span| span.is_song)
                 && as_written.iter().all(is_same)
             {
+                if !in_these.is_empty() {
+                    stays_in(&on_the_song.plays(x + by, y + by), in_clips);
+                }
                 continue; // it only played what's written
             }
             // Whose notes these are.
@@ -115,27 +128,41 @@ impl Keep {
             }
             heard.sort();
             let (at, until) = (x + by, y + by);
-            let there = on_the_song.plays(at, until);
+            let clips_there = on_the_song.plays(at, until);
             let has_notes = heard.iter().map(|one| Sounded {
                 start: one.start + by,
                 end: one.end + by,
                 ..*one
             });
-            let has_notes = has_notes.eq(super::heard::part(&sounded(&there).0, at, until));
-            let there = moving(&there, (at, until), 0);
+            let has_notes = has_notes.eq(super::heard::part(&sounded(&clips_there).0, at, until));
+            let there = moving(&clips_there, (at, until), 0);
             let is_moved = !own.is_empty();
             if has_notes && !is_moved && there == moving(inside.iter().copied(), (x, y), by) {
+                stays_in(&clips_there, in_clips);
                 continue; // what's there already plays that
             }
-            let (clip, lost) = makes_one(track, (&inside, own), &heard, (x, y), by, (song, nodes));
+            let make = |own| makes_one(track, (&inside, own), &heard, (x, y), by, (song, nodes));
+            let (mut clip, mut lost) = make(own);
+            let has_it = |clip: &Option<NewClip>| {
+                has_notes && there == curves_of(clip.as_ref(), (at, until))
+            };
+            let mut is_there = has_it(&clip);
+            if !is_there && !mixed.is_empty() {
+                (clip, lost) = make(mixed);
+                is_there = has_it(&clip);
+            }
             for (node, setting) in lost {
                 let left = (Some(track), node, setting);
                 if !self.left_out.contains(&left) {
                     self.left_out.push(left);
                 }
             }
-            if has_notes && there == curves_of(clip.as_ref(), (at, until)) {
+            if is_there {
+                stays_in(&clips_there, in_clips);
                 continue; // and what more was heard can't be kept
+            }
+            for which in in_these {
+                in_clips.entry(which.clone()).or_default().push(part);
             }
             let (at, until) = (Ticks(at), Ticks(until));
             let ranges = self.over.entry(track).or_default();
@@ -151,7 +178,7 @@ impl Keep {
 
     pub(super) fn says_what_it_replaces(&mut self, song: &Records) {
         for (track, ranges) in &self.over {
-            for clip in timeline(song, *track) {
+            for clip in on_the_timeline(song, *track) {
                 let hits = ranges.iter();
                 let hits = hits.filter(|(from, until)| from.0 < clip.until && until.0 > clip.at);
                 let gone = hits.map(|(from, until)| until.0.min(clip.until) - from.0.max(clip.at));

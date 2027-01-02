@@ -1,4 +1,5 @@
 //! What an agent wants to hear: some bars, rows or clips of the grid, or one note through a track.
+use super::listed::Listed;
 use crate::Refusal;
 use crate::about::{few, in_order, listed, shown_name, time_in, track_of};
 use crate::cue::nothing_in;
@@ -12,8 +13,8 @@ use time::Ticks;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
     Bars(Bars),
-    /// What's playing now, of these tracks. None of them means all that's heard.
-    Now(Vec<Id>),
+    /// What's playing now, of these tracks. None of them means all that's heard. And which of them get a line.
+    Now(Vec<Id>, Listed),
     Grid(Grid),
     Note(Note),
     /// A sample by itself, slice by slice.
@@ -41,6 +42,8 @@ pub struct Bars {
     pub bars: (i64, i64),
     /// None of them means the whole mix.
     pub tracks: Vec<Id>,
+    /// Which tracks get a line. Only `main` in `what` makes it fewer than those that are measured.
+    pub listed: Listed,
     /// The loudness to find the limiter's push for, in LUFS.
     pub aim: Option<f64>,
 }
@@ -77,7 +80,9 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
         }
         if let Some(with) = match note {
             true => Some("note"),
-            false => (!what.is_empty()).then_some("what"),
+            // With `main` it's the whole mix all the same.
+            false => (!what.is_empty() && !what.iter().any(|name| is_main(names, name)))
+                .then_some("what"),
         } {
             let wrong = format!(r#""aim" is for the whole mix, so it can't go with "{with}""#);
             return Err(Refusal::new(wrong, "Leave one of them out"));
@@ -122,19 +127,18 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
                     return Err(Refusal::new(wrong, "Leave them out"));
                 }
                 let track = track(names, name)?;
-                if track == Id::MAIN {
-                    return Err(whole_mix(names));
-                }
                 if !tracks.contains(&track) {
                     tracks.push(track);
                 }
             }
+            let (tracks, listed) = the_mix_or_tracks(tracks);
             let bars = (names.bars().bar(from), names.bars().bar(Ticks(to.0 - 1)));
             Ok(Asked::Bars(Bars {
                 from,
                 to,
                 bars,
                 tracks,
+                listed,
                 aim: text("aim").map(|aim| loudness(names, aim)).transpose()?,
             }))
         }
@@ -165,6 +169,19 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
             Ok(Asked::Note(Note { track, note }))
         }
     }
+}
+
+fn is_main(names: &Names, name: &str) -> bool {
+    is_track(names, name) && track(names, name).is_ok_and(|track| track == Id::MAIN)
+}
+
+/// With `main` among them it's the whole mix, and the others are only those that get a line.
+fn the_mix_or_tracks(mut tracks: Vec<Id>) -> (Vec<Id>, Listed) {
+    if !tracks.contains(&Id::MAIN) {
+        return (tracks, Listed::All);
+    }
+    tracks.retain(|track| *track != Id::MAIN);
+    (vec![], Listed::Named(tracks))
 }
 
 fn whole_mix(names: &Names) -> Refusal {
@@ -325,6 +342,7 @@ fn bars_of_a_player(
         to,
         bars,
         tracks: vec![],
+        listed: Listed::All,
         aim: None,
     }))
 }
@@ -378,11 +396,12 @@ pub fn grid(names: &Names, what: &[&str]) -> Result<Asked, Refusal> {
             }
         }
     }
+    if clips.is_empty() {
+        let (tracks, listed) = the_mix_or_tracks(tracks);
+        return Ok(Asked::Now(tracks, listed));
+    }
     if tracks.contains(&Id::MAIN) {
         return Err(whole_mix(names));
-    }
-    if clips.is_empty() {
-        return Ok(Asked::Now(tracks));
     }
     let owner = |clip: Id| records.get(clip).and_then(|clip| clip.owner());
     if let Some(&track) = tracks.first() {
@@ -418,20 +437,15 @@ pub fn grid(names: &Names, what: &[&str]) -> Result<Asked, Refusal> {
     }))
 }
 
-/// The bars from the first to the end of the last clip, such as `1-96`. Nothing for an empty timeline.
+/// The bars from the first to the song's end, such as `1-96`. Nothing for an empty timeline.
 fn whole_song(names: &Names) -> Option<String> {
     Some(written(1, last_bar(names.records, names.bars())?))
 }
 
-/// The bar in which the last clip ends. Nothing for an empty timeline.
+/// The bar in which the song ends. Nothing for an empty timeline.
 pub fn last_bar(records: &Records, bars: &places::Bars) -> Option<i64> {
-    let clips = records.of(Kind::Clip);
-    let ends = clips.filter_map(|(id, _)| {
-        let time = |field| time_in(records, id, field);
-        Some(time("at")?.0 + time("for")?.0)
-    });
-    let end = ends.max()?;
-    Some(bars.bar(Ticks(end - 1)))
+    let end = records.last_clip_ends().and(records.ends_at())?;
+    Some(bars.bar(Ticks(end.0 - 1)))
 }
 
 /// `-9 LUFS`, a plain `-9`, or `song` for the song's aim. It takes what `song.aim` takes.
@@ -543,6 +557,7 @@ mod tests {
                 to: bar(5),
                 bars: (3, 4),
                 tracks,
+                listed: Listed::All,
                 aim: None,
             })
         };
@@ -550,6 +565,23 @@ mod tests {
         assert_eq!(read(json!({"bars": "3-4", "what": []})), Ok(some(vec![])));
         let twice = json!({"bars": "3-4", "what": ["Bass", "bass"]});
         assert_eq!(read(twice), Ok(some(vec![small.bass])));
+        // With `main` it's the whole mix, and the others only say which get a line.
+        for (what, named) in [
+            (json!(["main"]), vec![]),
+            (json!(["bass", "Master"]), vec![small.bass]),
+        ] {
+            let Ok(Asked::Bars(bars)) = read(json!({"bars": "3-4", "what": what})) else {
+                panic!("it's bars");
+            };
+            assert_eq!(
+                (bars.tracks, bars.listed),
+                (vec![], Listed::Named(named.clone()))
+            );
+            let now = Asked::Now(vec![], Listed::Named(named));
+            assert_eq!(read(json!({"what": what})), Ok(now));
+        }
+        let aimed = read(json!({"bars": "3-4", "what": ["main"], "aim": "-9"}));
+        assert!(matches!(aimed, Ok(Asked::Bars(Bars { aim: Some(_), .. }))));
     }
 
     /// dawai refuses to add a second thing of one name, but a song can come to have them.
@@ -579,9 +611,9 @@ mod tests {
         let small = small();
         let names = Names::new(small.made.song().records());
         let read = |fields: Value| read(&names, fields.as_object().unwrap());
-        assert_eq!(read(json!({})), Ok(Asked::Now(vec![])));
+        assert_eq!(read(json!({})), Ok(Asked::Now(vec![], Listed::All)));
         let bass = json!({"what": ["bass", "Bass"]});
-        assert_eq!(read(bass), Ok(Asked::Now(vec![small.bass])));
+        assert_eq!(read(bass), Ok(Asked::Now(vec![small.bass], Listed::All)));
     }
 
     #[test]
@@ -605,7 +637,7 @@ mod tests {
         let one = r#"A note goes through one track. Use "what": ["bass"]."#;
         for (fields, want) in [
             (
-                json!({"what": ["main"]}),
+                json!({"what": ["main", "Row 1"]}),
                 r#"Master is the whole mix. Leave "what" out to hear it."#,
             ),
             (
@@ -621,10 +653,6 @@ mod tests {
             (
                 json!({"note": "C2 loud", "what": ["bass"]}),
                 r#""C2 loud" isn't a note. Use pitch, length in beats and velocity: "C2 2 v100"."#,
-            ),
-            (
-                json!({"bars": "1", "what": ["Master"]}),
-                r#"Master is the whole mix. Leave "what" out to hear it."#,
             ),
             (
                 json!({"bars": "1", "what": ["bass/answer"]}),
@@ -706,6 +734,7 @@ mod tests {
             to: bar(last + 1),
             bars: (first, last),
             tracks: vec![],
+            listed: Listed::All,
             aim: None,
         };
         for (text, first, last) in [("17-24", 17, 24), ("2-17", 2, 17)] {

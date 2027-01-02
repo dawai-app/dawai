@@ -10,6 +10,8 @@ use std::collections::BTreeSet;
 
 mod everything;
 mod keeps_up;
+mod now;
+mod same_notes;
 #[cfg(debug_assertions)]
 mod stays_fast;
 mod still_heard;
@@ -67,11 +69,10 @@ fn read_with(
         cant_save: None,
         busy: None,
         tries: None,
+        versions: None,
         stage: &made.stage,
         is_playing,
-        is_silent: false,
         volume: None,
-        would_be_heard: false,
         while_playing,
         failed: &[],
         not_loaded: &[],
@@ -354,11 +355,10 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
             cant_save: None,
             busy: None,
             tries: None,
+            versions: None,
             stage: &desk.song.made.stage,
             is_playing: false,
-            is_silent: false,
             volume: None,
-            would_be_heard: false,
             while_playing: true,
             failed: &[],
             not_loaded: &[],
@@ -405,11 +405,10 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         cant_save: None,
         busy: None,
         tries: None,
+        versions: None,
         stage: &made.stage,
         is_playing: false,
-        is_silent: false,
         volume: None,
-        would_be_heard: false,
         while_playing: true,
         failed: &[],
         not_loaded: &[],
@@ -457,6 +456,28 @@ fn five_hundred_changes_are_all_told_in_the_end() {
     assert_eq!(told, all);
 }
 
+/// Where Play begins is said once the song stands somewhere else, and whose marker that is.
+#[test]
+fn where_play_would_start_is_the_persons_play_marker() {
+    let mut desk = desk();
+    let line = |desk: &mut Desk| {
+        let outline = desk.look(&[]);
+        let line = outline.lines().nth(1).unwrap();
+        line.split(" Its last clip").next().unwrap().to_string()
+    };
+    assert_eq!(line(&mut desk), "Not playing. It would start at 1|1.");
+    let bar = |bar: i64| Ticks((bar - 1) * 3_840);
+    desk.song.made.stage.moves_the_play_marker(bar(5));
+    let says = "Not playing. It stands at 1|1, and would start at 5|1, the person's play marker.";
+    assert_eq!(line(&mut desk), says);
+    desk.song.made.stage.jump(bar(5));
+    assert_eq!(line(&mut desk), "Not playing. It would start at 5|1.");
+    // After the end it's the song's start, and that isn't where the marker is.
+    desk.song.made.stage.moves_the_play_marker(bar(30));
+    let says = "Not playing. It stands at 5|1, and would start at 1|1.";
+    assert_eq!(line(&mut desk), says);
+}
+
 #[test]
 fn what_is_waiting_to_land() {
     let mut desk = desk();
@@ -477,6 +498,24 @@ fn what_is_waiting_to_land() {
     assert!(desk.look(&["waiting"]).contains(&says));
     desk.song.made.stage.play_to(4 * 48_000 + 32);
     assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
+}
+
+#[test]
+fn what_waits_for_a_bar_after_the_end_says_so() {
+    let mut desk = desk();
+    let filter = desk.song.filter;
+    let stage = &mut desk.song.made.stage;
+    stage.play();
+    stage.play_to(48_000);
+    desk.playing = true;
+    let step = Step::set(filter, "set.cutoff", 400.0);
+    let ask = Ask::agent(by("me")).at(When::AtBar(12));
+    let number = stage.edit(vec![step], ask).unwrap().unwrap().number;
+    let says = format!(
+        "#{number} me (you): changed Bass Cutoff from 1000 Hz to 400 Hz, bar 12, after the song's end"
+    );
+    let said = desk.look(&["waiting"]);
+    assert!(said.contains(&says), "{said}");
 }
 
 /// Changes a setting that nothing moves, to land at bar 3.
@@ -571,7 +610,7 @@ fn what_waits_for_a_recording_is_listed_though_it_is_undone_for_later() {
     let text = desk.look(&["waiting"]);
     let is_held = |line: &str| {
         line.starts_with(&format!("#{edit} "))
-            && line.contains(", waiting for a recording to load, undone by #")
+            && line.contains(", waiting for a sample to load, undone by #")
     };
     assert!(text.lines().any(is_held), "{text}");
 }
@@ -610,11 +649,10 @@ fn samples_that_cant_be_heard_say_why() {
             cant_save: None,
             busy: None,
             tries: None,
+            versions: None,
             stage,
             is_playing: false,
-            is_silent: false,
             volume: None,
-            would_be_heard: false,
             while_playing: true,
             failed: &[],
             not_loaded,
@@ -633,17 +671,17 @@ fn samples_that_cant_be_heard_say_why() {
     };
     let ask =
         " Ask the person where the file is, and bring it in again: see \"sound file\" in find.\n";
-    let some = "\nThese recordings can't be heard: break (missing), pad (can't be read) and long (doesn't fit in memory).";
+    let some = "\nThese samples can't be heard: break (missing), pad (can't be read) and long (doesn't fit in memory).";
     let text = look(&all, &[]);
     assert!(
         text.contains(&format!("{some}{ask}Still loading: vocal.\n")),
         "{text}"
     );
     let text = look(&all[..1], &[]);
-    let one = "\nThe recording break can't be heard: it's missing.";
+    let one = "\nThe sample break can't be heard: it's missing.";
     assert!(text.contains(&format!("{one}{ask}")), "{text}");
     let text = look(&all[1..2], &[]);
-    let one = "\nThe recording pad can't be heard: it can't be read.\n";
+    let one = "\nThe sample pad can't be heard: it can't be read.\n";
     assert!(text.contains(one), "{text}");
     let text = look(&[], &[]);
     assert!(!text.contains("can't be heard") && !text.contains("loading"));
@@ -773,16 +811,17 @@ fn large(tracks: usize, clips: usize, notes: usize) -> Made {
         let id = made.track(&format!("Track {track}"), track as f64);
         made.bass(id);
         let mut steps = vec![];
-        for clip in 0..clips {
+        for nth in 0..clips {
             let long = 32.0;
-            let clip = made.clip(id, &format!("Part {clip}"), clip as f64 * long, long, long);
+            let clip = made.clip(id, &format!("Part {nth}"), nth as f64 * long, long, long);
             for note in 0..notes {
                 let id = made.stage.make_steps(|song| song.new_id(Kind::Note));
                 let at = note as f64 * long / notes as f64;
                 let fields = [
                     ("in", clip.into()),
                     ("at", quarters(at)),
-                    ("pitch", (36 + note as i64 % 24).into()),
+                    // Each clip has notes of its own: the same ones would stand in a reply once.
+                    ("pitch", (36 + (note + nth) as i64 % 24).into()),
                     ("len", quarters(0.25)),
                     ("vel", 96i64.into()),
                 ];
@@ -813,7 +852,7 @@ fn a_long_outline_leaves_out_clips_first() {
 
 #[test]
 fn an_outline_that_is_still_too_long_names_the_rest() {
-    let made = large(100, 0, 0);
+    let made = large(200, 0, 0);
     let mut seen = Seen::from_now(made.song());
     let outline = read_song(&made, &mut seen, false, &[], None).unwrap();
     let shown = outline.matches(": level 0 dB").count();
@@ -983,11 +1022,13 @@ fn an_undo_has_the_numbers_of_what_it_undid() {
     let gone = stage.undo(one, robin()).unwrap().number;
     let said = desk.look(&[]);
     let all = format!("3 changes, the first #{first} and the last #{last}: ");
-    let words = "changed Bass Level from 0 dB to -6 dB";
+    let words = "changed Bass's level from 0 dB to -6 dB";
     for line in [
         format!("\n#{undo} Robin: undid {all}{words}"),
         format!("\n#{back} Robin: brought back {all}{words}"),
-        format!("\n#{gone} Robin: undid #{one}: changed Bass Level from -6 dB to 0 dB"),
+        format!(
+            "\n#{gone} Robin: undid #{one}: changed Bass's level from -6 dB to 0 dB. Bass.level: 0 dB → -6 dB"
+        ),
     ] {
         assert!(said.contains(&line), "{line}\n\n{said}");
     }
@@ -1066,11 +1107,10 @@ fn it_says_which_nodes_failed_and_why() {
             cant_save: None,
             busy: None,
             tries: None,
+            versions: None,
             stage: &desk.song.made.stage,
             is_playing: true,
-            is_silent: false,
             volume: None,
-            would_be_heard: false,
             while_playing: true,
             failed: &failed,
             not_loaded: &[],
@@ -1111,32 +1151,31 @@ fn it_says_which_nodes_failed_and_why() {
     assert_eq!(says.matches(part).count(), 1, "{says}");
 }
 
-/// Whether anyone can have heard its last change: only bars that were played with the sound on count.
+/// Whether anyone can have heard its last change: only whole bars that were played count.
 #[test]
 fn it_says_which_bars_were_played_since_the_agents_last_change() {
     let mut desk = desk();
     let line = |desk: &mut Desk| {
         let text = desk.look(&[]);
         let third = text.lines().nth(2).unwrap().to_string();
-        third.contains("with the sound on").then_some(third)
+        third.starts_with("Since your last change").then_some(third)
     };
     assert_eq!(line(&mut desk), None, "it has changed nothing");
     let (filter, made) = (desk.song.filter, &mut desk.song.made);
     let number = made.set(filter, "set.cutoff", 400.0, "me");
     let says = format!("Since your last change, #{number}, ");
-    let none = says.clone() + "no whole bar has been played with the sound on.";
+    let none = says.clone() + "no whole bar has been played.";
     assert_eq!(line(&mut desk), Some(none.clone()));
 
     let stage = &mut desk.song.made.stage;
     stage.play();
-    stage.play_to(2 * 96_000);
-    assert_eq!(line(&mut desk), Some(none), "it was silent");
+    stage.play_to(48_000);
+    assert_eq!(line(&mut desk), Some(none), "half a bar");
     let stage = &mut desk.song.made.stage;
-    stage.sound_goes(stage.now().running, true);
-    stage.play_to(5 * 96_000);
-    let bars = says + "these bars were played with the sound on: 3-5.";
+    stage.play_to(3 * 96_000);
+    let bars = says + "these bars were played: 1-3.";
     assert_eq!(line(&mut desk), Some(bars));
-    assert!(!desk.look(&["bass"]).contains("with the sound on"));
+    assert!(!desk.look(&["bass"]).contains("Since your last change"));
 
     // It's told first that the player couldn't take it, and what played was without it.
     let stage = &desk.song.made.stage;
@@ -1144,11 +1183,10 @@ fn it_says_which_bars_were_played_since_the_agents_last_change() {
         cant_save: None,
         busy: None,
         tries: None,
+        versions: None,
         stage,
         is_playing: true,
-        is_silent: false,
         volume: None,
-        would_be_heard: false,
         while_playing: true,
         failed: &[],
         not_loaded: &[],
@@ -1176,11 +1214,10 @@ fn volume_has_a_line_of_its_own_at_the_top() {
             cant_save: None,
             busy: None,
             tries: None,
+            versions: None,
             stage: &made.stage,
             is_playing: false,
-            is_silent: false,
             volume,
-            would_be_heard: false,
             while_playing: true,
             failed: &[],
             not_loaded: &[],

@@ -55,6 +55,7 @@ impl Song {
                 (Kind::Tempo | Kind::Signature, _) => true,
                 (Kind::Section, Fact::Set { field, .. }) => field.is("at"),
                 (Kind::Section, _) => true,
+                (Kind::Song, Fact::Set { field, .. }) => field.is("end"),
                 (Kind::Clip, Fact::Set { field, .. }) => field.is("at") || field.is("for"),
                 // One in the grid has no place.
                 (Kind::Clip, Fact::Made(_, clip) | Fact::Gone(_, clip)) => clip.get("at").is_some(),

@@ -4,12 +4,17 @@ use crate::kept::Kept;
 use crate::out::{Out, sides};
 use crate::place::Start;
 use crate::plan::{CableId, NodeId};
+use crate::readings::Readings;
 use crate::ready::Ready;
 use crate::remote::{Failed, Remote};
+use kit::describe::Setting;
 use kit::{BLOCK, Stereo};
 
 /// The longest piece it hands over at once.
 const PIECE: usize = 512;
+
+/// The least and the most of a number in one block. Which number, is its place in what [`Render::read`] gave.
+pub type InBlock = (usize, [f32; 2]);
 
 /// A plan that's played piece by piece, as whoever has it asks for them. So it can wait between two, or be dropped.
 ///
@@ -23,6 +28,12 @@ pub struct Render {
     pieces: Vec<Vec<[f32; 2]>>,
     /// How much of the last block has been handed over.
     handed: usize,
+    /// What the plan's nodes show. The player only gets it once somebody wants to read some of it.
+    readings: Readings,
+    /// Which of those are read, each with the place of its first number.
+    reads: Vec<(usize, usize)>,
+    /// What they showed in the blocks of the last piece.
+    read: Vec<InBlock>,
 }
 
 /// One place that's listened to.
@@ -60,6 +71,7 @@ impl Render {
         let found: Vec<(usize, usize)> = found.collect::<Result<_, _>>()?;
         // Whoever wants to know how loud something is, listens to its sound.
         ready.levels = [].into();
+        let readings = std::mem::replace(&mut ready.readings, [].into());
         if let Some(cable) = shut.iter().find(|cable| ready.gate(**cable).is_none()) {
             return Err(format!(
                 "cable {} doesn't take sound from one track to another, so it can't be shut",
@@ -87,6 +99,9 @@ impl Render {
             pieces: places.iter().map(|_| Vec::with_capacity(PIECE)).collect(),
             places: places.into_iter().map(listens).collect(),
             handed: BLOCK,
+            readings,
+            reads: vec![],
+            read: vec![],
         };
         render.skip(latest);
         Ok(render)
@@ -99,12 +114,42 @@ impl Render {
         }
     }
 
+    /// From the next block on, [`next_read`](Self::next_read) also gives the numbers that these nodes show, and no other's. It says
+    /// which numbers those are. So whoever has something to skip does that first. A node that shows nothing or isn't in the plan has
+    /// none. It changes nothing in the sound.
+    pub fn read(&mut self, nodes: &[NodeId]) -> Vec<(NodeId, &'static Setting)> {
+        let mut numbers = vec![];
+        self.reads.clear();
+        for (at, one) in self.readings.iter().enumerate() {
+            let is_read = nodes.contains(&one.node()) && !one.shows().is_empty();
+            one.want(is_read);
+            if is_read {
+                self.reads.push((at, numbers.len()));
+                numbers.extend(one.shows().iter().map(|show| (one.node(), show)));
+            }
+        }
+        self.player.ready.readings = match numbers.is_empty() {
+            true => [].into(),
+            false => self.readings.clone(),
+        };
+        self.read = Vec::with_capacity(PIECE.div_ceil(BLOCK) * numbers.len());
+        numbers
+    }
+
     /// The next samples, at most so many: what goes to the speakers first, and then what each place gave, in the order they
     /// were asked for. They're all from the same moment and equally long, and never more than 512. None if none are asked
     /// for. It reserves no memory. They can be changed where they are, such as to fade them.
     pub fn next(&mut self, most: usize) -> &mut [Vec<[f32; 2]>] {
+        self.next_read(most).0
+    }
+
+    /// The same, and what the nodes that are [`read`](Self::read) showed in each block that was played for it. A block counts if
+    /// sound went through the node: what came into it or went out of it was over -60 dB. In a Notes box a voice counts while it
+    /// plays. That's when the node ran, which can be a few ms before it's heard, by what later ones delay.
+    pub fn next_read(&mut self, most: usize) -> (&mut [Vec<[f32; 2]>], &[InBlock]) {
         let much = most.min(PIECE);
         self.pieces.iter_mut().for_each(Vec::clear);
+        self.read.clear();
         let mut left = much;
         while left > 0 {
             if self.handed == BLOCK {
@@ -119,11 +164,14 @@ impl Render {
             self.handed += now;
             left -= now;
         }
-        &mut self.pieces
+        (&mut self.pieces, &self.read)
     }
 
     fn block(&mut self) {
         self.player.block();
+        for &(at, first) in &self.reads {
+            self.readings[at].take_block(|i, span| self.read.push((first + i, span)));
+        }
         for place in &mut self.places {
             match place.out.map(|out| &self.player.ready.outs[out]) {
                 None => place.kept.push(&self.player.sound),

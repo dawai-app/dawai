@@ -1,4 +1,4 @@
-//! `project`: which songs there are, and opening, making or copying one.
+//! `project`: which songs there are, and opening, making or copying one. Also exporting it, and saving a rack of it.
 //!
 //! The rules are in `songs`, because they're the person's too. Here is when an agent may do it, and what it's told.
 use crate::mcp::Turns;
@@ -9,11 +9,14 @@ use song::Who;
 use std::time::Instant;
 
 mod export;
+mod save_rack;
 mod stems;
 #[cfg(test)]
 mod tests;
+mod version;
 
 pub use export::{NoExport, WantsExport, begin_export};
+pub use save_rack::{RackSaved, SavesRack};
 
 /// How many characters of songs `list` names, so that what comes after them fits in a reply too.
 const MOST_LISTED: usize = 6_000;
@@ -90,6 +93,8 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         "export" => return export::export(turns, false),
         "stems" => return export::export(turns, true),
         "cancel" => return export::cancel(turns),
+        "save rack" => return save_rack::save_rack(turns),
+        "version" => return version::version(turns),
         _ => return list(turns),
     };
     let name = turns.fields.get("name").and_then(Value::as_str);
@@ -111,7 +116,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         ),
     };
     let mut said = format!(
-        "{what} It isn't playing, and it's silent until the person presses Play. `look` shows it.\nBefore it, {before:?} was open. Everything in it is saved."
+        "{what} It isn't playing. `look` shows it.\nBefore it, {before:?} was open. Everything in it is saved."
     );
     if went.others.iter().any(|one| one != PERSON) {
         said += "\nAgents that were here are told in their next reply.";
@@ -182,10 +187,10 @@ fn others(call: &Call) -> Vec<String> {
 /// Whether this agent may have another song opened now. Gives who else is here.
 fn may_swap(call: &Call) -> Result<Vec<String>, Refusal> {
     // Also with `anyway`, or the music would stop on whoever is listening.
-    if call.dawai.playback().is_playing && call.dawai.is_wanted() {
+    if call.dawai.playback().is_playing {
         return Err(Refusal::new(
-            "The person is listening to this song, and it would stop",
-            "Ask them to press Pause first",
+            "This song is playing, and it would stop",
+            "Ask the person first. If they agree, stop it with `cue` and {\"stop\": true}, and then try again",
         ));
     }
     let others = others(call);

@@ -1,17 +1,99 @@
-//! Puts another node in a node's place, or another instrument or ready-made sound on a track. The song keeps what still fits;
+//! Puts another node in a node's place, or another instrument, ready-made sound or saved rack on a track. The song keeps what still fits;
 //! here are the words around that, and what an agent could ask that the song would only refuse in its own.
 use super::add::{Role, all_that_are, fill, kind_of, ready_sound, role, settings, within};
 use super::remove::what_moved_it;
 use super::step::{Fields, maybe, needed, only, with_article};
-use super::{Making, from_draft};
-use crate::Refusal;
+use super::{Found, Making, from_draft, saved};
 use crate::about::{capital, few, info, kind_name, listed, track_of};
+use crate::find::folders::in_quotes;
 use crate::look::values::Reading;
 use crate::names::Thing;
 use crate::places::{Rows, plain};
+use crate::slow::{self, Waits};
+use crate::{Call, Refusal};
 use song::{Id, Kind, NodeInfo, Record, Step, Swap, SwapInstrument, Value, Went};
-use stage::levels;
+use stage::levels::{self, Measured, Measuring};
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+
+/// How long an agent waits at most until the old sound is measured.
+const MEASURES: Duration = Duration::from_secs(10);
+
+/// A swap of a track's instrument whose effects don't tell how much they take away.
+pub(crate) struct ToMeasure {
+    pub step: usize,
+    track: Id,
+    /// What the steps before it came to.
+    before: Vec<Step>,
+    of: Vec<Id>,
+}
+
+/// What came of that.
+pub(crate) struct OldMeasured {
+    step: usize,
+    its: Measured,
+}
+
+impl OldMeasured {
+    pub fn new(step: usize, its: Measured) -> OldMeasured {
+        OldMeasured { step, its }
+    }
+}
+
+/// Everything that was measured for this step, the last one at the end.
+fn measured<'a>(making: &Making<'a>) -> impl DoubleEndedIterator<Item = &'a Measured> {
+    let (found, step): (&'a [Found], usize) = (making.found, making.step);
+    found.iter().filter_map(move |one| match one {
+        Found::Old(one) if one.step == step => Some(&one.its),
+        _ => None,
+    })
+}
+
+/// What has to be measured before this step. In a try nothing is: there it's [a guess](levels::Old::is_a_guess). What's written
+/// wrong is left to the step itself.
+pub fn wants(making: &Making, fields: &Fields) -> Option<ToMeasure> {
+    if making.is_tried || saved::is_given(fields, "saved") {
+        return None;
+    }
+    let named = maybe(fields, "swap").ok()??;
+    let Thing { id: track, part } = making.reading().names.find(named).ok()?;
+    if part.is_some() || track.kind() != Kind::Track {
+        return None;
+    }
+    let of = levels::untold(making.records(), track);
+    // If somebody changed those effects meanwhile, it's measured once more.
+    let is_known = measured(making).any(|its| its.of == of) || measured(making).count() > 1;
+    (!of.is_empty() && !is_known).then(|| ToMeasure {
+        step: making.step,
+        track,
+        before: making.draft.steps().to_vec(),
+        of,
+    })
+}
+
+pub(crate) fn measures(call: &mut Call, found: Vec<Found>, wanted: ToMeasure) -> Waits {
+    let ToMeasure {
+        step,
+        track,
+        before,
+        of,
+    } = wanted;
+    let until = Instant::now() + MEASURES;
+    let measuring = call.dawai.measures_old(track, &before, until);
+    // Nobody tells this one anything, so it isn't measured.
+    let measuring = measuring.unwrap_or_else(|| Measuring::new(of, until).1);
+    slow::measures(found, step, measuring)
+}
+
+/// The sentence for when how loud the old one was is only a guess.
+fn may_be_quieter(old: &levels::Old, name: &str) -> String {
+    match old.is_a_guess() {
+        true => format!(
+            ". How much the effects in the old box took away couldn't be measured, so {name} may be quieter than it was"
+        ),
+        false => String::new(),
+    }
+}
 
 const SWAP: &str = "Use {\"swap\": \"bass/filter\", \"is\": \"stutter\"}";
 
@@ -19,7 +101,7 @@ pub fn swap(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     only(
         fields,
         "swap",
-        &["swap", "is", "sound", "name", "set", "inside"],
+        &["swap", "is", "sound", "saved", "name", "set", "inside"],
     )?;
     let id = {
         let reading = draft.reading();
@@ -31,8 +113,15 @@ pub fn swap(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
         }
         id
     };
-    let has_sound = fields.get("sound").is_some_and(|sound| !sound.is_null());
+    let has_sound = saved::is_given(fields, "sound");
+    let is_saved = saved::is_given(fields, "saved");
     match id.kind() {
+        Kind::Track if is_saved => with_saved(draft, fields, id),
+        _ if is_saved => {
+            let wrong = "A \"saved\" rack takes the place of a track's whole instrument";
+            let fix = "Name the track in \"swap\". To put it behind this, use {\"add\": \"rack\"} with \"after\"";
+            Err(Refusal::new(wrong, fix))
+        }
         Kind::Track if has_sound => with_sound(draft, fields, id),
         _ if has_sound => {
             let wrong = "A ready-made \"sound\" takes the place of a track's whole instrument";
@@ -298,9 +387,9 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
         .and_then(|was| levels::Level::of(song, id, was, &swap.is));
     let before = draft.draft.steps().len();
     let added = from_draft(draft, |draft| draft.swap(swap))?;
-    let new_level = match level {
+    let (new_level, less_lift) = match level {
         Some(level) => made_as_loud(draft, id, &level)?,
-        None => None,
+        None => (None, false),
     };
     if let Some(set) = set {
         settings(draft, id, set)?;
@@ -342,16 +431,19 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
             ));
         }
     }
+    if less_lift {
+        says.push_str(". What lifts its level lifts it less now, so it's no louder than before");
+    }
     Ok(says)
 }
 
-/// Sets the level a source has in another's place. Gives how many points of its curves moved with it, or nothing if it's
-/// as loud as it would have been anyway.
+/// Sets the level a source has in another's place. Gives how many points of its curves moved with it, or nothing if its level
+/// is what it would have been anyway. And whether what lifts it lifts it less now.
 fn made_as_loud(
     draft: &mut Making,
     node: Id,
     level: &levels::Level,
-) -> Result<Option<usize>, Refusal> {
+) -> Result<(Option<usize>, bool), Refusal> {
     let song = draft.records();
     let set = song
         .value(node, "set.level")
@@ -360,10 +452,10 @@ fn made_as_loud(
         .and_then(|kind| kind.setting("level"))
         .and_then(|level| level.start.as_ref()?.number());
     let would_be = set.or(start);
-    let points = from_draft(draft, |draft| level.put(draft, node))?;
+    let levels::Moved { points, less_lift } = from_draft(draft, |draft| level.put(draft, node))?;
     let is = draft.records().value(node, "set.level");
     let same = is.and_then(|level| level.number()) == would_be;
-    Ok((points > 0 || !same).then_some(points))
+    Ok(((points > 0 || !same).then_some(points), less_lift))
 }
 
 /// A cable that moves a setting, with the names at both ends while they're still there.
@@ -480,14 +572,14 @@ impl Before {
 fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
     if let Some(other) = ["is", "name", "set", "inside"]
         .into_iter()
-        .find(|field| fields.get(*field).is_some_and(|value| !value.is_null()))
+        .find(|field| saved::is_given(fields, field))
     {
         let wrong = format!("A ready-made sound comes as it is, so it can't have \"{other}\"");
         let fix = format!("Leave \"{other}\" out. Change what's in the sound in a later step");
         return Err(Refusal::new(wrong, fix));
     }
-    let ready = draft.ready;
-    let sound = ready_sound(ready, maybe(fields, "sound")?.unwrap_or_default())?;
+    let shelf = draft.shelf;
+    let sound = ready_sound(&shelf.ready, maybe(fields, "sound")?.unwrap_or_default())?;
     from_draft(draft, |draft| draft.takes_sources(track))?;
     let (on, before) = {
         let reading = draft.reading();
@@ -495,7 +587,7 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         (on, Before::of(&reading, track))
     };
     // It's asked while the old one is still there.
-    let old = levels::Old::of(draft.records(), track);
+    let old = levels::Old::of(draft.records(), track, measured(draft).next_back());
     let (_, went): (_, Went) = from_draft(draft, |draft| {
         draft.replace_sound(track, |draft| draft.put_sound(sound, track))
     })?;
@@ -512,6 +604,66 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         says.push_str(&format!(
             ". It comes {lowered} dB lower than by itself, as the old one was turned down"
         ));
+    }
+    says.push_str(&may_be_quieter(&old, &sound.name));
+    let rows = Rows::of_track(reading.song, track).said();
+    if !rows.is_empty() {
+        says.push_str(&format!(". Its notes have names: {}", few(&rows)));
+    }
+    Ok(says)
+}
+
+/// A saved rack in place of a track's instrument, as the window's Add does it: no louder than what was heard there.
+fn with_saved(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
+    if let Some(other) = ["is", "sound", "name", "set", "inside"]
+        .into_iter()
+        .find(|field| saved::is_given(fields, field))
+    {
+        let wrong = format!("A saved rack comes as it is, so it can't have \"{other}\"");
+        let fix = format!("Leave \"{other}\" out, and change what's in the rack afterwards");
+        return Err(Refusal::new(wrong, fix));
+    }
+    let (rack, name, measured) = saved::to_swap(draft, track)?;
+    from_draft(draft, |draft| draft.takes_sources(track))?;
+    let (on, before) = {
+        let reading = draft.reading();
+        let on = reading.names.name(track);
+        (on, Before::of(&reading, track))
+    };
+    let stage::Used {
+        rack: new,
+        lower,
+        stayed,
+    } = from_draft(draft, |draft| {
+        stage::use_rack(draft, &rack, track, measured)
+    })?;
+    let reading = draft.reading();
+    let mut says = format!(
+        "{on} has the saved rack {} now: {}, with {} in it",
+        in_quotes(&name),
+        reading.names.with_id(new),
+        saved::in_it(&reading, new)
+    );
+    let all = before.nodes.iter().map(|(id, _)| *id);
+    let went: Vec<Id> = all.filter(|id| reading.song.get(*id).is_none()).collect();
+    says.push_str(&before.gone(&reading, went.iter()));
+    if !stayed.is_empty() {
+        let (stay, them) = match stayed.len() {
+            1 => ("stays", "it"),
+            _ => ("stay", "them"),
+        };
+        let stayed: Vec<String> = stayed.iter().map(|id| reading.names.name(*id)).collect();
+        let stayed = listed(&stayed);
+        says.push_str(&format!(
+            ". {stayed} {stay}, because sound from another track goes through {them}"
+        ));
+    }
+    if lower > 0.0 {
+        says.push_str(&format!(". It's {lower} dB lower than it was saved, "));
+        says.push_str(match measured {
+            Some(_) => "to be no louder than what was there",
+            None => "no louder than a new sound, as there was nothing to measure",
+        });
     }
     let rows = Rows::of_track(reading.song, track).said();
     if !rows.is_empty() {
@@ -544,7 +696,7 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         }
         let name = match maybe(fields, "name")? {
             Some(name) => {
-                names.can_call(None, Some(track), name)?;
+                names.can_call_on(Kind::Node, Some(track), name)?;
                 name.trim().to_string()
             }
             None => names.free(track, &kind_name(kind)),
@@ -559,7 +711,7 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         (swap, on, inside, Before::of(&reading, track))
     };
     // It's asked while the old one is still there.
-    let old = levels::Old::of(draft.records(), track);
+    let old = levels::Old::of(draft.records(), track, measured(draft).next_back());
     let swapped = from_draft(draft, |draft| draft.swap_instrument(swap))?;
     let node = swapped.added.node;
     if let Some(set) = fields.get("set").filter(|set| !set.is_null()) {
@@ -588,6 +740,7 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
     says.push_str(&before.gone(&reading, went));
     if !low.is_empty() {
         says.push_str(&format!(". It begins low: {}", few(&low)));
+        says.push_str(&may_be_quieter(&old, &reading.names.name(node)));
     }
     Ok(says)
 }

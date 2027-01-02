@@ -5,10 +5,12 @@ import { Amount, hinted, Icon, Level, Mute, Solo, trackVars, useMenu } from "../
 import { AddPanel } from "../addnode.tsx";
 import { useConnects } from "../connecting.tsx";
 import { WhereItGoes } from "./goes.tsx";
-import { cancelItem, Goes, saidLeaving, useLeavingMenu } from "../leaving.tsx";
-import { drawn, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Master, type Now, type Song, type Track } from "../model.ts";
+import { cancelItem, Goes, saidLeaving } from "../leaving.tsx";
+import { drawn, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Master, type Now, type Song, type Track, withWhat } from "../model.ts";
 import { nameAloud, TrackName } from "../trackname.tsx";
+import { useNameMenu } from "../trackselect.ts";
 import { lettersOf } from "./letters.ts";
+import { useMasterMenu } from "./mastermenu.ts";
 import { onMaster } from "./onmaster.ts";
 import { Lettered, Send, Sidechains } from "./sends.tsx";
 import { LoudnessButton } from "../loudness.tsx";
@@ -43,9 +45,9 @@ export function Mixer({ song, now, act, selected, device, onPress }: Given & { s
 
 /** A column's name, which opens the track. One that goes can be cancelled from it. */
 function Name({ act, track: t, letter, selected, onPress }: { act: Act; track: Track; letter?: string; selected: boolean; onPress: () => void }) {
-  const { props, menu } = useLeavingMenu(act, t);
+  const { props, menu, press } = useNameMenu(act, t);
   return (<>
-    <button type="button" className="mx-name" data-drop-track={t.id} aria-pressed={selected} aria-label={`${letter ? `${letter}, ` : ""}${nameAloud(t)}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} onClick={onPress} {...props}>
+    <button type="button" className="mx-name" data-drop-track={t.id} aria-pressed={selected} aria-label={`${letter ? `${letter}, ` : ""}${nameAloud(t)}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} onClick={(e) => press(e, onPress)} {...props}>
       <Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered>
     </button>
     {menu}
@@ -60,13 +62,13 @@ function Strip({ song, now, act, track: t, sends, letters, selected, onPress }: 
     return says ? { "data-hint": says, role: "group", "aria-label": says } : {};
   };
   return (
-    <div className={"mx-column mx-strip" + (why ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} style={trackVars(t.colour)}>
+    <div className={"mx-column mx-strip" + (why ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} data-chosen={selected || undefined} style={trackVars(t.colour)}>
       <Name act={act} track={t} letter={letters.get(t.id)} selected={selected} onPress={() => onPress(t.id)} />
       <div className="mx-out">{why ? <Goes track={t} act={act} /> : <WhereItGoes song={song} act={act} track={t} arrow><Sidechains song={song} track={t} onListens={(box) => onPress(t.id, box)} /></WhereItGoes>}</div>
       {sends.map((to) => <div key={to.id} className="mx-send">{!why && <Send song={song} act={act} track={t} to={to} letter={letters.get(to.id)!} amount onOpen={onPress} />}</div>)}
-      <div className="mx-pan" {...still(t.panStill, "pan")}><div inert={t.panStill}><Amount select={`pan:${t.id}`} name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} says={t.panSays} mover={t.panMover} coming={t.panComing} text={t.panText ?? "Centre"} movedBy={t.panBy} back={wayBack(act, t.panBack)} start={0.5} showText={false} onTurn={(v) => act.pan(t.id, v)} onType={typing(t.panRead, (v, exact) => act.pan(t.id, v, exact))} menu={why ? undefined : connects.menu({ track: t.id, setting: "pan" })} /></div></div>
+      <div className="mx-pan" {...still(t.panStill, "pan")}><div inert={t.panStill}><Amount select={`pan:${t.id}`} name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} cabled={t.panCabled} says={t.panSays} mover={t.panMover} coming={t.panComing} text={t.panText ?? "Centre"} movedBy={t.panBy} back={wayBack(act, t.panBack)} start={0.5} round={t.panRound} showText={false} onTurn={(v) => act.pan(t.id, v)} onType={typing(t.panRead, (v, exact) => act.pan(t.id, v, exact))} menu={why ? undefined : connects.menu({ track: t.id, setting: "pan" })} /></div></div>
       <div className="mx-foot">
-        <div {...still(t.levelStill, "level")}><div inert={t.levelStill}><Level select={`level:${t.id}`} name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} coming={t.levelComing} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || reachesNothing(t)} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} onType={typing(t.levelRead, (v, exact) => act.level(t.id, v, exact))} menu={why ? undefined : connects.menu({ track: t.id, setting: "level" })} /></div></div>
+        <div {...still(t.levelStill, "level")}><div inert={t.levelStill}><Level select={`level:${t.id}`} name={`${t.name} level`} value={t.level} start={t.levelStart} round={t.levelRound} at={t.levelAt} cabled={t.levelCabled} says={t.levelSays} mover={t.levelMover} coming={t.levelComing} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || reachesNothing(t)} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} onType={typing(t.levelRead, (v, exact) => act.level(t.id, v, exact))} menu={why ? undefined : connects.menu({ track: t.id, setting: "level" })} /></div></div>
         <div className="mx-two">
           <Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} coming={t.muteComing} cannot={why} onPress={() => act.mute(t.id)} />
           <Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} />
@@ -80,12 +82,13 @@ function Strip({ song, now, act, track: t, sends, letters, selected, onPress }: 
  *  level stands level with the others. Its devices stand beside it. `open`: in Clips, where its name opens and shuts the
  *  panel, whether it's open on Master. */
 export function MasterStrip({ song, now, act, master: m, selected, open, device, onPress }: Given & { master: Master; selected: boolean; open?: boolean; device?: string }) {
-  const connects = useConnects();
+  const connects = useConnects(), named = useMasterMenu(song);
   return (
     <div className="mx-column mx-master" data-drop-track="main">
-      <button type="button" className="mx-name" data-track-name="main" aria-expanded={open} aria-pressed={selected} aria-label="Master: show its sound" onClick={() => onPress("main")}>Master</button>
+      <button type="button" className="mx-name" data-track-name="main" aria-expanded={open} aria-pressed={selected} aria-label="Master: open its panel" onClick={() => onPress("main")} {...named.props}>Master</button>
+      {named.menu}
       {m.muted && <div className="mx-mute"><Mute track="Master" on back={wayBack(act, m.muteBack)} coming={m.muteComing} onPress={() => act.mute("main")} /></div>}
-      <div className="mx-level"><Level select="level:main" name="Master level" value={m.level} at={m.levelAt} says={m.levelSays} mover={m.levelMover} coming={m.levelComing} text={m.levelText} movedBy={m.levelBy} back={wayBack(act, m.levelBack)} meter={now.meter?.("main")} muted={m.muted || m.hushed} clipped={m.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(m.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></div>
+      <div className="mx-level"><Level select="level:main" name="Master level" value={m.level} start={m.levelStart} round={m.levelRound} at={m.levelAt} cabled={m.levelCabled} says={m.levelSays} mover={m.levelMover} coming={m.levelComing} text={m.levelText} movedBy={m.levelBy} back={wayBack(act, m.levelBack)} meter={now.meter?.("main")} muted={m.muted || m.hushed} clipped={m.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(m.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></div>
       <Devices song={song} now={now} act={act} master={m} chosen={device} onPress={(id) => onPress("main", id)} />
     </div>
   );
@@ -124,7 +127,7 @@ function Devices({ song, now, act, master: m, chosen, onPress }: { song: Song; n
         <div ref={list} className="mx-list" role="group" aria-label="Master’s devices" onScroll={measure}>
           {items.map((x) => (
             <button key={x.id} type="button" data-device={x.id} data-holds={x.holds.join(" ")} className={(x.bad ? "bad" : "") + (x.coming ? " coming" : "")} aria-pressed={!!chosen && x.holds.includes(chosen)}
-              aria-label={x.label} {...hinted(x.title, x.label)} onClick={() => onPress(x.id)}>
+              aria-label={x.label} data-some-new={x.someNew} {...hinted(x.title, x.label)} onClick={() => onPress(x.id)}>
               {x.rack && <Icon name="rack" />}<b>{x.name}</b>{x.state && <span>{x.state}</span>}
             </button>
           ))}
@@ -144,5 +147,5 @@ function Devices({ song, now, act, master: m, chosen, onPress }: { song: Song; n
 /** A device that's removed and still heard: looked at, and cancelled. */
 export function Gone({ act, box: { node, leaving } }: { act: Act; box: NonNullable<Master["lingeringBoxes"]>[number] }) {
   const why = whyLeaving({ name: node.name, leaving })!, { props, menu } = useMenu(node.name, [cancelItem(act, leaving)]);
-  return (<><button type="button" className="going" data-hint={why} aria-label={`${node.name}, ${why}`} {...props}><b>{node.name}</b><span>{leaving.words}</span></button>{menu}</>);
+  return (<><button type="button" className="going" data-hint={`${withWhat(node)}. ${why}`} aria-label={`${withWhat(node)}, ${why}`} {...props}><b>{node.name}</b><span>{leaving.words}</span></button>{menu}</>);
 }

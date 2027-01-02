@@ -24,7 +24,12 @@ const pull = async (page: Page, ring: Locator, to: Locator) => {
   const at = await middle(to);
   await page.mouse.move(at.x, at.y, { steps: 6 });
 };
-const graph = () => gallery.open(`view=Clips&pretend=boxes&selected=${ids.bass}&tab=sound`);
+// The panel as high as it goes: an LFO under a device with its picture is below the edge of the usual one.
+const graph = async () => {
+  const opened = await gallery.open(`view=Clips&pretend=boxes&selected=${ids.bass}&tab=sound`);
+  await opened.page.getByRole("slider", { name: "Height of the editor" }).press("End");
+  return opened;
+};
 const ring = (page: Page) => page.locator(`[data-pull="${ids.lfo}"]`);
 const knob = (page: Page, device: string, name: string) => box(page, device).getByRole("slider", { name, exact: true });
 
@@ -56,7 +61,7 @@ test("let go on a device it asks which setting, on nothing the cable is gone, an
   const before = (await asked(page)).length;
   await pull(page, ring(page), box(page, ids.filter).locator(".node > [data-item]"));
   await page.mouse.up();
-  const which = page.getByRole("menu", { name: "What LFO should move on Filter" });
+  const which = page.getByRole("menu", { name: "LFO → Filter" });
   await which.waitFor();
   // The mouse goes on to the menu, and it stays.
   await (await which.getByRole("menuitem").first()).hover();
@@ -125,6 +130,7 @@ test("under a rack's knob too: pulled to a device in its rack it connects, and o
   await pull(page, under, knob(page, inRack.filter, "Cutoff"));
   await barSays(page, "Only knobs in this rack.");
   assert.equal(await page.locator(".knob[data-nogo]").count(), 1, "where it can't go is red");
+  await page.locator(".pick-cable .nogo[visibility=visible]").waitFor();
   await page.mouse.move(0, 0);
   await page.mouse.up();
   await bar(page).waitFor({ state: "detached" });
@@ -176,6 +182,28 @@ test("a device's sound pulled to a device becomes its output, and pulled to a kn
   await answered(page);
   const changed = (await asked(page)).slice(before + added.length);
   assert.ok(changed.some((s) => "remove" in s) && changed.some((s) => "make" in s), "the output moved");
+  assert.equal(await marked(page), 0);
+  assert.deepEqual(faults, []);
+});
+
+test("in a Notes box no Level is offered, a cable to the left goes over, and held at the edge it scrolls the graph", async () => {
+  const { page, faults } = await gallery.open(`view=Sound&pretend=boxes&selected=${ids.bass}`);
+  await page.setViewportSize({ width: 1080, height: 600 });
+  const graph = page.locator(".lane.patch"), along = () => graph.evaluate((e) => e.scrollLeft);
+  const from = page.locator(`[data-pull="${ids.filter}"]`);
+  await from.waitFor({ state: "attached" });
+  await pull(page, from, device(page, ids.saw));
+  // A sampler takes no sound, so nothing is over it: the bar says what to do.
+  await barSays(page, "Output of filter: drop on a device or a knob.");
+  // Round corners, as a finished cable that goes over has; a plain curve has none.
+  await page.waitForFunction(() => document.querySelector("svg.pick-cable path")!.getAttribute("d")!.includes("Q"));
+  const box = (await graph.boundingBox())!;
+  assert.equal(await along(), 0);
+  await page.mouse.move(box.x + box.width - 5, box.y + box.height / 2, { steps: 4 });
+  await page.waitForFunction(() => document.querySelector(".lane.patch")!.scrollLeft > 100);
+  await page.keyboard.press("Escape");
+  await bar(page).waitFor({ state: "detached" });
+  await page.mouse.up();
   assert.equal(await marked(page), 0);
   assert.deepEqual(faults, []);
 });

@@ -9,3 +9,7 @@
 - **After each join with main,** look for new fields of `look::Room` in this crate's tests: it breaks them without a clash.
 - **Moving a tool to another `Tool::` kind** (`src/mcp.rs`): see what others in the queue add for the old kind.
 - **Two changes that each add a help page** join cleanly and don't compile: `FILES` in `src/help.rs` has a fixed length.
+- **The words are close to their limit:** ask the chief architect what goes.
+- **What an agent must have read needs a mark of its own in `Seen`,** as `about` has: news, a refused undo and a refusal's list all count as seen otherwise.
+- **An outline and `now` count as seen only what they list of others' changes,** never a track: a short line shows nothing.
+- **The examples in the help pages** run on `song()` in `crates/dawai/tests/edits/help.rs`: only the tracks made there exist.

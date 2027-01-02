@@ -112,7 +112,7 @@ fn it_starts_at_once_with_the_song_in_it_and_otherwise_goes_there_on_the_next_ba
 }
 
 #[test]
-fn a_jump_outside_turns_it_off_as_it_lands_and_one_inside_does_not() {
+fn a_jump_leaves_it_on_wherever_it_goes() {
     let mut stage = playing(1);
     loops(&mut stage, bars(1, 4), person());
     stage.play_to(100);
@@ -133,18 +133,110 @@ fn a_jump_outside_turns_it_off_as_it_lands_and_one_inside_does_not() {
     assert!(is_on(&stage));
     stage.play_to(10 * SAMPLES);
     assert_eq!(now(&stage).0, 1.0);
+    // Past it the song plays on, and doesn't go round.
     cue(&mut stage, to(9), agent(When::Beat));
-    assert!(!is_on(&stage), "it's on a beat");
     let kept = stage.looping().unwrap();
-    assert_eq!((kept.from, kept.to), (start(1), start(5)));
-    assert_eq!((kept.by.id(), kept.switched_by), ("person", None));
-    // And one click turns it on again, from the next bar.
-    stage.play_to(10 * SAMPLES + 100);
-    loops(&mut stage, Loops::On, person());
-    stage.play_to(11 * SAMPLES);
-    assert_eq!(now(&stage).0, 10.0);
-    stage.play_to(11 * SAMPLES + 1);
+    assert!(kept.is_on && stage.goes_round_now().is_none());
+    assert_eq!(stage.course().goes_round(), None);
+    stage.play_to(20 * SAMPLES + 100);
+    assert_eq!(now(&stage).0.floor(), 19.0);
+    // Asked for once more, it's a jump on the next bar line.
+    loops(&mut stage, bars(1, 4), person());
+    stage.play_to(21 * SAMPLES);
+    assert_eq!(now(&stage).0, 20.0);
+    stage.play_to(21 * SAMPLES + 1);
     assert_eq!(now(&stage).0.floor(), 1.0);
+}
+
+/// The moment `loop` goes by what goes round now, and not by bars that the song only plays towards.
+#[test]
+fn a_loop_that_the_song_still_comes_to_doesnt_count_for_the_moment_loop() {
+    let mut stage = playing(6);
+    loops(&mut stage, bars(6, 7), person());
+    stage.jump(start(3));
+    stage.play_to(100);
+    // So it's the next of every four bars.
+    let top = edit(&mut stage, agent(When::Loop));
+    assert_eq!(lands(&stage, &top), Some((start(5).0, 2 * SAMPLES)));
+    stage.play_to(3 * SAMPLES + 100);
+    let top = edit(&mut stage, agent(When::Loop));
+    assert_eq!(lands(&stage, &top), Some((start(6).0, 5 * SAMPLES)));
+}
+
+#[test]
+fn from_before_it_the_song_plays_into_it_and_goes_round() {
+    let mut stage = playing(5);
+    loops(&mut stage, bars(5, 6), person());
+    stage.jump(start(3));
+    assert!(is_on(&stage) && stage.goes_round_now().is_none());
+    // Nothing goes round yet, so this is for the next of every four bars.
+    stage.play_to(100);
+    let top = edit(&mut stage, agent(When::Loop));
+    assert_eq!(lands(&stage, &top), Some((start(5).0, 2 * SAMPLES)));
+    // What the song never comes to has no moment, and the bars that come are those of the loop.
+    let after = edit(&mut stage, agent(When::AtBar(9)));
+    assert_eq!(lands(&stage, &after), None);
+    let bars: Vec<i64> = next(&stage, 5).iter().map(|bar| bar.0).collect();
+    assert_eq!(bars, [4, 5, 6, 5, 6]);
+    stage.play_to(4 * SAMPLES);
+    assert_eq!(now(&stage), (5.0, 4 * SAMPLES));
+    assert!(stage.goes_round_now().is_some());
+    // Paused and played before it, it's the same.
+    stage.pause();
+    stage.jump(start(4));
+    stage.play();
+    stage.play_to(7 * SAMPLES);
+    assert_eq!(now(&stage), (5.0, 7 * SAMPLES));
+}
+
+/// Another signature, or one and back, moves the loop's bars. The song is elsewhere, and stays there.
+#[test]
+fn bars_that_change_leave_the_loop_on_and_a_song_outside_it_alone() {
+    for bar in [2, 12] {
+        let mut stage = playing(5);
+        loops(&mut stage, bars(5, 8), person());
+        stage.jump(start(bar));
+        stage.play_to(100);
+        let song = stage.now().song;
+        signature(&mut stage, 7, 8, person());
+        assert_eq!((stage.now().song, stage.waiting()), (song, vec![]));
+        assert!(is_on(&stage));
+        let kept = stage.looping().unwrap();
+        assert_eq!(stage.course().round(), Some((kept.from, kept.to)));
+        assert_eq!(stage.course().goes_round().is_some(), bar == 2);
+    }
+}
+
+#[test]
+fn a_loop_and_a_play_in_one_cue_go_together() {
+    let play = |bar: Option<i64>| Act::Play {
+        from: bar.map(start),
+    };
+    let paused = |bar| {
+        let mut stage = playing(bar);
+        stage.pause();
+        stage
+    };
+    // Without a place it begins at the loop's start, wherever the song stood and whichever is named first.
+    for stands in [2, 6, 20] {
+        for turned_round in [false, true] {
+            let mut acts = vec![Act::Loop(bars(5, 8)), play(None)];
+            if turned_round {
+                acts.reverse();
+            }
+            let mut stage = paused(stands);
+            stage.cue("both", acts, agent(When::Bar)).unwrap();
+            assert!(stage.is_playing() && stage.goes_round_now().is_some());
+            assert_eq!(now(&stage).0, 5.0);
+        }
+    }
+    // With one before the loop it plays into it.
+    let acts = vec![play(Some(4)), Act::Loop(bars(5, 5))];
+    let mut stage = paused(20);
+    stage.cue("both", acts, agent(When::Bar)).unwrap();
+    assert_eq!(now(&stage).0, 4.0);
+    stage.play_to(3 * SAMPLES);
+    assert_eq!(now(&stage).0, 5.0);
 }
 
 #[test]
@@ -250,14 +342,15 @@ fn if_its_bars_move_away_the_song_goes_there_on_the_next_bar() {
     // Taken back, the song plays on.
     let landed = taken_back.cancel(line.number, by("person")).unwrap().landed;
     assert!(landed.unwrap().goes_round);
-    assert!(!is_on(&taken_back));
+    assert!(is_on(&taken_back), "nobody turned it off");
     taken_back.play_to(4 * SAMPLES);
     assert!(now(&taken_back).0 > 12.0);
-    // While it's paused it's there at once.
+    // While it's paused nothing takes it there.
     let mut paused = playing(5);
     paused.pause();
     there(&mut paused);
-    assert_eq!((now(&paused).0, paused.waiting()), (5.0, vec![]));
+    assert!(now(&paused).0 > 9.0 && is_on(&paused));
+    assert_eq!(paused.waiting(), []);
 }
 
 /// Bars 5 to 8 should go round, and have moved away from under the song. `also` comes just before they do.
@@ -307,7 +400,7 @@ fn whatever_waits_for_later_the_song_goes_to_the_bars_that_moved() {
 }
 
 #[test]
-fn only_taking_back_the_cue_for_the_bars_that_moved_turns_the_loop_off() {
+fn taking_back_the_cue_for_the_bars_that_moved_leaves_the_song_where_it_is() {
     let mut stage = outside(|_| ());
     let own = goes_there(&stage).unwrap();
     // A person's for the same bar line takes its place, and it comes again when that's taken back.
@@ -319,7 +412,7 @@ fn only_taking_back_the_cue_for_the_bars_that_moved_turns_the_loop_off() {
     // Taken back itself, it doesn't come again, and what waits for later stays.
     let far = loops(&mut stage, bars(20, 21), agent(When::AtBar(30)));
     stage.cancel(again, by("person")).unwrap();
-    assert!(!is_on(&stage));
+    assert!(is_on(&stage));
     let numbers: Vec<u64> = stage.waiting().iter().map(|line| line.number).collect();
     assert_eq!(numbers, [far.number]);
     let edited = edit(&mut stage, person());
@@ -337,16 +430,16 @@ fn what_is_taken_back_in_a_pause_leaves_the_song_going_to_the_bars_that_moved() 
     let mut stopped = outside(|stage| drop(loops(stage, bars(20, 21), agent(When::Bar))));
     assert_eq!(goes_there(&stopped), None);
     stopped.pause();
-    stopped.stop_agents(by("person"), false).unwrap();
+    stopped.stop_agents(by("person")).unwrap();
     for mut stage in [cancelled, stopped] {
         stage.play();
         assert!(goes_there(&stage).is_some() && is_on(&stage));
     }
 }
 
-/// What would take the song back in goes with the loop, so nothing turns it on again.
+/// What would take the song back in goes with the loop, and with whoever takes the song elsewhere.
 #[test]
-fn once_the_loop_is_off_nothing_takes_the_song_back_to_it() {
+fn once_the_loop_is_off_or_the_song_elsewhere_nothing_takes_it_back() {
     let mut outside = playing(5);
     loops(&mut outside, bars(5, 8), person());
     signature(&mut outside, 7, 8, person());
@@ -369,7 +462,7 @@ fn once_the_loop_is_off_nothing_takes_the_song_back_to_it() {
         let mut stage = outside.clone();
         off(&mut stage);
         stage.play_to(back.sample + 2 * SAMPLES);
-        assert!(!is_on(&stage) && stage.waiting().is_empty(), "{n}");
+        assert!(is_on(&stage) == (n > 0) && stage.waiting().is_empty());
         assert!(now(&stage).0 > 9.0, "{n}: {:?}", now(&stage));
     }
 }
@@ -486,23 +579,25 @@ fn while_paused_it_happens_at_once_and_what_waits_goes_on_waiting() {
     stage.play();
     assert_eq!(lands(&stage, &waits), Some((2 * BAR, SAMPLES)));
     stage.pause();
-    // Another one doesn't wait, and the song is there.
+    // Another one doesn't wait, and the song stays where it stands.
+    let stands = stage.now().song;
     let there = loops(&mut stage, bars(7, 8), person());
     assert!(there.landed.is_some() && !is_waiting(&stage, &waits));
-    assert_eq!(now(&stage).0, 7.0);
-    let inside = Ticks(start(8).0 + 5);
-    stage.jump(inside);
-    assert!(is_on(&stage));
-    stage.jump(start(9));
-    assert!(!is_on(&stage));
+    assert!(is_on(&stage) && stage.now().song == stands);
+    loops(&mut stage, Loops::Off, person());
     loops(&mut stage, Loops::On, person());
-    assert_eq!(now(&stage).0, 7.0);
+    assert_eq!(stage.now().song, stands);
+    stage.jump(start(9));
+    assert!(is_on(&stage));
+    stage.play();
+    stage.play_to(100 + 3 * SAMPLES);
+    assert_eq!(now(&stage).0.floor(), 12.0);
 }
 
 /// The stage is ahead of what's heard, so a pause goes back by a little: here to before the loop came on, and to just before the
 /// song went back.
 #[test]
-fn a_pause_never_leaves_the_song_outside() {
+fn a_pause_stands_where_it_was_heard_and_at_the_start_where_it_goes_back() {
     let mut stage = playing(2);
     stage.play_to(100);
     loops(&mut stage, bars(5, 6), person());
@@ -515,8 +610,10 @@ fn a_pause_never_leaves_the_song_outside() {
     stage.was_heard_to(heard(Ticks(2 * BAR - 7), BAR - 7));
     assert_eq!(
         (stage.now().song, stage.now().running),
-        (start(5), Ticks(BAR - 7))
+        (Ticks(2 * BAR - 7), Ticks(BAR - 7))
     );
+    assert!(is_on(&stage));
+    stage.jump(start(5));
     stage.play();
     stage.play_to(stage.played() + 2 * SAMPLES);
     stage.pause();
@@ -542,7 +639,7 @@ fn what_cannot_go_round_is_refused() {
         ),
         (
             vec![Act::Loop(bars(17, 20)), to(33)],
-            "Bar 33 isn't in bars 17-20, so the song can't go there and loop those at once. Leave one of them out.",
+            "Bar 33 is after bars 17-20, so the song would never come to them. Leave one of them out.",
         ),
     ];
     for (acts, words) in words {

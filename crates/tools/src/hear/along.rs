@@ -2,10 +2,12 @@
 //! the final mix stretch by stretch while it's rendered, and `says` puts both in words.
 use super::in_time::{Fade, SHORTEST};
 use super::say;
+use super::silence::is_unheard;
 use crate::about::{few, shortened, time_in, timeline};
+use crate::names::Names;
 use crate::places::Bars;
 use measure::{Meter, Numbers, UnusableRate};
-use song::{Id, Kind, Records};
+use song::{Id, Kind};
 use time::Ticks;
 
 /// The most lines there are.
@@ -46,15 +48,15 @@ impl Stretches {
 }
 
 /// `tracks` are those that are listened to, with their names, in the song's order. `only_these` if the agent named them in
-/// `what`: then they're never said to be every track.
+/// `what`: then they're never said to be every track. Those that can't be heard aren't named.
 pub fn stretches(
-    records: &Records,
-    bars: &Bars,
+    names: &Names,
     tracks: &[(Id, &str)],
     only_these: bool,
     (from, to): (Ticks, Ticks),
     (first, last): (i64, i64),
 ) -> Stretches {
+    let (records, bars) = (names.records, names.bars());
     let mut sections: Vec<(Ticks, Id)> = records
         .of(Kind::Section)
         .filter_map(|(id, _)| Some((time_in(records, id, "at")?, id)))
@@ -75,6 +77,8 @@ pub fn stretches(
         }
         let starts = (first..=last).step_by(each as usize);
         begins.extend(starts.filter_map(|bar| Some((bars.start_of(bar)?, None))));
+        // `to` is sooner than the end of `last` if there was no time for all of them.
+        begins.retain(|(at, _)| *at < to);
     } else {
         // The last one that begins by `from` is the one the bars begin in.
         let before = sections.iter().take_while(|(at, _)| *at <= from).count();
@@ -112,14 +116,12 @@ pub fn stretches(
             )
         }
     };
-    let clips: Vec<(&str, Vec<(Ticks, Ticks)>)> = tracks
+    let clips: Vec<(&str, Vec<(Ticks, Ticks)>, bool)> = tracks
         .iter()
         .map(|&(track, name)| {
-            let spans = timeline(records, track).into_iter().filter_map(|clip| {
-                let at = time_in(records, clip, "at")?;
-                Some((at, Ticks(at.0 + time_in(records, clip, "for")?.0)))
-            });
-            (name, spans.collect())
+            let clips = timeline(records, track).into_iter();
+            let spans = clips.filter_map(|clip| records.plays_at(clip));
+            (name, spans.collect(), !is_unheard(names, track))
         })
         .collect();
     let ends = begins.iter().skip(1).map(|(at, _)| *at).chain([to]);
@@ -136,16 +138,16 @@ pub fn stretches(
         }
         let has_one =
             |spans: &[(Ticks, Ticks)]| spans.iter().any(|(at, over)| *at < end && *over > *start);
-        let playing: Vec<String> = clips
-            .iter()
-            .filter(|(_, spans)| has_one(spans))
-            .map(|(name, _)| shortened(name, LONGEST_NAME))
+        let there = || clips.iter().filter(|(_, spans, _)| has_one(spans));
+        let playing: Vec<String> = there()
+            .filter(|(_, _, is_heard)| *is_heard)
+            .map(|(name, ..)| shortened(name, LONGEST_NAME))
             .collect();
-        Stretch {
-            head,
-            clips: clips_of(playing, (!only_these).then_some(tracks.len())),
-            end,
-        }
+        let clips = match playing.is_empty() && there().next().is_some() {
+            true => "No clips that can be heard".into(),
+            false => clips_of(playing, (!only_these).then_some(tracks.len())),
+        };
+        Stretch { head, clips, end }
     });
     Stretches {
         each: each.collect(),
@@ -217,6 +219,12 @@ impl Along {
             done: vec![],
             faded: vec![],
         }))
+    }
+
+    /// The sound ends at this sample, sooner than was thought. It's called before the fade into that is added.
+    pub fn ends_at(&mut self, end: usize) {
+        self.ends.retain(|&one| one < end);
+        self.ends.push(end);
     }
 
     /// The next piece of the final mix, `at` samples from the start.
@@ -293,7 +301,8 @@ fn level(Measured { numbers, is_short }: &Measured) -> String {
         Some(loudness) => format!("{} LUFS", say::tenths(loudness)),
         None => "too quiet for a loudness".into(),
     };
-    format!("{loudness}, peak {} dB", say::tenths(peak))
+    let loudness_said = numbers.loudness.filter(|_| !*is_short);
+    format!("{loudness}, {}", say::peak_beside(peak, loudness_said))
 }
 
 #[cfg(test)]

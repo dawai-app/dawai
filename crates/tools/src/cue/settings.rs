@@ -2,7 +2,7 @@
 use super::{Action, Does, looping};
 use crate::about::{info, listed, shown_name};
 use crate::names::{Names, Of};
-use crate::performed::on_the_way;
+use crate::performed::{on_the_way, together};
 use crate::places::{Bars, plain};
 use crate::{Call, Refusal};
 use serde_json::{Map, Value as Json, json};
@@ -217,7 +217,7 @@ pub fn arrives(call: &Call, acts: &[Act], asked: &Asked) -> Option<String> {
     };
     let stage = call.dawai.stage();
     // A song that goes round, or elsewhere, is on another bar then.
-    let goes_on = stage.course().round().is_none()
+    let goes_on = stage.course().goes_round().is_none()
         && !looping::turns(acts)
         && !stage.waiting().iter().any(|one| looping::turns(&one.acts))
         && over.iter().all(|one| *one == over[0]);
@@ -500,6 +500,36 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
             };
             Some(format!(
                 "#{number} did nothing on {on}: {by} {did} {when}, and a person goes first.{rest}"
+            ))
+        }
+        Told::GaveWay { sent, effect, with } => {
+            let song = call.dawai.stage().song();
+            let is_undo = |change: &song::Change| !change.undoes.is_empty();
+            let is_undo = song.change(number).is_some_and(is_undo);
+            let called = |id: Id| shown_name(names.records_with(id), id);
+            let (sent, device) = (called(*sent), called(*effect));
+            let on = names.records_with(*effect).track_of(*effect);
+            let on = on.map_or(String::new(), called);
+            let (what, then) = match is_undo {
+                true => ("undo", format!("Look at {on} before you undo it again.")),
+                false => (
+                    "swap",
+                    format!(
+                        "If you still want it, send that edit again: what {sent} goes through then stays."
+                    ),
+                ),
+            };
+            let with: Vec<String> = with.iter().map(|one| format!("#{one}")).collect();
+            let with = match with.len() {
+                0 => String::new(),
+                1 => format!(" {} needed it, so it won't happen either.", with[0]),
+                _ => format!(
+                    " {} needed it, so they won't happen either.",
+                    together(&with)
+                ),
+            };
+            Some(format!(
+                "Your {what} on {on} (#{number}) won't happen: {sent} now goes through {on}/{device}, which it would have taken away, so {sent} could have been suddenly louder.{with} {then}"
             ))
         }
         Told::KnobTaken { node, setting, by } => {

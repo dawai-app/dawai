@@ -16,25 +16,35 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks};
 
-/// Whole bars of the timeline: from the start of the first to the end of the last.
+/// Bars of the timeline: from the start of the first to the end of the last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stretch {
     pub first: i64,
     pub last: i64,
+    /// It's over at the song's end, which can be in the middle of the last bar.
+    is_whole: bool,
 }
 
 impl Stretch {
-    /// What `hear` calls the whole song: up to the bar in which the last clip ends. Nothing for an empty timeline.
+    /// The whole song, up to its end. Nothing for an empty timeline.
     pub fn whole_song(song: &Records) -> Option<Stretch> {
         let last = last_bar(song, &Bars::of_song(song))?;
-        Some(Stretch { first: 1, last })
+        Some(Stretch {
+            first: 1,
+            last,
+            is_whole: true,
+        })
     }
 
     /// So many bars, from the start of the one that this place is in.
     pub fn from_place(song: &Records, at: Ticks, many: i64) -> Stretch {
         let first = Bars::of_song(song).bar(at);
         let last = first + many - 1;
-        Stretch { first, last }
+        Stretch {
+            first,
+            last,
+            is_whole: false,
+        }
     }
 }
 
@@ -97,16 +107,23 @@ impl Measuring {
     /// what [`not_loaded`](super::not_loaded) gave when the song was copied, because it can be why a track is silent.
     pub fn bars(
         song: &Records,
-        Stretch { first, last }: Stretch,
+        Stretch {
+            first,
+            last,
+            is_whole,
+        }: Stretch,
         not_loaded: &[NotLoaded],
     ) -> Result<Measuring, String> {
         let names = Names::new(song);
         let start = |bar| names.bars().start_of(bar);
         let span = start(first).zip(start(last + 1));
-        let span = span.ok_or("those aren't bars of this song")?;
+        let (from, mut to) = span.ok_or("those aren't bars of this song")?;
+        if let Some(end) = song.ends_at().filter(|_| is_whole) {
+            to = to.min(end);
+        }
         let mut tracks = in_order(song, Kind::Track);
         tracks.retain(|id| *id != Id::MAIN);
-        let mut measuring = Measuring::new(&names, tracks, false, span, None, vec![]);
+        let mut measuring = Measuring::new(&names, tracks, false, (from, to), None, vec![]);
         measuring.known.lacks(not_loaded);
         Ok(measuring)
     }
@@ -155,6 +172,7 @@ impl Measuring {
         let now = round.and_then(|round| round.now.clone());
         let among = Among {
             ends,
+            lines: vec![],
             all: tracks.clone(),
             tracks: compared.clone(),
             counts: match &now {

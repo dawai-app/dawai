@@ -382,6 +382,46 @@ fn a_held_switch_is_told_as_what_was_done() {
     assert_eq!(split, "split the held Stutter on Bass at bar 8, beat 3");
 }
 
+/// A cut lets the switch go for one tick. That's how it's pressed again, and no length to tell a person.
+#[test]
+fn half_of_a_cut_one_is_as_long_as_it_looks() {
+    let (mut desk, of) = held();
+    let mut draft = desk.song.draft();
+    draft.hold_switch(hold(desk.bass, 8.0, 10.0)).unwrap();
+    draft.cut_held(&of, bar(9.0)).unwrap();
+    let steps = draft.done().0;
+    desk.song.edit(steps, by("anna")).unwrap();
+    let song = &desk.song;
+    let (from, until) = (bar(8.0), Ticks(bar(9.0).0 - 1));
+    let resized = |to| title(song, |d| d.resize_held(&of, (from, until), to));
+    assert_eq!(
+        resized((from, bar(10.0))),
+        "made the held Stutter on Bass longer, from 1 bar to 2 bars"
+    );
+    // The end it keeps is the early one.
+    assert_eq!(
+        resized((bar(8.5), until)),
+        "made the held Stutter on Bass shorter, from 1 bar to 2 beats"
+    );
+    let joined = resized((from, bar(9.0)));
+    assert!(!joined.contains("1 bar to 1 bar"), "{joined}");
+    let gone = title(song, |d| d.let_go(&of, from, until));
+    assert_eq!(gone, "cleared the held Stutter on Bass in bar 8");
+    // Somewhere else there's no second half beside it, and it's as long as it was.
+    let mut draft = desk.song.draft();
+    draft.move_held(&of, from, until, bar(12.0)).unwrap();
+    let steps = draft.done().0;
+    desk.song.edit(steps, by("anna")).unwrap();
+    let there = (bar(12.0), Ticks(bar(13.0).0 - 1));
+    let longer = title(&desk.song, |d| {
+        d.resize_held(&of, there, (bar(12.0), bar(14.0)))
+    });
+    assert_eq!(
+        longer,
+        "made the held Stutter on Bass longer, from 1 bar to 2 bars"
+    );
+}
+
 /// A row and its Notes box are one drum.
 #[test]
 fn a_drum_is_told_once_however_many_things_have_its_note() {
@@ -459,4 +499,122 @@ fn a_note_tool_is_told_with_how_many_notes_changed() {
         said,
         r#"used Transpose +12 st on 1 note in "Struck" on Chord"#
     );
+}
+
+/// One change by this person or agent, with its title.
+fn does<T>(
+    song: &mut Song,
+    who: &str,
+    act: impl FnOnce(&mut SongDraft) -> Result<T, Refusal>,
+) -> (T, String) {
+    let mut draft = song.draft();
+    let given = act(&mut draft).unwrap();
+    let steps = draft.done().0;
+    let number = song.edit(steps, by(who)).unwrap().unwrap();
+    (given, song.change(number).unwrap().title.clone())
+}
+
+fn adds(draft: &mut SongDraft, track: Id, is: &str, name: &str) -> Result<Id, Refusal> {
+    let added = draft.add_node(AddNode {
+        place: Place::In(track),
+        is: is.into(),
+        name: name.into(),
+        box_name: "Notes".into(),
+        set: vec![],
+    })?;
+    Ok(added.node)
+}
+
+#[test]
+fn one_device_is_told_alone_when_the_rest_only_makes_room() {
+    let Desk {
+        mut song,
+        chord,
+        bass,
+        ..
+    } = desk();
+    let song = &mut song;
+    let new = |draft: &mut SongDraft, name: &str| {
+        draft.add_track(AddTrack {
+            name: name.into(),
+            ..AddTrack::default()
+        })
+    };
+    does(song, "anna", |draft| adds(draft, chord, "tape", "Tape"));
+    for who in ["anna", "a2"] {
+        let (echo, title) = does(song, who, |draft| adds(draft, chord, "wobbler", "Echo"));
+        assert_eq!(title, "added Echo to Chord");
+        let (dark, _) = does(song, who, |draft| adds(draft, chord, "wobbler", "Dark"));
+        // From between two others, to a track that's there.
+        let (_, title) = does(song, who, |draft| draft.move_node(echo, Place::In(bass)));
+        assert_eq!(title, "moved Echo from Chord to Bass");
+        // And with a new track for it.
+        let (_, title) = does(song, who, |draft| {
+            let to = new(draft, "Track 1")?;
+            draft.move_node(dark, Place::In(to))
+        });
+        assert_eq!(title, "moved Dark from Chord to Track 1");
+    }
+}
+
+#[test]
+fn a_device_and_something_else_are_counted_as_ever() {
+    let Desk {
+        mut song,
+        chord,
+        bass,
+        ..
+    } = desk();
+    let song = &mut song;
+    does(song, "anna", |draft| adds(draft, chord, "tape", "Tape"));
+    let (echo, title) = does(song, "anna", |draft| {
+        draft.step(Step::set(bass, "colour", 3i64))?;
+        adds(draft, chord, "wobbler", "Echo")
+    });
+    assert_eq!(title, "changed 2 tracks: Bass and Chord");
+    let (_, title) = does(song, "anna", |draft| {
+        draft.move_node(echo, Place::In(bass))?;
+        draft.step(Step::set(echo, "set.speed", 200.0))
+    });
+    assert!(title.starts_with("changed "), "{title}");
+    // It had a trigger there, and lost it. That's no room for it.
+    let (kick, _) = does(song, "anna", |draft| adds(draft, bass, "tape", "Kick"));
+    does(song, "anna", |draft| {
+        let cable = draft.new_id(Kind::Cable);
+        let ends = [
+            ("from", kick.into()),
+            ("to", echo.into()),
+            ("into", "trigger".into()),
+        ];
+        draft.step(Step::make(cable, ends))
+    });
+    let (_, title) = does(song, "anna", |draft| {
+        draft.move_node(echo, Place::In(chord))
+    });
+    assert!(title.starts_with("changed "), "{title}");
+}
+
+#[test]
+fn a_send_is_told_as_one() {
+    let Desk {
+        mut song,
+        chord,
+        bass,
+        ..
+    } = desk();
+    for who in ["anna", "a2"] {
+        let (feed, title) = does(&mut song, who, |draft| {
+            draft.send(AddSend {
+                from: chord,
+                to: bass,
+                level: Some(-12.0),
+                tap: None,
+                name: "Bass".into(),
+            })
+        });
+        assert_eq!(title, "added a send from Chord to Bass");
+        let feed = feed.unwrap();
+        let (_, title) = does(&mut song, who, |draft| draft.step(Step::Remove(feed)));
+        assert_eq!(title, "removed the send from Chord to Bass");
+    }
 }

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
-import { frames, pretend, type Its } from "./pretending.ts";
+import { fold, frames, half, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
@@ -38,7 +38,7 @@ const open = async () => {
 
 test("the foot plays and stops what was last listened to, with its waveform and a moving line", async () => {
   const { page, faults } = await open();
-  assert.match(await foot(page).innerText(), /Click to preview\. Drag to a track\.\s+Import…/);
+  assert.match(await foot(page).innerText(), /^Click to preview\. Drag to a track\.$/);
   const before = await high(page);
   await clean(page);
   await press(page, "Saw");
@@ -47,12 +47,14 @@ test("the foot plays and stops what was last listened to, with its waveform and 
   assert.equal(await drawn(page), 0, "nothing until the waveform is there");
   await wave(page, 30);
   assert.equal(await drawn(page), 1);
+  const middles = await foot(page).locator(".first").evaluate((e) => [...e.querySelectorAll(".icon-button, b")].map((c) => { const r = c.getBoundingClientRect(); return r.y + r.height / 2; }));
+  assert.equal(middles.length, 2);
+  assert.ok(Math.max(...middles) - Math.min(...middles) <= 1, `the button and the name stand on one line: ${middles}`);
   await along(page, 0.01);
   assert.equal(await high(page), before);
   const [whole, shown] = [(await foot(page).boundingBox())!, (await foot(page).locator("canvas").boundingBox())!];
   assert.ok(shown.y + shown.height <= whole.y + whole.height - 4 && shown.height > 20, "the waveform is inside the foot");
-  const bring = (await foot(page).getByRole("button", { name: "Import…" }).boundingBox())!;
-  assert.ok(shown.width > whole.width - 24 && bring.x + bring.width > whole.x + whole.width - 14, "the wave and Import reach the right side, also with a short name");
+  assert.ok(shown.width > whole.width - 24, "the wave reaches the right side, also with a short name");
   await clean(page);
   // Stopping in the foot stops the row too, and the line goes back to the start.
   await push(page, "Stop preview");
@@ -78,10 +80,10 @@ test("the foot plays and stops what was last listened to, with its waveform and 
   await wave(page, 1, -2);
   assert.equal(await foot(page).locator("b").innerText(), "Tone");
   assert.equal(await drawn(page), 0);
-  // An effect leaves it as it was, and so do a category and a search.
+  // An effect leaves it as it was, and so do a folded heading and a search.
   await press(page, "Echo");
   assert.equal(await foot(page).locator("b").innerText(), "Tone");
-  await panel(page).getByRole("radio", { name: "Effects", exact: true }).click();
+  await fold(page, "Instruments");
   await push(page, "Preview Tone");
   assert.equal(await panel(page).getByRole("status").getByText("Tone: Playing").count(), 1, "read aloud, also with no row for it");
   await frames(page);
@@ -109,10 +111,11 @@ test("a long name is cut, and a removed recording leaves the foot as in the begi
   const { page, faults } = await open();
   const name = "Rain on the tin roof of the shed behind the house, early in the morning";
   await page.evaluate((name) => (window as unknown as Its).pretend.by("a2", { make: { id: "?s", kind: "sample", name, file: "0.wav", rate: 48000, frames: 96000, channels: 1 } }), name);
+  await half(page, "Files").click();
   await press(page, name);
   await wave(page, 2);
-  const [b, button, bring] = [await foot(page).locator("b").boundingBox(), await foot(page).getByRole("button", { name: "Stop preview" }).boundingBox(), await foot(page).getByRole("button", { name: "Import…" }).boundingBox()];
-  assert.ok(button!.x + button!.width <= b!.x && b!.x + b!.width <= bring!.x && Math.abs(b!.y + b!.height / 2 - bring!.y - bring!.height / 2) < 4, "button, name and Import on one line");
+  const [b, button] = [await foot(page).locator("b").boundingBox(), await foot(page).getByRole("button", { name: "Stop preview" }).boundingBox()];
+  assert.ok(button!.x + button!.width <= b!.x && Math.abs(b!.y + b!.height / 2 - button!.y - button!.height / 2) < 4, "button and name on one line");
   assert.equal(await foot(page).locator("b").evaluate((e) => e.scrollWidth > e.clientWidth), true);
   await clean(page);
   await pretend(page, (p) => p.by("a2", { remove: [...p.song.values()].find((x) => x.kind === "sample")!.id as never }));

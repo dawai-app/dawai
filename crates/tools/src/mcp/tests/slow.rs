@@ -77,6 +77,12 @@ impl Held {
         slow.recv_timeout(Duration::from_secs(20)).unwrap()
     }
 
+    /// As if the refusal had been two seconds earlier.
+    fn a_while_passes(&self) {
+        let who = self.stand.lock().unwrap().people[0].who.clone();
+        self.desk.agents.a_while_passes(&who);
+    }
+
     fn me(&self) -> String {
         self.stand.lock().unwrap().people[0].name.clone()
     }
@@ -545,13 +551,79 @@ fn hear_says_that_a_refused_edit_isnt_in_it() {
         let (says, is_error) = held.edit(json!([{"set": {"song.aim": "-12 LUFS"}}]), &|| true);
         assert!(!is_error, "{says}");
     };
-    // Refused while it was being played.
-    assert!(is_said(&me, &refuses));
-    assert!(is_said(&me, &|_| {}));
+    // Refused while it was being played, and long enough ago for the agent to have read it.
+    assert!(is_said(&me, &|held| {
+        refuses(held);
+        held.a_while_passes();
+    }));
+    // It was told.
+    assert!(!is_said(&me, &|_| {}));
+    // A newer one is told too, but not by a `hear` that's refused.
+    refuses(&held);
+    held.a_while_passes();
     assert!(!is_said("Marlow", &|_| {}));
+    let (says, is_error) = call(&held.desk, "hear", json!({"me": me, "bars": "one"}));
+    assert!(is_error, "{says}");
+    assert!(is_said(&me, &|_| {}));
+    assert!(!is_said(&me, &|_| {}));
+    refuses(&held);
+    held.a_while_passes();
     assert!(!is_said(&me, &accepts));
     // Refused before anything looks at who's asking.
     let (says, is_error) = call(&held.desk, "edit", json!({"me": me, "stepz": []}));
     assert!(is_error, "{says}");
+    held.a_while_passes();
     assert!(is_said(&me, &|_| {}));
+    // Throwing a try away changes nothing that's measured, so a refused `drop` isn't told. It doesn't hide an edit
+    // that still has to be.
+    let drops = || {
+        let (says, is_error) = call(&held.desk, "edit", json!({"me": me, "drop": "none"}));
+        assert!(is_error, "{says}");
+        held.a_while_passes();
+    };
+    drops();
+    assert!(!is_said(&me, &|_| {}));
+    refuses(&held);
+    drops();
+    assert!(is_said(&me, &|_| {}));
+    // A refused `apply` is told, as any edit.
+    let (says, is_error) = call(&held.desk, "edit", json!({"me": me, "apply": "none"}));
+    assert!(is_error, "{says}");
+    held.a_while_passes();
+    assert!(is_said(&me, &|_| {}));
+}
+
+#[test]
+fn a_hear_sent_with_a_refused_edit_isnt_measured() {
+    let not_measured = "Not measured: your edit was refused, so it isn't in the song. To hear the song without it, \
+                        call `hear` again.";
+    let held = Held::new();
+    let me = held.me();
+    let hear = || call(&held.desk, "hear", json!({"me": me, "bars": "1"}));
+    let refuses = || {
+        let (says, is_error) = held.edit(json!([{"set": {"song.tempo": "fast"}}]), &|| true);
+        assert!(is_error, "{says}");
+    };
+    // It comes after the refusal, too soon to have been read: nothing is played for it.
+    refuses();
+    assert_eq!(hear(), (not_measured.into(), true));
+    assert!(held.slow.lock().unwrap().try_recv().is_err());
+    // It comes first, and gives up what's being measured, which never arrives.
+    held.a_while_passes();
+    let says = thread::scope(|scope| {
+        let waits = scope.spawn(hear);
+        let job = held.job();
+        refuses();
+        let says = waits.join().unwrap();
+        drop(job);
+        says
+    });
+    assert_eq!(says, (not_measured.into(), true));
+    // The next one measures.
+    held.a_while_passes();
+    let (says, is_error) = held.hears(&me, |_| {});
+    assert!(
+        !is_error && says.starts_with("Your last edit was refused"),
+        "{says}"
+    );
 }

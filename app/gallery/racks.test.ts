@@ -113,12 +113,15 @@ test("the whole rack is switched off and on, folded, open and from its menu in t
   await growl.getByRole("button", { name: "Open Growl" }).click();
   await settled(page);
   assert.equal(await growl.locator('[data-part="chain"] .node.idle').count(), 0, "what's inside keeps its own switch");
+  const stepsBack = page.locator(".patch .cables path.sound.faded");
+  await stepsBack.first().waitFor({ state: "attached" });
   assert.deepEqual(await problems(page), []);
   await comesTo(page, ids.growl, true);
   await button.click();
   await answered(page);
   assert.deepEqual((await asked(page)).at(-1), { do: "switch_rack", id: ids.growl, on: true });
   assert.equal(await button.innerText(), "On");
+  assert.equal(await stepsBack.count(), 0, "on again, its cables are as bright as the others");
 
   await page.getByRole("tab", { name: "Whole song" }).click();
   const card = page.locator(`.song-card [data-box-id="${ids.glue}"]`);
@@ -409,7 +412,7 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
   const { eq } = mastered();
   for (const view of ["Song", "Clips"]) {
     const { page, faults } = await gallery.open(`view=${view}&pretend=master`), list = page.getByRole("group", { name: "Master’s devices" });
-    await list.getByRole("button", { name: "EQ", exact: true }).waitFor();
+    await list.getByRole("button", { name: "EQ, EQ", exact: true }).waitFor();
     // A second effect after the EQ, and both in a rack. The program gives what's made its own ids.
     const [glue, filter] = await page.evaluate((eq) => {
       const p = (window as unknown as Its).pretend, all = () => [...p.song.values()], out = all().find((t) => t.kind === "cable" && t.from === eq)! as unknown as { id: Id; to: Id };
@@ -425,15 +428,25 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
     assert.deepEqual(await list.getByRole("button").allTextContents(), ["Warm glue", "Limiter"]);
     await settled(page);
     assert.deepEqual(await problems(page), []);
-    // A change that waits and only adds a device to the rack marks its button, until it lands.
+    // A change that waits and adds devices to the rack marks its button, until it lands.
     assert.equal(await rack.getAttribute("class"), "");
     await page.evaluate((filter) => {
       const p = (window as unknown as Its).pretend, lands = { at: 76, running: p.playback.place.running + 35.5 };
       p.say({ is: "waiting", waiting: (p.waiting = [{ number: p.number, who: "a2", title: "added Filter to Master", tracks: ["main"], makes: [filter], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] }]) });
     }, filter);
-    await list.locator("button.coming", { hasText: "Warm glue" }).waitFor();
+    // Only some of it is new: its edge stays whole, and it's said which.
+    const some = list.locator("button[data-some-new]:not(.coming)", { hasText: "Warm glue" });
+    await some.waitFor();
+    assert.match((await some.getAttribute("aria-label"))!, /with EQ, Filter, new in it: Filter, [^:]+: bar 20$/);
+    await settled(page);
+    assert.deepEqual(await problems(page), []);
+    await page.evaluate(([eq, filter]) => {
+      const p = (window as unknown as Its).pretend;
+      p.say({ is: "waiting", waiting: (p.waiting = [{ ...p.waiting[0]!, makes: [eq!, filter] }]) });
+    }, [eq, filter] as const);
+    await list.locator("button.coming:not([data-some-new])", { hasText: "Warm glue" }).waitFor();
     await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.say({ is: "waiting", waiting: (p.waiting = []) }); });
-    await list.locator("button:not(.coming)", { hasText: "Warm glue" }).waitFor();
+    await list.locator("button:not(.coming, [data-some-new])", { hasText: "Warm glue" }).waitFor();
 
     await page.evaluate((glue) => (window as unknown as Its).pretend.by("a2", { set: glue, field: "on", now: false }), glue);
     await list.getByRole("button", { name: "Warm glue, rack, Off, with EQ, Filter", exact: true }).waitFor();
@@ -482,7 +495,8 @@ test("a rack with a device that isn't joined up stops its frame before the track
   const [around, mixer, aside] = [await box(frame), await box(level), await box(device(page, added))];
   assert.ok(around.x + around.width <= mixer.x, "the frame ends before the level");
   assert.ok(aside.x > mixer.x, "the other stands after the level, outside the frame");
-  await device(page, added).getByRole("button", { name: /^New filter, Not connected, in Glue/ }).waitFor();
+  // The bar at the bottom says its name, and then which rack it's in and what's wrong.
+  await device(page, added).getByRole("button", { name: /^New filter, Filter, In Glue\. / }).waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

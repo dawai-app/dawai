@@ -83,12 +83,12 @@ const usual: Track[] = [
     [[0, 13, 20], [1, 37, 4], [0, 41, 18]], [n("Sampler", s("Pitch", 0.5, "0 st")), n("Room", s("Mix", 0.25, "25 %"))], { rows: rowsOf("Clap", "Tom", "Shaker"), level: 0.58, fills: [{ from: 79, beats: 1, rate: 3 }] }),
   track("bass", "Bass", 3, [clip("Answer", 16, bass), clip("Rolling", 16, tune(Array.from({ length: 24 }, (_, i) => `${(i + Math.floor(i / 3) + 1) / 2},${i % 6 === 5 ? 6 : 3},.4`).join(" "))), clip("Long notes", 16, tune("0,3,3.5 4,1,3.5 8,6,3.5 12,8,3.5"))],
     [[2, 9, 8], [0, 17, 16], [1, 41, 16]],
-    [n("Saw", s("Shape", 0.6, "60 %"), s("Width", 0.35, "35 %")), n("Filter", s("Cutoff", 0.34, "420 Hz", 0.5), s("Reso", 0.45, "45 %")), n("Drive", s("Amount", 0.3, "+4 dB", 0.44)), n("Phaser", s("Centre", 0.5, "800 Hz"), s("Depth", 0.6, "60 %")), listensTo("kick", "bass", n("Compressor", s("Threshold", 0.4, "−16 dB"), s("Ratio", 0.5, "5.5:1")))],
-    { controls: [{ ...n("Envelope", s("Attack", 0.05, "5 ms"), s("Decay", 0.4, "325 ms")), moves: { node: 1, setting: 0 } }, { ...n("LFO", s("Speed", 0.6, "1 bar"), s("Depth", 0.4, "40 %")), moves: { node: 3, setting: 0 } }], fills: [{ from: 78, beats: 2, rate: 1 }, { from: 88, beats: 1, rate: 2 }, { from: 95, beats: 1, rate: 3 }] }),
+    [n("Saw", s("Shape", 0.6, "60 %"), s("Width", 0.35, "35 %")), n("Filter", s("Cutoff", 0.34, "420 Hz", 0.5), s("Resonance", 0.45, "45 %")), n("Drive", s("Amount", 0.3, "+4 dB", 0.44)), n("Phaser", s("Centre", 0.5, "800 Hz"), s("Depth", 0.6, "60 %")), listensTo("kick", "bass", n("Compressor", s("Threshold", 0.4, "−16 dB"), s("Ratio", 0.5, "5.5:1")))],
+    { controls: [{ ...n("Envelope", s("Attack", 0.05, "5 ms"), s("Decay", 0.4, "325 ms")), moves: { node: 1, setting: 0 } }, { ...n("LFO", s("Rate", 0.6, "1 bar"), s("Depth", 0.4, "40 %")), moves: { node: 3, setting: 0 } }], fills: [{ from: 78, beats: 2, rate: 1 }, { from: 88, beats: 1, rate: 2 }, { from: 95, beats: 1, rate: 3 }] }),
   track("chords", "Chords", 4, [clip("Four chords", 16, chords), clip("Stabs", 16, tune(".75,8,.3 .75,11,.3 .75,15,.3 3.5,8,.3 3.5,11,.3 4.75,6,.3 4.75,10,.3 4.75,13,.3 8.75,3,.3 8.75,8,.3 8.75,11,.3 11.5,8,.3 12.75,5,.3 12.75,8,.3 12.75,13,.3")), clip("One pad", 16, pad)],
     [[2, 1, 16], [1, 17, 16], [2, 33, 8], [0, 41, 16], [2, 57, 8]], [n("Two oscillators", s("Detune", 0.2, "8 cents")), n("Filter", s("Cutoff", 0.5, "800 Hz")), n("Chorus", s("Mix", 0.4, "40 %")), listensTo("kick", "chords", n("Compressor", s("Ratio", 0.5, "5.5:1")))], { level: 0.6 }),
   track("lead", "Lead", 5, [clip("Bell line", 16, tune("0,20,.5 1.5,18,.5 3,15,1 6,18,.5 7.5,20,1.5 10,23,.5 11.5,20,.5 13,18,2")), clip("Reply", 16, tune("2,15,.5 2.5,18,.5 3,20,.5 10,15,.5 10.5,18,.5 11,23,1.5")), clip("Held", 16, tune("0,20,7.5 8,18,7.5"))],
-    [[0, 21, 12], [2, 33, 8], [1, 45, 12]], [n("FM pair", s("Bite", 0.35, "35 %")), n("Echo", s("Mix", 0.3, "30 %"))], { level: 0.5 }),
+    [[0, 21, 12], [2, 33, 8], [1, 45, 12]], [n("FM pair", s("FM amount", 0.35, "35 %")), n("Echo", s("Mix", 0.3, "30 %"))], { level: 0.5 }),
   track("dust", "Dust", 6, [clip("Rain on tin", 16, tune("0,10,7.8 8,12,7.8")), clip("Tape breath", 16, tune("0,5,3 6,7,3 12,5,3")), clip("Frozen", 16, tune("0,14,15.8"))],
     [[0, 1, 12], [2, 31, 12], [1, 55, 10]], [n("Grains", s("Position", 0.3, "30 %"), s("Size", 0.35, "250 ms")), n("Filter", s("Cutoff", 0.6, "1.5 kHz")), n("Room", s("Mix", 0.5, "50 %"))], { level: 0.45 }),
   track("voice", "Voice", 7, [clip("Chop", 16, tune("1,12,.5 1.75,12,.25 5,12,.5 5.5,14,.5 9,12,.5 9.75,12,.25 13,10,1.5")), clip("Whole phrase", 16, tune("0,12,6 8,12,6")), clip("Breath", 16, tune("3.5,12,.5 7.5,12,.5 11.5,12,.5 15.5,12,.5"))],
@@ -106,7 +106,7 @@ usual.forEach((t, i) => (usual[i] = { ...t, goes: goesTo(t.id, SENDS[t.id]) }));
 // Bass has a line in the song and one in a clip, and the others have none.
 usual.forEach((t, i) => (usual[i] = lines(t, t.id === "bass" ? {
   "Filter: Cutoff": { song: wobble(3), clips: new Map([["bass 0", [point(0, 0.2), point(4, 0.75), point(8, 0.3, "hold"), point(12, 0.8), point(20, 0.2)]]]) },
-  "Filter: Reso": { song: [point(0, 0.3), point(64, 0.3, "hold"), point(68, 0.8, "hold"), point(72, 0.4), point(128, 0.6)] },
+  "Filter: Resonance": { song: [point(0, 0.3), point(64, 0.3, "hold"), point(68, 0.8, "hold"), point(72, 0.4), point(128, 0.6)] },
 } : {})));
 
 const tempos = [{ id: "b1", at: 0, bpm: 122, glides: false }], signatures = [{ id: "g1", at: 0, top: 4, bottom: 4 }];
@@ -244,7 +244,7 @@ async function fades() {
 }
 
 /** Its line in What's happened, which has Change. */
-const keptLine = (bars: number, newest = state === "keep-newest-after"): Event => ({ id: "k1", who: you, text: `kept the last ${bars} bars as bars ${23 - bars}–22`, when: "", edit: true, keep: bars, ...(newest && { newest }) });
+const keptLine = (bars: number, newest = state === "keep-newest-after"): Event => ({ id: "k1", who: you, text: `captured the last ${bars} bars as bars ${23 - bars}–22`, when: "", edit: true, keep: bars, ...(newest && { newest }) });
 
 function make(): Song {
   const song = stated();
@@ -409,7 +409,7 @@ function roundAhead(song: Song, beat: number): ReturnType<NonNullable<Now["ahead
 const UNDO = { name: "Undo", onPress() {} };
 const kept = (bars: number, more = ""): Said => ({ id: "kept", kept: "k1", text: `Captured the last ${bars} bars as bars ${23 - bars}–22.${more}`, actions: [UNDO] });
 const PLAYER = "Restless on Bass", SETTINGS = "3 settings stay where they are, with their new automation off: Bass: Cutoff, Energy and Hats: Level.";
-const SAID: Record<string, Said> = {
+const SAID: Record<string, Said | Said[]> = {
   kept: kept(8),
   "kept-replaced": kept(8, " They replaced 3 clips. You’re still hearing Clips."),
   "kept-all": kept(8, ` They replaced 3 clips. ${PLAYER} was taken out, and its notes stay. ${SETTINGS} You’re still hearing Clips.`),
@@ -418,6 +418,13 @@ const SAID: Record<string, Said> = {
   "keep-written": { id: "kept", text: "That was the song as written, so there’s nothing new to keep." },
   late: { id: "late", stays: true, text: "Too late to cancel “Swap to Rolling”. It landed at bar 23.", actions: [UNDO] },
   failed: { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
+  // Several at once: two that may fold, one about something that failed, and the newest.
+  several: [
+    { id: "late", stays: true, folds: true, text: "Too late to cancel “Swap to Rolling”. It landed at bar 23.", actions: [UNDO] },
+    { id: "music", stays: true, folds: true, text: "Moss stopped the music." },
+    { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
+    { id: "added sound", text: "Vox now plays Chant.", actions: [UNDO] },
+  ],
 };
 
 /** What the song would answer about a Keep. */
@@ -445,7 +452,7 @@ function notKept({ bars, from }: Keep) {
   if (!whole(bars)) return { refused: "Use whole bars, 1 or more.", field: "bars" as const };
   if (bars > 305) return { refused: "Only 305 of those bars are still remembered.", field: "bars" as const };
   if (from !== undefined && !whole(from)) return { refused: "Use whole bars, 1 or more.", field: "from" as const };
-  if (state === "keep-gone") return { refused: "None of those bars are remembered any more, so they can’t be kept again." };
+  if (state === "keep-gone") return { refused: "None of those bars are remembered any more, so they can’t be captured again." };
   if (state.startsWith("keep-moss") && from === undefined) return { refused: "Not changed. Moss has edited those bars since. You can keep them somewhere else." };
 }
 
@@ -511,7 +518,7 @@ export function Views() {
     const back = (made: { song: Song; notice?: string }) => { set(moved(made.song)); if (made.notice) say({ id: "back", text: made.notice }); };
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
-      play: () => play((p) => !p), stayQuiet() {}, silence() {},
+      play: () => play((p) => !p), stopSound() {},
       loop: (from, to) => set((o) => ({ ...o, loop: { now: { from, to, on: true } } })), switchLoop: (on) => set((o) => ({ ...o, loop: o.loop?.now && { now: { ...o.loop.now, on, by: undefined } } })), removeLoop: () => set((o) => ({ ...o, loop: undefined })),
        startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep: (what) => {
         const no = what && notKept(what);
@@ -519,7 +526,7 @@ export function Views() {
         const bars = what?.bars ?? 8;
         set((o) => ({ ...o, happened: [keptLine(bars, !!what?.newest), ...o.happened.filter((e) => e.id !== "k1")] }));
         say(kept(bars));
-      }, wouldKeep, addTrack() {}, putPoints: async () => {}, takePoints() {}, pastePoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, pointValue: () => undefined, readValue: () => ({ wrong: "" }), typeValue: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, lostMacro() {}, setAmount() {}, unlink() {}, removeMacro() {}, addMacro() {}, addKnob() {}, connectMacro() {}, findSound() {}, addSound() {},
+      }, wouldKeep, addTrack() {}, putPoints: async () => {}, takePoints() {}, pastePoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, pointValue: () => undefined, readValue: () => ({ wrong: "" }), typeValue: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, removeTracks: (ids) => set((o) => ({ ...o, tracks: o.tracks.filter((t) => !ids.includes(t.id)) })), lostTrack() {}, lostMacro() {}, setAmount() {}, unlink() {}, removeMacro() {}, addMacro() {}, addKnob() {}, connectMacro() {}, findSound() {}, addSound() {},
       listen: (box, from, tap) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, nodes: t.nodes.map((x) => (x.id === box && x.hears ? { ...x, hears: { sound: x.hears.sound, from: from === undefined ? [] : [from], ...(o.tracks.some((y) => y.id === from) && { tap: tap ?? x.hears.tap ?? "raw" }) } } : x)) })) })),
       renameBox: (id, box, name) => track(id, (t) => ({ nodes: t.nodes.map((x) => (x.id === box ? { ...x, name } : x)) })),
       box: (id, box, does) => {
@@ -532,6 +539,7 @@ export function Views() {
       renameSection: (id, name) => resect((all) => all.map((x) => (x.id === id ? { ...x, name } : x))),
       moveSection: (id, at) => resect((all) => all.flatMap((x) => (x.id === id ? [{ ...x, at }] : x.at === at ? [] : [x]))),
       removeSection: (id) => resect((all) => all.filter((x) => x.id !== id)),
+      setEnd: (at) => set((o) => ({ ...o, end: at })),
       rampOf: (at) => { const m = "box" in at ? songNow.current.macros.find((x) => x.id === at.box) : undefined; return m && { id: m.id, name: m.name, text: m.text, percent: true }; },
       ramp: (id, typed, over) => {
         const m = songNow.current.macros.find((x) => x.id === id)!, to = Number(typed), bars = Number(over);
@@ -571,7 +579,7 @@ export function Views() {
       backToSong: (id) => { const back = () => ({ launched: undefined, waiting: undefined }); if (id) track(id, back); else all(back); },
       level: (id, level) => { const made = { level, levelText: (level * 36 - 30).toFixed(1) + " dB" }; if (id === "main") set((o) => ({ ...o, master: { ...o.master!, ...made } })); else track(id, () => made); },
       pan: (id, pan) => track(id, () => ({ pan, panText: side(pan) })),
-      mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), clearClipped: () => set((o) => ({ ...o, master: { ...o.master!, clipped: false } })),
+      mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), muteTracks: (ids, muted) => ids.forEach((id) => track(id, () => ({ muted }))), soloTracks: (ids, soloed) => set((o) => { const tracks = o.tracks.map((t) => (ids.includes(t.id) ? { ...t, soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearClipped: () => set((o) => ({ ...o, master: { ...o.master!, clipped: false } })),
       unsent: () => ({ value: 0, text: "off" }),
       sendNew: () => {},
       sendLevel: (node, value) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.node === node ? { ...g, send: { ...g.send, level: { ...g.send.level, value, text: (value * 40 - 34).toFixed(1) + " dB" } } } : g)) })) })),

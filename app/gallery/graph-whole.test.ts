@@ -30,28 +30,30 @@ test("tracks that others go into stand to their right, Master last, with thick o
   assert.equal(await left(page, "Room"), await left(page, "Echo"));
   assert.ok(await left(page, "Echo") < await left(page, "Master"));
   await card(page, "Hats").getByText("No output").waitFor();
-  // Bass, the chosen track, has its send bright. Perc's are faint.
+  // Bass, the chosen track, has its send bright.
   const chosen = await cables(page);
   for (const one of ["out Bass>Master", "out Room>Master", "out Echo>Master"]) assert.ok(chosen.some((c) => c.startsWith(one)), `${one} in ${chosen.join()}`);
+  // Perc has no output, so its sends are drawn as one.
+  for (const one of ["out Perc>Room", "out Perc>Echo"]) assert.ok(chosen.some((c) => c.startsWith(one)), `${one} in ${chosen.join()}`);
   // Bass is silent, so its send is as dim as its output, and thicker than the others. Bright means heard.
-  assert.deepEqual(chosen.filter((c) => c.startsWith("send ")), ["send Bass>Room faint", "send Perc>Echo faint", "send Perc>Room faint"]);
-  assert.deepEqual(await page.locator(".song-cables path.send").evaluateAll((all) => all.map((p) => parseFloat(getComputedStyle(p).strokeWidth)).sort()), [1.25, 1.25, 2]);
+  assert.deepEqual(chosen.filter((c) => c.startsWith("send ")), ["send Bass>Room faint"]);
+  assert.deepEqual(await page.locator(".song-cables path.send").evaluateAll((all) => all.map((p) => parseFloat(getComputedStyle(p).strokeWidth)).sort()), [2]);
   await clean(page, "sends");
 
   await title(page, "Perc").hover();
   const pointed = await cables(page);
-  assert.deepEqual(pointed.filter((c) => c.endsWith("bright")), ["send Perc>Echo bright", "send Perc>Room bright"]);
+  assert.deepEqual(pointed.filter((c) => c.endsWith("bright")), ["out Perc>Echo bright", "out Perc>Room bright"]);
   await page.mouse.move(0, 0);
   assert.deepEqual(await cables(page), chosen);
   // The keyboard does the same.
   await title(page, "Room").focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
-  assert.deepEqual((await cables(page)).filter((c) => c.endsWith("bright")), ["out Room>Master bright", "send Bass>Room bright", "send Perc>Room bright"]);
+  assert.deepEqual((await cables(page)).filter((c) => c.endsWith("bright")), ["out Perc>Room bright", "out Room>Master bright", "send Bass>Room bright"]);
   // Arrows go along a track's devices.
   await title(page, "Perc").focus();
   await page.keyboard.press("Tab");
-  await page.waitForFunction(() => document.activeElement?.textContent === "Feed");
+  await page.waitForFunction(() => document.activeElement?.textContent?.startsWith("Send to "));
   assert.deepEqual(faults, []);
 });
 
@@ -64,7 +66,7 @@ test("who listens to whom, what a macro moves, and a track that's heard or silen
   // Arrows go along a track's devices.
   await page.locator('.song-card[aria-label="Drums"] .node > [data-item]').first().focus();
   await page.keyboard.press("ArrowRight");
-  await page.waitForFunction(() => document.activeElement?.textContent === "Hats");
+  await page.waitForFunction(() => document.activeElement?.querySelector("b")?.textContent === "Hats");
 
   const moved = () => page.locator(".song-devices > [data-moved] .node b").allInnerTexts();
   assert.deepEqual(await moved(), []);
@@ -129,4 +131,54 @@ test("in a low window, with a long name, and with 200 tracks", async () => {
   await title(many.page, "Bass 50").hover();
   assert.equal(await many.page.locator(".song-cables path.near").count(), 1);
   assert.deepEqual([...faults, ...many.faults], []);
+});
+
+test("the line above stands where a track's does, and a shade says there's more at the right", async () => {
+  const { page, faults } = await gallery.open("graph&pretend=mixing");
+  await page.setViewportSize({ width: 1080, height: 600 });
+  const tab = page.getByRole("tab", { name: "Track", exact: true }), whole = page.getByRole("tab", { name: "Whole song", exact: true });
+  await whole.waitFor();
+  const before = (await tab.boundingBox())!;
+  await whole.click();
+  await page.locator(".song-card").first().waitFor();
+  await pretend(page, (p) => {
+    const all = [...p.song.values()] as { id: `n${number}`; kind: string; name?: string; from?: string; to?: string }[], id = (name: string) => all.find((x) => x.kind === "track" && x.name === name)!.id as unknown as `t${number}`;
+    const wire = all.find((x) => x.kind === "cable" && x.from === id("Drum bus") && x.to === "main")!;
+    p.by("a2", { remove: wire.id }, { make: { id: "?c", kind: "cable", from: id("Drum bus"), to: id("Big hall"), tap: "after" } });
+  });
+  assert.deepEqual(await tab.boundingBox(), before);
+  const frame = page.locator(".song-frame"), side = (to: "left" | "right") => page.locator(`.song-frame[data-more-${to}]`);
+  await side("right").waitFor();
+  assert.equal(await side("left").count(), 0);
+  await clean(page, "more at the right");
+  await frame.locator(".song-graph").evaluate((e) => { e.scrollLeft = e.scrollWidth; });
+  await side("left").waitFor();
+  await side("right").waitFor({ state: "detached" });
+  await clean(page, "more at the left");
+  // With room for all of it there's none.
+  await page.setViewportSize({ width: 1900, height: 900 });
+  await side("left").waitFor({ state: "detached" });
+  await side("right").waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
+test("a rack with one device waiting keeps its edge whole, with a small mark after its name", async () => {
+  const { page, faults } = await gallery.open("graph&pretend=racks");
+  await page.getByRole("tab", { name: "Whole song", exact: true }).click();
+  const rack = card(page, "Bass").locator("[data-rack]");
+  await rack.waitFor();
+  assert.equal(await rack.and(page.locator("[data-some-new]")).count(), 0);
+  await pretend(page, (p) => { // Moss put a Delay into Growl, for bar 20
+    const all = [...p.song.values()] as { id: `n${number}`; kind: string; name?: string; from?: string; to?: string }[], one = (name: string) => all.find((x) => x.name === name)!;
+    const eq = one("EQ"), wire = all.find((x) => x.kind === "cable" && x.from === eq.id && x.to === one("Echo").id)!, had = new Set(p.song.keys());
+    const growl = one("Growl").id as unknown as `k${number}`, bass = one("Bass").id as unknown as `t${number}`;
+    p.by("a2", { make: { id: "?n", kind: "node", in: bass, is: "delay", name: "Delay", on: true, x: 0, y: 0, rack: growl } }, { remove: wire.id }, { make: { id: "?v", kind: "cable", from: eq.id, to: "?n" } }, { make: { id: "?w", kind: "cable", from: "?n", to: one("Echo").id } });
+    const made = [...p.song.keys()].filter((id) => !had.has(id));
+    p.say({ is: "waiting", waiting: (p.waiting = [{ number: p.number, who: "a2", title: "added Delay", tracks: [bass], makes: made as typeof bass[] as never, cue: false, asked: "bar", lands: { at: 76, running: p.playback.place.running + 35.5 }, held: false, needs: [], loading: [] }]) });
+  });
+  await rack.and(page.locator("[data-some-new]")).waitFor();
+  assert.equal(await rack.locator(".node.coming").count(), 0);
+  assert.match((await rack.getByRole("button").getAttribute("aria-label"))!, /new in it: Delay, Moss: bar 20/);
+  await clean(page, "one new in a rack");
+  assert.deepEqual(faults, []);
 });

@@ -23,7 +23,7 @@ export type Connected = { refused: string } | { macro: string; link: string; gro
  *  without the track's name for a control on that track. `to`: the id of the box, macro or control, or of the track for its own
  *  level or pan, and `setting`: the setting's id. `macro`: its id, if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
  *  nobody said how far it can go. The tempo is `to` "song", and the id is made up, as it's no cable. `note`: what stands under it. */
-export interface MacroLink { note?: string; id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale; coming?: () => Later | undefined }
+export interface MacroLink { note?: string; id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; opens?: string; scale?: AmountScale; coming?: () => Later | undefined }
 
 export type RackDoes = "duplicate" | "remove" | "switch" | "ungroup";
 

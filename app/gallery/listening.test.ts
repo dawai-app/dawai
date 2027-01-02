@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
-import { frames, pretend, type Its } from "./pretending.ts";
+import { fold, frames, half, heading, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
@@ -16,7 +16,7 @@ const says = (page: Page) => panel(page).locator(".says").allInnerTexts();
 const press = async (page: Page, name: string) => { await row(page, name).locator(".name").click(); await answered(page); };
 const key = async (page: Page, k: string) => { await page.keyboard.press(k); await answered(page); };
 const focused = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement).innerText.replace(/\s+/g, " "));
-const buttons = (page: Page) => panel(page).getByRole("list", { name: "Sounds" }).getByRole("button").allInnerTexts();
+const buttons = (page: Page) => panel(page).getByRole("list", { name: "Devices" }).locator("li:not(.fold)").getByRole("button").allInnerTexts();
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
 const open = async () => {
   const got = await gallery.open("view=Song&pretend=");
@@ -60,6 +60,7 @@ test("pressing a row plays it, again or another stops it, and nothing moves when
 test("by keyboard: arrows move, Enter plays and stops, → goes to Add, and Space is the song's Play", async () => {
   const { page, faults } = await open();
   await page.keyboard.press("/");
+  await key(page, "ArrowDown"); // the heading
   await key(page, "ArrowDown");
   await key(page, "ArrowDown");
   assert.match(await focused(page), /^Tone/);
@@ -100,12 +101,11 @@ test("it says why it isn't heard, and shutting the browser stops it", async () =
   await answered(page);
   assert.equal((await asked(page)).at(-1), "up");
   await page.getByRole("button", { name: "Browser", exact: true }).click();
-  // While an agent plays with the sound off, nothing is asked.
-  await pretend(page, (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); });
-  const before = await asked(page);
+  // While an agent plays the song too.
+  await pretend(page, (p) => { p.playback = { ...p.playback, playing: true, turn: 2, by: "a2" }; p.say({ is: "playback", playback: p.playback }); });
   await press(page, "Kick");
-  assert.deepEqual(await says(page), ["Unmute first"]);
-  assert.deepEqual(await asked(page), before);
+  await answered(page);
+  assert.equal((await asked(page)).at(-1), "kick");
   await clean(page);
   assert.deepEqual(faults, []);
 });
@@ -124,6 +124,9 @@ test("Playing stands for as long as it's heard: a drum plays at every press, and
   assert.equal(await aloud(), "Kick: Playing", "and nothing new is said of it");
   await press(page, "Kick");
   assert.deepEqual(await asked(page), ["kick", "up", "kick", "up", "kick"]);
+  // The samples are under the song, in Files. Leaving the drum's half stops what still rings.
+  await half(page, "Files").click();
+  await answered(page);
   const id = (name: string) => row(page, name).evaluate((e) => e.id.slice("sound-".length));
   const once = await id("Once"), round = await id("Round");
   assert.match(await row(page, "Once").innerText(), /0:02/);
@@ -138,7 +141,7 @@ test("Playing stands for as long as it's heard: a drum plays at every press, and
   assert.deepEqual(await says(page), ["Playing"]);
   // One that loops is held, as an instrument is.
   await press(page, "Round");
-  await press(page, "Saw");
+  await press(page, "Once");
   await press(page, "Round");
   await page.waitForTimeout(1500);
   assert.deepEqual(await says(page), ["Playing"]);
@@ -147,31 +150,25 @@ test("Playing stands for as long as it's heard: a drum plays at every press, and
   assert.deepEqual(faults, []);
 });
 
-test("the categories: by keyboard, kept while the browser is shut, and This song with nothing in it", async () => {
+test("the halves by keyboard, and the open song with nothing in it", async () => {
   const { page, faults } = await open();
-  const radio = (name: string) => panel(page).getByRole("radio", { name, exact: true });
   await page.keyboard.press("/");
   await page.keyboard.press("Tab");
   await key(page, "ArrowRight");
   await key(page, "Enter"); // Space stays the song's Play
-  assert.equal(await radio("Instruments").getAttribute("aria-checked"), "true");
-  assert.equal(await panel(page).locator(".day").count(), 0);
-  const foot = () => panel(page).locator(".sounds-foot").innerText();
-  assert.match(await foot(), /Click to preview\./);
-  await radio("Effects").click();
-  assert.equal(await panel(page).locator(".goes").count(), 0, "an effect makes no new track");
-  assert.equal(await foot(), "Import…", "and can't be played");
-  await radio("Instruments").click();
-  await page.getByRole("button", { name: "Browser", exact: true }).click();
-  await page.getByRole("button", { name: "Browser", exact: true }).click();
-  assert.equal(await radio("Instruments").getAttribute("aria-checked"), "true");
-  await radio("This song").click();
+  assert.equal(await half(page, "Files").getAttribute("aria-checked"), "true");
+  const foot = panel(page).locator(".sounds-foot");
   await panel(page).getByText("No samples in this song yet.").waitFor();
-  assert.equal(await foot(), "Import…", "nothing to listen to");
   const chooser = page.waitForEvent("filechooser");
-  await panel(page).locator(".blank").getByRole("button", { name: "Import…" }).click();
+  await panel(page).getByRole("button", { name: "Import…" }).click();
   await chooser;
   await clean(page);
+  await half(page, "Devices").click();
+  assert.match(await foot.innerText(), /Click to preview\./);
+  await fold(page, "Instruments");
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  assert.equal(await heading(page, "Instruments").getAttribute("aria-expanded"), "false", "kept while the browser is shut");
   assert.deepEqual(faults, []);
 });
 

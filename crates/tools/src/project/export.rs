@@ -43,6 +43,8 @@ pub struct WantsExport {
     pub depth: Depth,
     /// Samples a second: 48,000 or 44,100.
     pub rate: u32,
+    /// The number of a folder that the person picked for exports. An agent can't name one: theirs go into `Exports`.
+    pub folder: Option<u64>,
 }
 
 /// Why nothing is exported.
@@ -115,6 +117,7 @@ pub fn begin_export(asks: &impl Asks, wants: WantsExport) -> Result<Box<dyn Expo
         bars,
         depth,
         rate,
+        folder,
     } = wants;
     if ![44_100, 48_000].contains(&rate) {
         return Err(NoExport::because("dawai exports at 44.1 or 48 kHz"));
@@ -156,6 +159,7 @@ pub fn begin_export(asks: &impl Asks, wants: WantsExport) -> Result<Box<dyn Expo
         stems,
         depth,
         rate,
+        folder,
         bars: ends,
         some,
         by,
@@ -172,7 +176,6 @@ pub fn begin_export(asks: &impl Asks, wants: WantsExport) -> Result<Box<dyn Expo
                 over: made.over,
                 silent: runs(&made.silent, first),
                 files: is_stems.then_some(made.stems.len()),
-                still_sounding: made.still_sounding,
                 broke: hear::broken_names(&records, made.off.clone()),
             }
         }),
@@ -190,6 +193,7 @@ pub(super) fn export(turns: &Turns, stems: bool) -> Result<String, Refusal> {
         bars: text("bars").map(String::from),
         depth,
         rate,
+        folder: None,
     };
     let export = begin_export(turns, wants).map_err(|no| no.for_agents)?;
 
@@ -237,12 +241,9 @@ fn ready(
             "Leave \"bars\" out for the whole song, or use fewer",
         )));
     }
-    let time = |clip: &song::Record, field| clip.get(field).and_then(song::Value::time);
-    let clips_end = records
-        .of(Kind::Clip)
-        .filter_map(|(_, clip)| Some(time(clip, "at")?.0 + time(clip, "for")?.0))
-        .max();
-    let Some(clips_end) = clips_end else {
+    // An end that's set doesn't make an empty timeline into a song.
+    let ends = records.last_clip_ends().and(records.ends_at());
+    let Some(song_ends) = ends else {
         return Err(Refusal::new(
             "There's nothing on the timeline, so there's nothing to export",
             "Put a clip on it with \"at\"",
@@ -260,13 +261,13 @@ fn ready(
             false => "Ask the person to look at it",
         };
         return Err(Refusal::new(
-            format!("The recording \"{name}\" {is}, so it would be silent in the file"),
+            format!("The sample \"{name}\" {is}, so it would be silent in the file"),
             fix,
         )
         .into());
     }
     let from = stretch.map_or(Ticks(0), |(from, _)| from);
-    let (first, last) = some.unwrap_or_else(|| (1, names.bars().bar(Ticks(clips_end - 1))));
+    let (first, last) = some.unwrap_or_else(|| (1, names.bars().bar(Ticks(song_ends.0 - 1))));
     // A whole song with more bars than `bar_ends` counts gets no line about silent ones: it would be about some of them.
     // Which bars are silent isn't said for stems.
     let ends = match last - first < MOST_BARS && !stems {
@@ -306,7 +307,7 @@ fn ready(
 }
 
 /// Which settings sound different now from what the file has: a line for those with their automation off, and one for the
-/// others that a ramp or a player has moved.
+/// others that a hand, a ramp or a player has moved.
 fn apart(stage: &Stage, names: &Names, stems: bool) -> String {
     let all = stage.apart_from_a_file(stems);
     let these = |is| all.iter().filter(move |one| one.in_a_file == Some(is));
@@ -433,9 +434,6 @@ fn says(made: &Exported, what: &str, form: &str, (first, bars): (i64, usize)) ->
             "\n{were} cut off there. Turn Master down, or export \"as\": \"32-bit float\" to keep them."
         );
     }
-    if made.still_sounding {
-        said += "\nIt never went quiet, so it fades out 30 s after the last clip.";
-    }
     said
 }
 
@@ -516,16 +514,30 @@ pub(super) fn lines(call: &mut Call) -> Vec<String> {
         .iter()
         .map(|one| {
             let name = one.name();
+            let is_picked = one.is_in_a_picked_folder();
             let going = |how: String| {
                 let by = whose(call, &**one);
-                format!("Exporting {name} for {by}: {how}")
+                let into = if is_picked {
+                    " in a folder the person chose"
+                } else {
+                    ""
+                };
+                format!("Exporting {name}{into} for {by}: {how}")
             };
             let how = one.how();
             let ended = how.has_ended();
             let line = match how {
                 HowItIs::Waiting => going("waiting for the one before it".into()),
                 HowItIs::Going { done } => going(format!("{} % done", percent(done))),
-                HowItIs::Done(done) => done.said.lines().next().unwrap_or_default().to_string(),
+                HowItIs::Done(done) => {
+                    let said = done.said.lines().next().unwrap_or_default();
+                    let place = if is_picked {
+                        " It's in a folder the person chose."
+                    } else {
+                        ""
+                    };
+                    format!("{said}{place}")
+                }
                 HowItIs::Failed(why) => failed(&name, &why).wrong,
                 HowItIs::Cancelled { by } => cancelled(&name, by.as_ref()),
             };

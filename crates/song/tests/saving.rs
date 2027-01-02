@@ -7,6 +7,8 @@
 //! file begins or ends, and one in 97 between. With `SAVING_EVERY=1`, `SAVING_PARTS=40 SAVING_PART=0` is only the first
 //! of 40 parts of the crashes, so that a run of hours can go on where it was stopped. The parts together are the whole, and
 //! every part also has the two crashes that leave an end of a file empty, or only its second half.
+//! `SAVING_VERSIONS=1` also makes versions of the songs, and looks after each crash whether they're there and as they were.
+//! `SAVING_VERSIONS=2` does that with half of the songs.
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, nodes_with_a_macro, set};
 use song::random::{Dice, allowed};
@@ -23,6 +25,8 @@ mod beside;
 mod common;
 #[path = "saving/real.rs"]
 mod real;
+#[path = "saving/versions.rs"]
+mod versions;
 
 fn asked(name: &str, usual: u64) -> u64 {
     let given = std::env::var(name).ok();
@@ -94,6 +98,9 @@ struct Work {
     states: Vec<(u64, Song)>,
     /// What nobody can make again, although nothing says any more that it was there: given out before the history.
     gone: Vec<Id>,
+    /// The song's file in each version that was made, by its number less one.
+    versions: Vec<Vec<u8>>,
+    makes_versions: bool,
 }
 
 impl Work {
@@ -107,6 +114,8 @@ impl Work {
             states: vec![(0, song.clone())],
             song,
             gone: vec![],
+            versions: vec![],
+            makes_versions: with_versions(seed),
         }
     }
 
@@ -135,6 +144,8 @@ impl Work {
             states: vec![(last, song.clone())],
             song,
             gone,
+            versions: vec![],
+            makes_versions: work.makes_versions,
         }
     }
 
@@ -226,6 +237,7 @@ impl Work {
                     saved: 0,
                     handed,
                     given: steps.aside(),
+                    versions: self.versions.len(),
                 };
                 steps.disk().says.saved = steps.saved();
                 name_everyone(&self.song, &mut steps.people);
@@ -241,6 +253,39 @@ impl Work {
                 Err(e) => assert!(tries < 8, "{e}"),
             }
         }
+        // Without the dice, so a song is the same with versions and without. Three are enough: with more of them each opening
+        // takes longer, and nothing else happens.
+        if self.makes_versions && self.versions.len() < 3 && handed % 3 == 0 {
+            self.makes_a_version(steps);
+        }
+    }
+
+    fn makes_a_version(&mut self, steps: &mut Steps<Pretend>) {
+        for tries in 0.. {
+            steps.disk().says.saved = steps.saved();
+            match steps.make_version(&versions::new(None)) {
+                // It can be there although the last step failed, and then asking again says so.
+                Ok(made) if made.same && made.version <= self.versions.len() as u64 => break,
+                Ok(made) => {
+                    assert!(!made.same || tries > 0, "{made:?}");
+                    assert_eq!(made.version, self.versions.len() as u64 + 1);
+                    self.has_a_version(steps);
+                    break;
+                }
+                Err(e) => assert!(tries < 8, "{e:?}"),
+            }
+        }
+        steps.disk().says.versions = self.versions.len();
+    }
+
+    /// The newest one on the disk is the song as it is now.
+    fn has_a_version(&mut self, steps: &mut Steps<Pretend>) {
+        let number = self.versions.len() + 1;
+        let file = steps.disk().file(&format!("versions/{number}/song.jsonl"));
+        let file = file.clone();
+        let nodes = self.song.records().nodes().clone();
+        assert!(versions::song_in(&file, nodes) == *self.song.records());
+        self.versions.push(file);
     }
 }
 
@@ -284,6 +329,15 @@ fn opens(work: &Work, says: Says, disk: Pretend, torn: bool) {
     is_same(work.after(last), &song);
     // Something that's written out of order leaves more than half a line, and that's told.
     assert!(notes.is_empty() || torn, "{notes:?}");
+    // Every version that it's said to have, and perhaps one more, each just as it was made.
+    let all = steps.versions().unwrap().all;
+    let fits = (says.versions..=work.versions.len()).contains(&all.len());
+    assert!(fits, "{} versions: {says:?}", all.len());
+    for (one, number) in all.iter().rev().zip(1..) {
+        assert_eq!((one.number, one.cant), (number, None));
+        let file = steps.disk().file(&format!("versions/{number}/song.jsonl"));
+        assert!(*file == work.versions[number as usize - 1], "{number}");
+    }
     // Nobody's change is there without their name.
     for change in song.since(0) {
         let person = steps.people.get(&change.by.who).unwrap();
@@ -361,6 +415,17 @@ fn stops(unsure: usize, every: usize, from: usize, ends: &BTreeSet<usize>) -> BT
         stops.extend(end.saturating_sub(8)..=(end + 8).min(unsure));
     }
     stops
+}
+
+/// Whether versions are made of this song: of none, of each, or of four in every eight, so that a song of each sort is there
+/// with them and without.
+fn with_versions(seed: u64) -> bool {
+    match asked("SAVING_VERSIONS", 0) {
+        0 => false,
+        1 => true,
+        2 => seed / 4 % 2 == 1,
+        other => panic!("SAVING_VERSIONS can't be {other}"),
+    }
 }
 
 fn near_ends() -> bool {
@@ -472,6 +537,7 @@ fn round(
         saved: newest,
         handed: newest,
         given: (newest, 0),
+        versions: work.versions.len(),
     };
     let nodes = work.song.records().nodes().clone();
     let (song, mut steps, notes) = Steps::open(std::mem::take(disk), nodes).unwrap();
@@ -498,6 +564,7 @@ fn round(
         saved: steps.saved(),
         handed: work.newest(),
         given: (next.new_number() - 1, next.new_id(Kind::Note).number() - 1),
+        versions: work.versions.len(),
     };
     *disk = steps.close(&work.song).unwrap();
     Count {
@@ -545,6 +612,7 @@ fn again(seed: u64, every: usize) -> String {
             all += &format!(" {name}=1");
         }
     }
+    all += &format!(" SAVING_VERSIONS={}", u8::from(with_versions(seed)));
     all
 }
 
@@ -1434,4 +1502,115 @@ fn a_song_where_a_rack_that_is_off_lets_sound_out_twice_still_opens() {
     is_same(&opened, &again);
     does(&mut again, |draft| draft.switch_rack(rack, true));
     assert!(refused(&mut again).wrong.contains("twice"));
+}
+
+/// The song's own line and the line of its history, as dawai wrote them before a song's end could be set.
+#[test]
+fn a_song_without_an_end_is_saved_as_before_it_could_be_set() {
+    let (mut song, _) = on_a_track();
+    rename(&mut song, "Night Bus");
+    let text = |song: &Song| {
+        let records = lines(&mut saved(song), "song.jsonl").split_off(1);
+        String::from_utf8(records.concat()).unwrap()
+    };
+    let before = text(&song);
+    let own = r#"{"id":"song","kind":"song","name":"Night Bus"}"#;
+    assert_eq!(before.lines().next(), Some(own), "{before}");
+    // One that had an end is the same again.
+    let end = Step::set(Id::SONG, "end", Ticks::from_quarters(256.0));
+    does(&mut song, |draft| draft.step(end));
+    let own = r#"{"id":"song","kind":"song","name":"Night Bus","end":256}"#;
+    assert_eq!(text(&song).lines().next(), Some(own));
+    does(&mut song, |draft| draft.step(Step::clear(Id::SONG, "end")));
+    assert_eq!(text(&song), before);
+}
+
+/// It's there again after a crash that comes before the song itself is written, and it can be undone then.
+#[test]
+fn an_end_that_is_set_is_there_again_and_an_older_dawai_refuses_it_until_it_is_gone() {
+    let (mut song, _) = on_a_track();
+    let new = Song::new(nodes_with_a_macro());
+    let mut steps = Steps::make(Pretend::default(), &new).unwrap();
+    let end = Ticks::from_quarters(256.0);
+    does(&mut song, |draft| {
+        draft.step(Step::set(Id::SONG, "end", end))
+    });
+    steps.add(&song).unwrap();
+    let crashed = steps.disk().clone();
+    let open = |disk: Pretend| Steps::open(disk, nodes_with_a_macro());
+    let (mut opened, ..) = open(crashed).unwrap();
+    is_same(&song, &opened);
+    assert_eq!(opened.records().set_end(), Some(end));
+    let last = opened.since(0).next_back().unwrap().number;
+    opened.undo(last, by("person")).unwrap();
+    assert_eq!(opened.records().set_end(), None);
+
+    // For a dawai from before, it's a word that it doesn't know.
+    let older = |disk: &Pretend| {
+        let mut disk = disk.clone();
+        for name in ["song.jsonl", HISTORY] {
+            let text = String::from_utf8(disk.file(name).clone()).unwrap();
+            let text = text.replace("\"end\"", "\"stops\"");
+            *disk.file(name) = text.into_bytes();
+        }
+        open(disk)
+    };
+    let why = older(&saved(&song)).err().expect("it's refused");
+    assert!(why.contains("a newer one"), "{why}");
+    does(&mut song, |draft| draft.step(Step::clear(Id::SONG, "end")));
+    rename(&mut song, "Without an end");
+    let (opened, ..) = older(&saved(&song)).unwrap();
+    assert!(opened.records() == song.records());
+}
+
+/// Until #1524 a swap could be undone under a cable made for the new node, also if that had the setting in another unit. Such songs
+/// still open. Here the two units are only different once it's opened.
+#[test]
+fn a_song_where_a_swap_was_undone_under_a_cable_still_opens() {
+    let nodes = |unit| {
+        let number = |low, high| Hold::Number { low, high };
+        let steps = Some(number(-120.0, 120.0));
+        let depth = common::setting("depth", number(0.0, 100.0), 0.0, steps);
+        let drive = NodeInfo {
+            id: "drive",
+            settings: vec![common::in_unit(unit, unit, depth)],
+            ..NodeInfo::default()
+        };
+        std::sync::Arc::new(common::with_tracks(vec![drive]))
+    };
+    let mut song = Song::new(nodes(""));
+    let (track, steps) = song.new_track("Bass", 1, 1.0);
+    song.edit(steps, by("person")).unwrap();
+    let ids = [Kind::Node, Kind::Node, Kind::Cable].map(|kind| song.new_id(kind));
+    let [node, hand, cable] = ids;
+    let made = [(node, "drive"), (hand, "hand")].map(|(id, is)| {
+        let fields = [
+            ("in", track.into()),
+            ("is", is.into()),
+            ("name", is.into()),
+            ("on", true.into()),
+        ];
+        Step::make(id, fields)
+    });
+    song.edit(made.to_vec(), by("person")).unwrap();
+    let swap = vec![Step::set(node, "is", "sway")];
+    let swap = song.edit(swap, by("agent")).unwrap().unwrap();
+    let ends = [
+        ("from", hand.into()),
+        ("to", node.into()),
+        ("into", "depth".into()),
+        ("amount", 36.0.into()),
+    ];
+    song.edit(vec![Step::make(cable, ends)], by("person"))
+        .unwrap();
+    let undo = song.undo(swap, by("person")).unwrap();
+
+    let steps = Steps::make(Pretend::default(), &Song::new(nodes("")));
+    let disk = steps.unwrap().close(&song).unwrap();
+    let (mut opened, _, notes) = Steps::open(disk, nodes("dB")).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&song, &opened);
+    // The swap can come back, and from then on it's asked.
+    opened.undo(undo, by("person")).unwrap();
+    assert!(opened.undo(swap, by("person")).is_err());
 }

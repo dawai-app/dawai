@@ -1,6 +1,6 @@
 //! Some bars of a song that go round, as they're heard. crates/stage has the rules, and tests them.
 use dawai::{Moves, OpenSong, RATE, test_song};
-use song::{AddNode, By, ClipAt, Kind, NewClip, NewNote, Place, RowAt, SongDraft, Step, Who};
+use song::{AddNode, By, ClipAt, Id, Kind, NewClip, NewNote, Place, RowAt, SongDraft, Step, Who};
 use stage::{Act, Ask, Loops, When};
 use time::{BarBeat, Ticks};
 
@@ -97,11 +97,63 @@ fn from_outside_it_jumps_on_the_next_bar_line() {
     assert_eq!(differs(&loops, &jumps), None);
 }
 
+/// On from the start with the song before it, it sounds as if it had been turned on once the song was in it. A jump past it sounds
+/// as one with no loop, and the loop stays on.
+#[test]
+fn from_before_it_the_song_plays_into_it_and_a_jump_past_it_leaves_it_on() {
+    // The song has two bars with something in them, and plays on after those.
+    let [mut early, mut late] = [(); 2].map(|()| {
+        let mut open = open();
+        let end = Step::set(Id::SONG, "end", Ticks::from_quarters(400.0));
+        open.edit(vec![end], person()).unwrap();
+        open
+    });
+    let second = bars(&early, 2, 2);
+    early.cue("loop", second.clone(), person()).unwrap();
+    assert_eq!(early.sounding().at, Ticks(0));
+    early.play().unwrap();
+    late.play().unwrap();
+    let first = sample(&late, bar(&late, 2)) + 5_000;
+    let mut sound = played(&mut late, first);
+    late.cue("loop", second, person()).unwrap();
+    // Bars 1 and 2, and then bar 2 three times more.
+    let all = sample(&late, bar(&late, 6));
+    sound.extend(played(&mut late, all - first));
+    let heard = played(&mut early, all);
+    assert!(heard[first..].iter().any(|x| x[0].abs() > 0.05));
+    assert_eq!(differs(&heard, &sound), None);
+
+    // Both have gone round now, and only one of them still has a loop when it jumps.
+    let off = vec![Act::Loop(Loops::Off)];
+    late.cue("off", off, person()).unwrap();
+    let [one, other] = [&mut early, &mut late].map(|open: &mut OpenSong| {
+        // Until turning it off is heard, or the jump would come after that.
+        let mut sound = played(open, 5_000);
+        let to = bar(open, 6);
+        open.jump(to).unwrap();
+        sound.extend(played(open, 60_000));
+        sound
+    });
+    assert_eq!(differs(&one, &other), None);
+    assert!(early.stage().looping().is_some_and(|now| now.is_on));
+    for open in [&mut early, &mut late] {
+        assert!(open.sounding().at >= bar(open, 6));
+        assert_eq!(open.stage().course().goes_round(), None);
+        let how = open.how_are_you();
+        assert_eq!((how.refused, how.late), (None, Default::default()));
+    }
+}
+
 /// Turned off just before the end of the last bar, the song goes on past it as if it had never gone round.
 #[test]
 fn turned_off_it_plays_on() {
     let mut loops = open();
     let mut plain = open();
+    for each in [&mut loops, &mut plain] {
+        // Or it would stop by itself.
+        let end = Step::set(Id::SONG, "end", Ticks::from_quarters(400.0));
+        each.edit(vec![end], person()).unwrap();
+    }
     let two = bars(&loops, 1, 2);
     loops.cue("loop", two, person()).unwrap();
     loops.play().unwrap();
@@ -239,6 +291,8 @@ fn moved_and_not(set_up: impl Fn(&mut OpenSong)) -> Heard {
         }
         let two = bars(&open, first, first + 1);
         open.cue("loop", two, person()).unwrap();
+        let begins = bar(&open, first);
+        open.jump(begins).unwrap();
         set_up(&mut open);
         open.play().unwrap();
         open

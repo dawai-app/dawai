@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { Drawing, drawLine } from "../draw.tsx";
 import { colours, letters, trackPaint, trackVars } from "../tokens.ts";
+import { keepsBack, type Round } from "../dial.ts";
 import { Type } from "./dials.tsx";
 import { keyName } from "./basic.tsx";
 import type { Point } from "./music.tsx";
@@ -11,25 +12,29 @@ export interface Spot {
   id: string;
   name: string; // "Decay"
   text: string; // how it reads now: "325 ms, 60 %"
+  opens?: string; // what its typing box starts with, where `text` is rounded
   x: number;
   y?: number; // none: it's as tall as the drawing
   only?: "across" | "up"; // it moves one way
+  roundX?: Round; // where Shift takes it, each way by its own
+  roundY?: Round;
 }
 
 const limit = (v: number) => Math.max(0, Math.min(1, v));
 
 /** Lies over a drawing. One Tab stop: arrows go from one to the next, Option arrows move it. The nearest to the pointer is
  *  the one that's taken, so they can be as close together as they like. */
-export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd, onRemove, onType, onPoint, take }: {
+export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd, onRemove, onReset, onType, onPoint, take }: {
   label: string;
   spots: Spot[];
   take?: { current: (e: PointerEvent<HTMLElement>, unless?: number) => boolean }; // for what lies over it: takes the nearest, unless something is nearer still, in pixels
   near?: number; // pixels
   disabled?: boolean;
-  onMove: (id: string, x: number, y: number) => void;
+  onMove: (id: string, x: number, y: number, round?: boolean) => void; // `round`: it went to round values
   onDone?: (id: string) => void; // once for each drag or held key: one step to undo
   onAdd?: (x: number) => void; // double-click, or Enter: halfway to the next
   onRemove?: (id: string) => void;
+  onReset?: (id: string) => void; // Delete, or a double-click on it: back to where it started
   onType?: (id: string) => void; // Enter
   onPoint?: (id?: string) => void; // under the pointer, held, or with the keyboard
 }) {
@@ -39,9 +44,9 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   const drag = useRef<{ id: string; from: Point; at: Point; x: number; y: number } | null>(null), keyed = useRef<{ id: string; x: number; y: number } | null>(null);
   const last = useRef<Point>({ x: 0, y: 0 });
 
-  const move = (s: Spot, x: number, y: number) => {
+  const move = (s: Spot, x: number, y: number, round?: boolean) => {
     last.current = { x: s.only === "up" ? s.x : limit(x), y: s.only === "across" || s.y === undefined ? s.y ?? 0 : limit(y) };
-    onMove(s.id, last.current.x, last.current.y);
+    onMove(s.id, last.current.x, last.current.y, round);
   };
   const finish = (id: string, from: Point) => { if (last.current.x !== from.x || last.current.y !== from.y) onDone?.(id); };
 
@@ -68,12 +73,12 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
       if (id !== over) setOver(id), onPoint?.(id ?? focused());
       return;
     }
-    const s = of(d.id), r = box.current!.getBoundingClientRect(), fine = e.shiftKey ? 0.1 : 1;
+    const s = of(d.id), r = box.current!.getBoundingClientRect(), fine = e.metaKey ? 0.1 : 1, round = e.shiftKey && !e.metaKey;
     if (!s) return void (drag.current = null); // someone removed it meanwhile
     d.x += ((e.clientX - d.at.x) / r.width) * fine; // kept past the ends, so the hand and the point stay together
     d.y -= ((e.clientY - d.at.y) / r.height) * fine;
     d.at = { x: e.clientX, y: e.clientY };
-    move(s, d.x, d.y);
+    move(s, round && s.roundX ? s.roundX(limit(d.x)) : d.x, round && s.roundY ? s.roundY(limit(d.y)) : d.y, round);
   }
   function up() {
     const d = drag.current;
@@ -103,17 +108,21 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   };
 
   function keyDown(e: KeyboardEvent<HTMLElement>) {
+    keepsBack(e); // a point is a value too
     const s = of((e.target as HTMLElement).dataset.spot), i = all.findIndex((o) => o === s), key = keyName(e);
     if (e.key === "Escape" && drag.current) {
       e.preventDefault(); // nothing round it takes it too
       const d = drag.current, was = of(d.id);
       drag.current = null;
       if (was) move(was, d.from.x, d.from.y);
-    } else if (!s || disabled || e.metaKey || e.ctrlKey) return;
+    } else if (!s || disabled || (e.metaKey && !(e.altKey && e.key.startsWith("Arrow"))) || e.ctrlKey) return;
     else if (e.altKey && e.key.startsWith("Arrow")) {
-      const step = e.shiftKey ? 0.001 : 0.01, [x, y] = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key] as [number, number];
+      const step = e.metaKey ? 0.001 : 0.01, [x, y] = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key] as [number, number];
+      const round = e.shiftKey && !e.metaKey;
+      // With Shift, to the next round value that way.
+      const to = (from: number, by: number, next?: Round) => (!by ? from : round && next ? next(from, by > 0 ? 1 : -1) : from + by);
       keyed.current ??= { id: s.id, x: s.x, y: s.y ?? 0 };
-      move(s, s.x + x, (s.y ?? 0) + y);
+      move(s, to(s.x, x, s.roundX), to(s.y ?? 0, y, s.roundY), round);
       say(true);
     } else if (e.altKey) return;
     else if (key === "↩" && onType) onType(s.id);
@@ -121,6 +130,8 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
     else if (key === "⌫" && onRemove) {
       button((all[i + 1] ?? all[i - 1])?.id)?.focus();
       onRemove(s.id);
+    } else if (key === "⌫" && onReset) {
+      if (!e.repeat) onReset(s.id);
     } else {
       const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key];
       if (to === undefined) return;
@@ -132,7 +143,7 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   return (
     <div ref={box} className="spots" role="group" data-arrows="row" data-nearest aria-label={label} style={{ cursor: over ? (of(over)?.y === undefined || of(over)?.only === "across" ? "ew-resize" : of(over)?.only === "up" ? "ns-resize" : "move") : undefined }}
       onPointerDown={(e) => down(e)} onPointerMove={moves} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onPointerLeave={() => { if (over !== undefined && !drag.current) setOver(undefined), onPoint?.(focused()); }} onKeyDown={keyDown} onKeyUp={keyUp} onBlur={(e) => { keyUp(); if (!e.currentTarget.contains(e.relatedTarget)) used.current = undefined; }}
-      onDoubleClick={(e: MouseEvent<HTMLElement>) => { if (!onAdd || disabled || nearest(e)) return; const r = box.current!.getBoundingClientRect(); add(limit((e.clientX - r.left) / r.width)); }}>
+      onDoubleClick={(e: MouseEvent<HTMLElement>) => { const on = disabled ? undefined : nearest(e); if (on && onReset) return onReset(on.id); if (!onAdd || disabled || on) return; const r = box.current!.getBoundingClientRect(); add(limit((e.clientX - r.left) / r.width)); }}>
       {all.map((s) => <button key={s.id} type="button" data-item data-spot={s.id} className={"spot" + (s.y === undefined ? " cut" : "") + (over === s.id ? " over" : "")} tabIndex={s === stop ? 0 : -1} disabled={disabled}
         aria-label={`${s.name}, ${s.text}`} aria-description="Option and an arrow moves it" style={{ left: `${s.x * 100}%`, top: s.y === undefined ? undefined : `${(1 - s.y) * 100}%` }}
         onFocus={() => { used.current = s.id; setHere(s.id); say(false); onPoint?.(s.id); }} onBlur={() => onPoint?.(undefined)}><i /></button>)}
@@ -143,18 +154,20 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
 
 /** A curve with a point for each part of it that can be moved, and what each says under it. The points are the sound's own,
  *  so none can be added or removed. Everything is from 0 to 1, and up is more. */
-export function Shape({ label, track, line, left, points, marks = [], level = 0, disabled, onMove, onDone, onType }: {
+export function Shape({ label, track, line, left, moves, points, marks = [], level = 0, disabled, onMove, onDone, onType, onReset }: {
   label: string; // "Loudness of each note"
   track: number;
-  line: Point[]; // as it is now
-  left?: Point[]; // as it was left, when something else has moved it since
+  line: Point[] | (() => Point[]); // as it is now
+  left?: Point[] | (() => Point[] | undefined); // as it was left, when something else has moved it since
+  moves?: () => readonly unknown[]; // with `line` or `left` as functions: what they read that changes by itself, as for a `Drawing`
   points: Spot[];
   marks?: { x?: number; y?: number; text: string }[]; // "1 kHz", "0 dB"
   level?: number; // where the colour under it ends: 0.5 for an EQ
   disabled?: boolean;
-  onMove: (id: string, x: number, y: number) => void;
+  onMove: (id: string, x: number, y: number, round?: boolean) => void;
   onDone?: (id: string) => void;
   onType?: (id: string, text: string) => string | undefined | void; // "80 ms" or "60 %". Return what's wrong, if anything
+  onReset?: (id: string) => void; // Delete and double-click
 }) {
   const strip = useRef<HTMLDivElement>(null), spots = useRef<HTMLDivElement>(null), [on, point] = useState<string>(), [typing, type] = useState<string>();
   const order = [...points].sort((a, b) => a.x - b.x), words = order.map((p) => p.name + p.text).join();
@@ -184,7 +197,7 @@ export function Shape({ label, track, line, left, points, marks = [], level = 0,
   return (
     <div className="shape" style={trackVars(track)}>
       <div className="picture" ref={spots}>
-        <Drawing label={`${label}: ${order.map((p) => `${p.name} ${p.text}`).join(", ")}`} moves={() => []} draw={(c, w, h) => {
+        <Drawing label={`${label}: ${order.map((p) => `${p.name} ${p.text}`).join(", ")}`} moves={moves ?? (() => [])} draw={(c, w, h) => {
           const x = (v: number) => 10 + v * (w - 20), y = (v: number) => 10 + (1 - v) * (h - 20), px = (l: Point[]) => l.map((p) => ({ x: x(p.x), y: y(p.y) }));
           c.font = `${letters.normal} 11px ${letters.font}`;
           for (const m of marks) {
@@ -192,18 +205,19 @@ export function Shape({ label, track, line, left, points, marks = [], level = 0,
             if (m.x !== undefined) c.fillRect(Math.round(x(m.x)), 0, 1, h);
             else c.fillRect(0, Math.round(y(m.y ?? 0)), w, 1);
           }
-          if (left) drawLine(c, px(left), { faint: true, paint });
-          drawLine(c, px(line), { floor: y(level), paint });
+          const was = typeof left === "function" ? left() : left;
+          if (was) drawLine(c, px(was), { faint: true, paint });
+          drawLine(c, px(typeof line === "function" ? line() : line), { floor: y(level), paint });
           c.fillStyle = colours.dim;
           for (const m of marks) {
             if (m.x !== undefined) c.fillText(m.text, x(m.x) + 4, 12);
             else c.fillText(m.text, w - c.measureText(m.text).width - 5, y(m.y ?? 0) - 4);
           }
         }} />
-        <Spots label={label} spots={points} disabled={disabled} onMove={onMove} onDone={onDone} onType={onType && type} onPoint={point} />
+        <Spots label={label} spots={points} disabled={disabled} onMove={onMove} onDone={onDone} onReset={onReset} onType={onType && type} onPoint={point} />
       </div>
       <div className="says" ref={strip}>{order.map((p) => <span key={p.id} data-for={p.id} className={on === p.id || typing === p.id ? "on" : ""} aria-hidden={typing !== p.id}>
-        {p.name}{" "}{typing === p.id ? <Type setting={{ name: p.name, value: 0, text: p.text, onTurn() {}, onType: (t) => onType!(p.id, t) }} close={() => type(undefined)} back={() => spots.current?.querySelector<HTMLElement>(`[data-spot="${CSS.escape(p.id)}"]`)?.focus()} /> : <b>{p.text}</b>}
+        {p.name}{" "}{typing === p.id ? <Type setting={{ name: p.name, value: 0, text: p.text, onTurn() {}, onType: Object.assign((t: string) => onType!(p.id, t), { opens: p.opens }) }} close={() => type(undefined)} back={() => spots.current?.querySelector<HTMLElement>(`[data-spot="${CSS.escape(p.id)}"]`)?.focus()} /> : <b>{p.text}</b>}
       </span>)}</div>
     </div>
   );

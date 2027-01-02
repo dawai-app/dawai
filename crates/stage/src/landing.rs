@@ -43,7 +43,7 @@ struct On {
     /// The node whose type decides what this means, if that had been changed: the field that says so, and the change that did it.
     /// That has to come first, because another type can have a setting of the same name in another unit.
     needs: Option<(Id, Field, u64)>,
-    /// What there was in [`Landing::is`] for this record.
+    /// What there was in [`Landing::is`] for this record before the whole change.
     is: Option<(Field, u64)>,
     /// It sets where a trigger's cable comes from. That's undone as a setting is. Where a sound cable comes from isn't: that's set
     /// when a box is put in between others, with cables that belong together.
@@ -492,12 +492,13 @@ fn gives_a_setting(fact: &Fact) -> bool {
 }
 
 /// Not a setting, but it's undone as one: how much a cable moves something, where it leaves its track, whether a node or a rack is on, how far
-/// a macro moves the tempo, or a tempo of the song.
+/// a macro moves the tempo, a tempo of the song, or its end.
 fn is_as_a_setting(id: Id, field: Field) -> bool {
     match id.kind() {
         Kind::Node => is_for_any_type(id, field),
         Kind::Rack => field.to_string() == "on",
         Kind::Tempo => field.to_string() == "bpm",
+        Kind::Song => field.to_string() == "end",
         Kind::Cable => ["amount", "tap"].contains(&field.to_string().as_str()),
         _ => false,
     }
@@ -655,25 +656,33 @@ impl Landing {
         let types = change.facts.iter().filter(|f| gives_a_type(f).is_some());
         let own_types: HashSet<Id> = types.map(Fact::id).collect();
         let (mut facts, mut on) = (vec![], vec![]);
+        // What this change finds in `is`, for each one that it changes there.
+        let mut were: HashMap<Id, Option<(Field, u64)>> = HashMap::new();
         for (n, fact) in change.facts.iter().enumerate() {
             let id = fact.id();
-            // A swap clears what the node before it had, so it's for that one. An undo puts back what there was.
-            let swaps = gives_a_type(fact).is_some() && change.undoes.is_empty();
+            // A swap clears what the node before it had, so it's for that one.
+            let swaps = gives_a_type(fact).is_some();
             let node = match swaps {
                 true => Some(id),
                 false => is_for(song, fact).filter(|node| !own_types.contains(node)),
             };
-            let needs = node.and_then(|node| {
-                let (is, by) = self.is.get(&node).copied()?;
-                (by != change.number).then_some((node, is, by))
-            });
+            let needs = match swaps && !change.undoes.is_empty() {
+                true => self.needs_of_undone_swap(change, id),
+                false => node.and_then(|node| {
+                    let (is, by) = self.is.get(&node).copied()?;
+                    (by != change.number).then_some((node, is, by))
+                }),
+            };
             let made_on = On {
                 copy: self.there.get(&id).copied().unwrap_or(0),
                 needs,
-                is: self.is.get(&id).copied(),
+                is: { were.get(&id).copied() }.unwrap_or_else(|| self.is.get(&id).copied()),
                 is_source: sets_a_source(song, change, fact),
             };
             let sets = matches!(fact, Fact::Set { .. });
+            if !sets || swaps {
+                were.entry(id).or_insert(made_on.is);
+            }
             if !sets {
                 self.there.insert(id, change.number);
                 if let Some((_, by)) = self.is.get_mut(&id) {
@@ -701,6 +710,27 @@ impl Landing {
         };
         self.sets_its_knobs(change.number, &change_to_land);
         self.pending.insert(change.number, change_to_land);
+    }
+
+    /// An undo of a swap makes the node what it was just before that, with what it had then. So it needs what the swap needed: the one
+    /// before it, which clears what's for an older node. It doesn't need the swap itself. If that was cancelled and is brought back,
+    /// it's as if it was made now.
+    fn needs_of_undone_swap(&self, undo: &Change, node: Id) -> Option<(Id, Field, u64)> {
+        let oldest = undo.undoes.iter().min()?;
+        let is_it = |fact: &Fact| fact.id() == node && gives_a_type(fact).is_some();
+        let waits = undo.undoes.iter().filter_map(|number| {
+            let change = self.pending.get(number)?;
+            let mut all = change.facts.iter().zip(&change.on);
+            all.find(|(fact, _)| is_it(fact))
+                .map(|(_, on)| (number, on.needs))
+        });
+        match waits.min_by_key(|(number, _)| **number) {
+            Some((_, needs)) => needs,
+            None => {
+                let (is, by) = self.is.get(&node).copied()?;
+                (by < *oldest).then_some((node, is, by))
+            }
+        }
     }
 
     fn sets_its_knobs(&mut self, number: u64, change: &Pending) {

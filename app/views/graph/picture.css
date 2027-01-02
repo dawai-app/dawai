@@ -1,7 +1,17 @@
-/* See picture.tsx. It takes a line of its own above the knobs, as wide as they are, and never widens the device. */
-.node .knobs > .device-picture { flex: 0 0 100%; width: 0; min-width: 100%; height: 36px; margin-bottom: 4px; background: var(--well); border-radius: 3px; }
+/* See picture.tsx. It takes a line of its own above the knobs, as wide as the device, and never widens it. */
+.node-picture > .device-picture { display: block; width: 100%; height: 36px; margin-bottom: 4px; background: var(--well); border-radius: 3px; }
+.node.shut .node-picture > .device-picture { margin-bottom: 0; }
 .device-picture path { fill: none; stroke: var(--track, var(--ink)); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+/* What moves knobs is drawn in the neutral colour, also where the panel has the track's. */
+[data-part="control"] .device-picture path { stroke: var(--ink); }
 .device-picture[data-off] { opacity: 0.4; }
+/* A device that measures the sound: its drawing fills the box, and the bar lies along the top. */
+.node-picture > span.device-picture { position: relative; }
+span.device-picture > svg { display: block; width: 100%; height: 100%; }
+/* Cut, never made narrower: it moves while a song plays, and a new width lays the whole page out again. What a device takes
+   away comes from the right, and what a Drive adds from the left. */
+.device-picture > .measured-bar { position: absolute; top: 0; right: 0; height: 3px; width: 100%; clip-path: inset(0 0 0 calc((1 - var(--now, 0)) * 100%) round 2px); background: var(--ink); }
+.device-picture > .measured-bar[data-from="left"] { clip-path: inset(0 calc((1 - var(--now, 0)) * 100%) 0 0 round 2px); }
 /* Bright means heard: on a track that's silent, its pictures and its cables are dim. */
 [data-quiet] .device-picture { opacity: 0.4; }
 [data-quiet] .patch .cable.sound { opacity: 0.35; }

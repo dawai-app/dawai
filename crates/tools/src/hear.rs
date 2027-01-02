@@ -5,7 +5,10 @@
 //! - `found` says what the song needs for that, and what some bars measured, as data without words.
 //! - `now` hears what's playing now, with all that's performed.
 //! - `player` has a player's first loops run, and hears those.
+//! - `early` says the words for fewer bars than were asked for, if there's no time for all of them.
 //! - `along` cuts some bars into their sections, and says how loud each is.
+//! - `devices` says what the devices showed while they played, such as how far a compressor turned the sound down.
+//! - `listed` knows which tracks get a line of their own.
 //! - `silence` knows why a track is silent, with `recordings` for one that only plays those, and `say` puts it all in words.
 //!
 //! The song is only needed for a moment. The rest happens where the program renders, and whoever asked waits for it on a
@@ -21,11 +24,14 @@ use crate::performed::{away, together};
 use crate::places::Bars;
 use crate::{Call, Dawai, GoesOn, Later, NotHere, Refusal};
 pub(crate) use asked::{Asked, grid, is_in_grid, is_track, track_for, written};
+pub use devices::Showed;
+use devices::{Devices, Whose};
 use found::Known;
 pub use found::{Found, Measuring, OfTrack, Stretch};
 pub use in_time::loudness;
 use in_time::{Among, Cut, Heard};
 pub(crate) use in_time::{Pace, Stopped};
+pub(crate) use listed::Listed;
 use push::Aimed;
 pub use push::{Find, NoPush, Push, Reach, can_find_push};
 use serde_json::json;
@@ -42,15 +48,19 @@ use time::Ticks;
 mod along;
 mod asked;
 mod boxes;
+mod devices;
+mod early;
 mod found;
 mod in_time;
 mod kick;
+mod listed;
 mod now;
 mod player;
 mod push;
 mod recordings;
 mod sample;
 mod say;
+mod side;
 pub(crate) mod silence;
 pub(crate) use say::silent_in;
 
@@ -133,6 +143,16 @@ pub trait Sound {
     fn pitches(&self) -> Vec<Vec<i64>>;
     /// Where each note begins in there and its pitch, for every track, also one that isn't listened to. Only for bars.
     fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)>;
+    /// How long it has taken to render up to here, if it isn't the clock that says. Only a test's sound says.
+    fn took(&self) -> Option<Duration> {
+        None
+    }
+    /// From the next piece on, it also keeps what these nodes show. The sound stays the same.
+    fn reads(&mut self, _: &[Id]) {}
+    /// For each number of those nodes, what it did up to now.
+    fn shown(&self) -> Vec<Showed> {
+        vec![]
+    }
     /// Looks for the push that reaches an aim, by playing the same bars again. It's only asked of bars.
     fn find_push(&mut self, _: &Find) -> Result<Push, String> {
         Err("it can't try another push".into())
@@ -152,10 +172,10 @@ const LOOKS: Duration = Duration::from_millis(250);
 /// With an `aim` the bars are played about this many times over.
 const AIM_TIMES: f64 = 6.0;
 
-/// Where `hear` is once it has had the song.
+/// Where `hear` or `cue` is once it has had the song.
 pub(crate) enum Halfway {
     Answer(Later),
-    /// It waits for a player's code, without the song. Then it needs the song again.
+    /// It waits for a player's code or the sound device, without the song. Then it needs the song again.
     Again(Box<dyn FnOnce(GoesOn) -> Result<Again, Refusal> + Send>),
 }
 
@@ -181,12 +201,32 @@ pub(crate) fn in_turns(call: &mut Call) -> Result<Halfway, Refusal> {
         })?),
         false => None,
     };
+    let mut tried = tried;
+    let done = tried.as_mut().map(|tried| std::mem::take(&mut tried.done));
     let song = Played::new(call.dawai, tried);
-    let asked = asked::read(&Names::new(&song.records), call.fields)?;
+    let mut asked = asked::read(&Names::new(&song.records), call.fields)?;
+    // Without `what`, a try or steps list only the tracks they touch.
+    let is_named = call
+        .fields
+        .get("what")
+        .and_then(serde_json::Value::as_array);
+    if let Some(done) = done.filter(|_| is_named.is_none_or(Vec::is_empty)) {
+        let current = call.dawai.stage().song().records();
+        if let Some(tracks) = listed::touched(current, &song.records, &done) {
+            let bars = call.fields.get("bars").and_then(serde_json::Value::as_str);
+            let bars = bars.map(str::to_string);
+            let listed = Listed::Touched { tracks, bars };
+            match &mut asked {
+                Asked::Bars(asked) => asked.listed = listed,
+                Asked::Now(_, all) => *all = listed,
+                _ => {}
+            }
+        }
+    }
     let later = match asked {
         Asked::Player(player, bars) => return player::hear(call, song, (player, bars), called),
         Asked::Bars(asked) => some_bars(call.dawai, song, asked, None, called),
-        Asked::Now(tracks) => now::hear(call.dawai, song, tracks, called),
+        Asked::Now(tracks, listed) => now::hear(call.dawai, song, (tracks, listed), called),
         Asked::Grid(asked) => once_round(call.dawai, song, asked, called),
         Asked::Note(asked) => one_note(call.dawai, song, asked, called),
         Asked::Sample(asked) => sample::hear(call.dawai, song, asked, called),
@@ -202,6 +242,8 @@ struct Round {
     by_itself: bool,
     /// Of the tracks that are listened to, nobody hears the others. Those play too.
     only_these: bool,
+    /// Whoever asks named the tracks, their clips or their player. So what the tracks' devices did is told too.
+    is_named: bool,
     /// What to say if there's no time for it. Without it that's what is said of bars.
     too_long: Option<Refusal>,
     /// Its clips are in the grid.
@@ -295,6 +337,7 @@ fn once_round(
         to,
         bars: (1, names.bars().bar(Ticks(to.0 - 1))),
         tracks,
+        listed: Listed::All,
         aim: None,
     };
     let stage = dawai.stage();
@@ -303,6 +346,7 @@ fn once_round(
         first: first + &player::not_in_it(stage, &names, |clip| grid.clips.contains(&clip)),
         by_itself: true,
         only_these: false,
+        is_named: true,
         now: None,
         too_long: Some(too_long_round(&grid, &names)),
         is_in_grid: true,
@@ -350,6 +394,13 @@ fn some_bars(
             all
         }
     };
+    // With `main` alone in `what` no track is measured by itself. All play the same, and what the song says of the bars is
+    // of all of these. With others named beside it all are measured, as in the call to compare a try with.
+    let every = tracks;
+    let tracks = match &asked.listed {
+        Listed::Named(named) if named.is_empty() => vec![],
+        _ => every.clone(),
+    };
     let (from, to, bars) = (asked.from, asked.to, asked.bars);
     let aimed = asked.aim.map(|aim| push::aimed(&names, aim)).transpose()?;
     let reading = Reading::of(records);
@@ -380,7 +431,28 @@ fn some_bars(
         first += "\nThe tempo is moved now. This is measured at the song's own.";
     }
     let master = names.name(Id::MAIN);
-    let not_loaded = not_loaded(dawai, records, &tracks);
+    let not_loaded = not_loaded(dawai, records, &every);
+    let every_called = every.iter().map(|&id| (id, song.name(&names, stage, id)));
+    let every_called: Vec<(Id, String)> = every_called.collect();
+    let listed = asked.listed;
+    let call_bars = match &listed {
+        Listed::Touched { bars, .. } => bars.clone(),
+        _ => None,
+    };
+    // The call without the steps is written now, from the song as it is, so that it needn't be copied.
+    let compare = listed.compare(stage.song().records(), records, (&tracks, &track_names));
+    let is_named = (round.as_ref()).map_or(only_these, |round| round.is_named);
+    let devices = Devices::of(&Whose {
+        reading: &reading,
+        current: stage.song().records(),
+        tracks: &tracks,
+        called: &track_names,
+        listed: &listed,
+        is_named,
+        // Of only some tracks, what Master does to them says nothing about the song.
+        master: (!only_these || !is_named).then_some(&master[..]),
+    });
+    let reads = devices.reads();
     let ends = bar_ends(&names, from, bars);
     let (one, last) = bars;
     // Before a list of all its beats is made, which for millions of bars takes hundreds of megabytes.
@@ -401,10 +473,10 @@ fn some_bars(
     let stretches = match by_itself {
         true => along::Stretches::default(),
         false => {
-            let listened = tracks.iter().zip(&track_names);
-            let listened: Vec<(Id, &str)> = listened.map(|(&id, name)| (id, &name[..])).collect();
+            let listened = every_called.iter().map(|(id, name)| (*id, &name[..]));
+            let listened: Vec<(Id, &str)> = listened.collect();
             let span = (from, to);
-            along::stretches(records, names.bars(), &listened, only_these, span, bars)
+            along::stretches(&names, &listened, only_these, span, bars)
         }
     };
     // What the tracks play besides what's in these bars.
@@ -415,19 +487,26 @@ fn some_bars(
                 .as_ref()
                 .is_some_and(|playing| playing.from > Ticks(0)) =>
         {
-            feeds_back::heard_from_later(records, &tracks, f64::MAX, bars.0, !only_these)
+            feeds_back::heard_from_later(records, &every, f64::MAX, bars.0, !only_these)
         }
         Some(round) => {
             let says = round.automated;
-            says.map_or_else(String::new, |says| says(&names, &tracks, bars.1))
+            says.map_or_else(String::new, |says| says(&names, &every, bars.1))
         }
         None => {
             let starts = stage::time_map(records).seconds(from).0;
-            feeds_back::heard_from_later(records, &tracks, starts, bars.0, !only_these)
+            feeds_back::heard_from_later(records, &every, starts, bars.0, !only_these)
         }
     };
     let only_two = only_these && tracks.len() == 2;
-    let measuring = Measuring::new(
+    // Where it is at a given moment is only told of one track that's named, over bars of the timeline.
+    let parts = (only_these && tracks.len() == 1 && !by_itself && playing.is_none())
+        .then(|| side::parts(records, names.bars(), to, bars));
+    let listened = tracks.clone();
+    let unmeasured = every.len() - tracks.len();
+    // Without `what` all are measured, and fewer would leave time for more bars.
+    let could_fit_more = matches!(listed, Listed::All) && !only_these;
+    let mut measuring = Measuring::new(
         &names,
         tracks,
         only_these,
@@ -435,16 +514,42 @@ fn some_bars(
         round.as_ref(),
         stretches.ends(),
     );
+    // What's soloed is what's in the mix, whether it's measured by itself or not.
+    if only_these && let ToHear::Now { only, .. } = &mut measuring.to_hear {
+        *only = every;
+    }
     let mut known = measuring.known;
     known.lacks(&not_loaded);
+    // Bars of the timeline can end early, at a bar line. Part of what goes round, or of a push for an aim, says nothing.
+    let mut among = measuring.among;
+    let shorter = (round.is_none() && aimed.is_none() && last > one).then(|| {
+        among.lines = (one + 1..=last.min(one + MOST_BARS - 1))
+            .filter_map(|bar| names.bars().start_of(bar))
+            .collect();
+        early::Shorter {
+            records: song.records.clone(),
+            tracks: listened,
+            every: every_called,
+            could_fit_more,
+            only_these,
+            from,
+            bars,
+            asked: call_bars,
+        }
+    });
     let words = Words {
         first,
         master,
+        listed,
+        unmeasured,
+        devices,
+        compare,
         called: track_names,
         spelled: names.notes,
         bars: names.bars().clone(),
         playing,
         only_two,
+        parts,
         stretches,
         not_loaded,
         besides,
@@ -455,20 +560,24 @@ fn some_bars(
         song.records,
         measuring.to_hear,
         measuring.cut,
-        Some(measuring.among),
+        Some(among),
         None,
         aim,
+        reads,
         called,
     )?;
     Ok(Box::new(move |goes_on| {
-        let aims = aimed.is_some();
         let heard = measured(goes_on, &|fits| {
             round_too_long
                 .clone()
-                .unwrap_or_else(|| too_long(bars, &ends, fits, aims))
+                .unwrap_or_else(|| too_long(bars, &ends, fits, aimed.as_ref()))
         })?;
         if let Some((Push::OutOfTime, _)) = &heard.push {
             return Err(busy());
+        }
+        let (mut words, mut known) = (words, known);
+        if let Some((shorter, many)) = shorter.zip(heard.ended) {
+            known = shorter.say(&mut words, many as i64);
         }
         Ok(words.reply(&known, &heard, aimed.as_ref()))
     }))
@@ -608,6 +717,13 @@ fn reaches(records: &Records, reading: &Reading, track: Id) -> HashSet<Id> {
 struct Words {
     first: String,
     master: String,
+    /// Which tracks get a line.
+    listed: Listed,
+    /// How many tracks play and aren't measured by themselves.
+    unmeasured: usize,
+    devices: Devices,
+    /// The call that gives the same lines without the steps, or nothing.
+    compare: String,
     /// What each track is called.
     called: Vec<String>,
     /// How the song's key spells their notes.
@@ -616,6 +732,8 @@ struct Words {
     playing: Option<Arc<PlayingNow>>,
     /// Only two tracks were asked for, so there's no closer look to offer.
     only_two: bool,
+    /// The parts that one track's place between left and right can be told for.
+    parts: Option<side::Parts>,
     stretches: along::Stretches,
     not_loaded: Vec<NotLoaded>,
     /// What the tracks play besides what's in these bars.
@@ -649,6 +767,16 @@ fn one_note(
     first += &song.tried;
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &[track]);
+    let devices = Devices::of(&Whose {
+        reading: &Reading::of(records),
+        current: stage.song().records(),
+        tracks: &[track],
+        called: std::slice::from_ref(&name),
+        listed: &Listed::All,
+        is_named: true,
+        master: Some(&master),
+    });
+    let reads = devices.reads();
     let mut why = Why::new(&names, track, Some((Ticks(0), note.length)));
     why.lacks(&not_loaded);
     let why_silent = why.says(&[note.pitch]);
@@ -674,6 +802,7 @@ fn one_note(
         None,
         Some(ends),
         None,
+        reads,
         called,
     )?;
     Ok(Box::new(move |goes_on| {
@@ -694,6 +823,8 @@ fn one_note(
             pieces: vec![],
             swing: heard.swings.and_then(|swings| swings.moves),
             brighter: None,
+            side: heard.sides.first().and_then(measure::Sides::side),
+            by_part: None,
             is_fed: false,
             spelled,
             goes_nowhere,
@@ -701,7 +832,7 @@ fn one_note(
         let note = heard.note.unwrap_or_default();
         let shape = say::shape(&heard.last, ends, &note);
         let shape = shape.map(|shape| shape + &say::moves(&note, spelled));
-        let mut after = String::new();
+        let mut after = devices.says(&heard.shown, spelled);
         if is_automated {
             after += &say::left_out(&alone_heard.name);
         }
@@ -730,6 +861,7 @@ fn measured(
     among: Option<Among>,
     held: Option<f64>,
     aim: Option<((Id, &'static str), f64)>,
+    reads: Vec<Id>,
     called: Instant,
 ) -> Result<Waits, Refusal> {
     let (tell, told) = channel();
@@ -741,6 +873,7 @@ fn measured(
         let measured = match sound {
             Ok(sound) => {
                 let is_wanted = || is_wanted.strong_count() > 0;
+                sound.reads(&reads);
                 in_time::all(sound, cut, among.as_ref(), held, called, MOST, times)
                     .and_then(|heard| with_push(sound, heard, aim, called + MOST, &is_wanted))
             }
@@ -833,22 +966,69 @@ pub(crate) fn busy() -> Refusal {
     Refusal::new(wrong, "Try again in a moment")
 }
 
-/// `fits` is how many seconds of this there's time for.
-fn too_long(bars: (i64, i64), ends: &[f64], fits: f64, aims: bool) -> Refusal {
-    let (what, can, bars) = what_fits(bars, ends, fits);
-    let (with, but) = match aims {
-        true => (
-            r#" with "aim""#,
-            ", but the push for a part isn't the push for the whole song",
-        ),
-        false => ("", ""),
+/// `fits` is how many seconds of this there's time for, with an `aim` if there's one.
+fn too_long(bars: (i64, i64), ends: &[f64], fits: f64, aim: Option<&Aimed>) -> Refusal {
+    let once = if aim.is_some() {
+        fits * AIM_TIMES
+    } else {
+        fits
     };
-    Refusal::new(
-        format!("{what} would take too long"),
-        format!(
-            "hear can do about {can} of this song at once{with}. Use \"bars\": \"{bars}\"{but}"
-        ),
-    )
+    // One bar can't be cut into parts.
+    if bars.0 == bars.1 && ends.last().is_none_or(|end| *end > once) {
+        return Refusal::new(
+            format!("Bar {} would take too long", bars.0),
+            "Try again when the Mac has less to do, or switch some tracks off in \"steps\"",
+        );
+    }
+    let Some(aim) = aim else {
+        let (what, can, part) = what_fits(bars, ends, fits);
+        let next = next_part(bars, ends, fits);
+        return Refusal::new(
+            format!("{what} would take too long"),
+            format!(
+                r#"hear can do about {can} of this song at once. Measure it in parts: "bars": "{part}", then "{next}", and so on"#
+            ),
+        );
+    };
+    // Without `aim` they're played once, so `AIM_TIMES` as much of them fits.
+    let (what, can, part) = what_fits(bars, ends, once);
+    let Aimed {
+        name,
+        set,
+        written: unit,
+        aim,
+        ..
+    } = aim;
+    let set = unit.write(*set);
+    let by_hand = format!(r#"{{"set": {{"{name}": "… dB"}}}}"#);
+    let change = format!("{name} is {set} now: change it by what's missing to {aim} LUFS");
+    let fix = match ends.last().is_some_and(|end| *end <= once) {
+        true => {
+            let all = written(bars.0, bars.1);
+            format!(
+                r#"Find the push for all of them without "aim": hear them with "bars": "{all}" to get their loudness. {change}, try that with "steps": [{by_hand}], and again until it's near enough"#
+            )
+        }
+        false => {
+            let next = next_part(bars, ends, once);
+            format!(
+                r#"Even without "aim" only about {can} fit, and one part's push isn't the whole song's. Measure all of it in parts: "bars": "{part}", then "{next}", and so on. The page "loudness" says how to make one loudness of them. {change}, and try that on every part with "steps": [{by_hand}]"#
+            )
+        }
+    };
+    Refusal::new(format!(r#"{what} would take too long with "aim""#), fix)
+}
+
+/// The bars after those that [`what_fits`] names, as many or what's left.
+fn next_part((first, last): (i64, i64), ends: &[f64], fits: f64) -> String {
+    let many = how_many((first, last), ends, fits);
+    written(first + many, last.min(first + 2 * many - 1))
+}
+
+/// How many of the bars there's time for: at least one, and never all of them, since it was too long.
+fn how_many((first, last): (i64, i64), ends: &[f64], fits: f64) -> i64 {
+    let many = ends.iter().take_while(|end| **end <= fits).count().max(1) as i64;
+    many.min((last - first).max(1))
 }
 
 /// `Bars 1-128`, `40 bars` for how many there's time for, and those: `1-40`.
@@ -857,9 +1037,7 @@ pub(crate) fn what_fits(
     ends: &[f64],
     fits: f64,
 ) -> (String, String, String) {
-    let many = ends.iter().take_while(|end| **end <= fits).count().max(1) as i64;
-    // It was too long, so all of it never fits.
-    let many = many.min((last - first).max(1));
+    let many = how_many((first, last), ends, fits);
     let bars = written(first, first + many - 1);
     let can = match many {
         1 => "1 bar".into(),
@@ -948,10 +1126,7 @@ pub fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) -> Vec<No
 
 /// `Bars 17-24 of the song after #417. #415 and #417 haven't landed yet, and are in it.`
 fn first_line(stage: &Stage, (first, last): (i64, i64), only: &[String]) -> String {
-    let bars = match first == last {
-        true => format!("Bar {first}"),
-        false => format!("Bars {first}-{last}"),
-    };
+    let bars = called_bars((first, last));
     let of = match only {
         [] => "the song".into(),
         some => few(some),
@@ -962,6 +1137,14 @@ fn first_line(stage: &Stage, (first, last): (i64, i64), only: &[String]) -> Stri
         line += " The other tracks played too, unheard.";
     }
     line + &waiting(stage)
+}
+
+/// `Bar 17` or `Bars 17-24`.
+fn called_bars((first, last): (i64, i64)) -> String {
+    match first == last {
+        true => format!("Bar {first}"),
+        false => format!("Bars {first}-{last}"),
+    }
 }
 
 /// The song's last change, such as `#417`.
@@ -1001,7 +1184,8 @@ impl Words {
         };
         let each = known.tracks.iter().zip(&self.called);
         let each = each.zip(found.tracks.iter().zip(&heard.pitches));
-        let tracks = each.map(|((track, name), (its, pitches))| say::Track {
+        let each = each.zip(heard.sides.iter().map(Some).chain(std::iter::repeat(None)));
+        let tracks = each.map(|(((track, name), (its, pitches)), sides)| say::Track {
             name: name.clone(),
             numbers: its.numbers,
             why_silent: match its.silent {
@@ -1014,11 +1198,30 @@ impl Words {
             pieces: heard.pieces.clone().unwrap_or_default(),
             swing: heard.swings.and_then(|swings| swings.moves),
             brighter: heard.swings.and_then(|swings| swings.brighter),
+            side: sides.and_then(measure::Sides::side),
+            by_part: (self.parts.as_ref().zip(sides))
+                .and_then(|(parts, sides)| side::by_part(parts, sides)),
             is_fed: track.is_fed,
             goes_nowhere: track.goes_nowhere,
             spelled: self.spelled,
         });
         let tracks: Vec<say::Track> = tracks.collect();
+        let (mut shown, mut hidden) = (vec![], vec![]);
+        for ((its, name), track) in found.tracks.iter().zip(&self.called).zip(tracks) {
+            let one = listed::One {
+                id: its.id,
+                name,
+                is_silent: its.numbers.silent,
+                why: its.silent,
+                goes_nowhere: its.goes_nowhere,
+            };
+            match self.listed.shows(&one) {
+                true => shown.push(track),
+                false => hidden.push(one),
+            }
+        }
+        let mut rest = self.listed.rest(&hidden, &self.compare);
+        rest += &listed::unmeasured(self.unmeasured);
         let mut after = say::broken(&found.broken) + &say::missing(&self.not_loaded);
         if let (Some(aimed), Some((push, broke))) = (aimed, &heard.push)
             && let Some(line) = say::push(aimed, found.mix.loudness, push, broke)
@@ -1026,11 +1229,13 @@ impl Words {
             after = format!("\n\n{line}{after}");
         }
         let off_time = say::timing(&self.off_time(&found, heard));
-        let after = off_time + &after + &self.besides;
+        let devices = self.devices.says(&heard.shown, self.spelled);
+        let after = off_time + &devices + &after + &self.besides;
         let clashes = self.clashes(known, &found);
         let along = along::says(&self.stretches, &heard.along);
         let (first, master) = (&self.first, &self.master);
-        say::reply(first, master, &found.mix, &tracks, &clashes, &along, &after)
+        let lines = (&shown[..], &rest[..]);
+        say::reply(first, master, &found.mix, lines, &clashes, &along, &after)
     }
 
     /// The lines about clashes, and about tracks with notes of their own that aren't compared.

@@ -54,9 +54,10 @@ test("it says hello, takes the song, and then each change", async () => {
 
 test("every example dawai can say is taken in", async () => {
   const { pretend, dawai } = await start(), known = () => dawai.known();
-  pretend.say(...["people", "waiting", "saving", "next", "answer", "refused", "nodes", "whole", "change", "change-drag", "change-undo", "playback", "loop", "bars"].map((f) => example<FromDawai>(`dawai-${f}`)));
+  pretend.say(...["people", "waiting", "saving", "next", "answer", "refused", "nodes", "whole", "change", "change-drag", "change-undo", "playback", "loop", "play_marker", "bars"].map((f) => example<FromDawai>(`dawai-${f}`)));
   assert.deepEqual([known().people.length, known().playback.turn, known().next, known().music!.tracks[0]!.placed.length], [2, 4, { undo: 409 }, 2]);
-  assert.deepEqual([known().loop?.now?.from, known().loop?.waiting?.number, known().bars.map((b) => b.bar)], [64, 415, [20, 17]]);
+  assert.deepEqual([known().loop?.now?.from, known().loop?.waiting?.number, known().bars!.map((b) => b.bar)], [64, 415, [20, 17]]);
+  assert.deepEqual(known().playMarker, { at: 64 });
   assert.deepEqual(known().happened.map((h) => [h.change.edit, h.undone?.by]), [[415, 416], [414, undefined]], "an undo marks what it undid");
   const was = known();
   pretend.say({ is: "something new" } as unknown as FromDawai);
@@ -348,6 +349,17 @@ test("a window that opens later lists what one that was there all along does", a
   early.pretend.happened = [...happened, ...[{ edit: 610, undoes: [607] }, { edit: 611, undoes: [609] }].map((o) => ({ change: { ...o, who: "p1", date: 0, bar: 1, title: "undid it" } })), { change: { edit, who, date, bar, title, undoes: [] } }];
   early.pretend.whole();
   assert.deepEqual(early.dawai.known().happened, known);
+});
+
+test("older lines come as they are now, a page at a time, everyone's or one person's", async () => {
+  const line = (edit: number) => ({ change: { edit, who: edit % 2 ? "p1" : "a2", date: 0, bar: 1, title: `did ${edit}`, undoes: [] }, ...(edit === 90 && { undone: { by: 700, who: "p1" } }) });
+  const { pretend, dawai } = await start();
+  pretend.older = { happened: Array.from({ length: 300 }, (_, n) => line(n + 1)), gone: {}, beside: [] };
+  const page = async (what: Asks["older"]) => { const o = await dawai.ask("older", what); return o.is === "done" ? o.older : undefined; };
+  const first = await page({ before: 251 }), rest = await page({ before: first!.happened[0]!.change.edit }), theirs = await page({ who: "a2" });
+  assert.deepEqual([first!.happened.length, first!.more, rest!.happened.length, rest!.more], [200, true, 50, undefined]);
+  assert.deepEqual(first!.happened.find((h) => h.undone), line(90));
+  assert.deepEqual([theirs!.happened.length, theirs!.more], [150, undefined]);
 });
 
 test("an agent's loop goes above what was done before the window opened", async () => {
@@ -743,8 +755,8 @@ test("in a fault quiet can still be asked for, and it's known once it is", async
   pretend.say(example<Fault>("dawai-fault"));
   pretend.quiet = quiet;
   pretend.holding = true;
-  const asked = dawai.ask("silence", {});
-  assert.deepEqual([turns(), dawai.known().fault!.quiet], [["silence"], undefined], "not before dawai says so");
+  const asked = dawai.ask("pause", {});
+  assert.deepEqual([turns(), dawai.known().fault!.quiet], [["pause"], undefined], "not before dawai says so");
   pretend.holding = false;
   pretend.answer();
   assert.equal(await outcome(asked), "done");
@@ -752,9 +764,9 @@ test("in a fault quiet can still be asked for, and it's known once it is", async
   assert.equal(await outcome(dawai.ask("pause", {})), "done");
   // The connection breaks before the answer, and then there's none.
   pretend.holding = true;
-  const lost = dawai.ask("silence", {});
+  const lost = dawai.ask("pause", {});
   pretend.cut(true);
-  assert.deepEqual([await outcome(lost), await outcome(dawai.ask("silence", {}))], ["unknown", "not made"]);
+  assert.deepEqual([await outcome(lost), await outcome(dawai.ask("pause", {}))], ["unknown", "not made"]);
   await time.pass(1000);
   assert.equal(dawai.known().state, "fault");
 });
@@ -805,7 +817,7 @@ test("a lot at once, and one that falls behind gets the whole song in between", 
 test("the place: exact when paused, by the song's tempo while it plays, and never back", async () => {
   const { pretend, time, dawai } = await start(), beat = dawai.beat, beats = (ms: number) => (ms / 60_000) * 122;
   pretend.playback.place = { at: 8.3125, running: 20 };
-  await dawai.ask("play", {});
+  await dawai.ask("play", { going_on: true });
   assert.equal(beat(), 8.3125);
   await time.pass(500);
   assert.ok(Math.abs(beat() - 8.3125 - beats(500)) < 1e-6);

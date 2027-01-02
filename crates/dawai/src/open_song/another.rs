@@ -2,14 +2,16 @@
 use super::{OpenSong, OpenedBy};
 use crate::exports::FromSong;
 use crate::from_window::no_more_files;
-use crate::shelf::{Ready, Shelf};
+use crate::shelf::{Closed, Ready, Shelf, There};
 use crate::{Export, Exports, Moves, What};
 use link::{Apart, ExportIs, Saving};
-use song::Who;
+use song::saving::Saver;
+use song::{Id, Song, Step, Who};
+use stage::{Ask, Refused};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use time::Ticks;
-use tools::{Closing, Exporter, Exporting, HowItIs, OtherSong, Saved, Songs};
+use tools::{Closing, Exporter, Exporting, HowItIs, No, OtherSong, Refusal, Saved, check_new_name};
 
 impl OpenSong {
     /// From here on another song can be opened.
@@ -32,7 +34,6 @@ impl OpenSong {
         if !is_seen {
             self.records_no_more();
         }
-        self.may_be_silent_again();
     }
 
     /// A file of this song goes into the songs folder, also if the song lies somewhere else.
@@ -64,6 +65,7 @@ impl OpenSong {
             render: self.to_hear(what),
             songs,
             exports: self.exports()?,
+            folders: self.folders(),
         }))
     }
 
@@ -81,6 +83,7 @@ impl OpenSong {
             by: one.by().clone(),
             by_name: one.by_name().into(),
             bars: one.bars(),
+            folder: one.picked().map(String::from),
             apart: one.apart().clone(),
             how: match one.how() {
                 HowItIs::Waiting => ExportIs::Waiting,
@@ -90,7 +93,6 @@ impl OpenSong {
                     over: done.over,
                     silent: done.silent,
                     files: done.files,
-                    still_sounding: done.still_sounding,
                     broke: done.broke,
                 },
                 HowItIs::Failed(why) => ExportIs::Failed(why),
@@ -112,8 +114,8 @@ impl OpenSong {
         all.find(|one| one.number() == number)
     }
 
-    /// `copies`: if this song is to be copied.
-    pub(crate) fn songs(&self, copies: bool) -> Result<Box<dyn Songs>, String> {
+    /// The other songs there are. `copies`: if this one is to be copied.
+    pub(crate) fn there(&self, copies: bool) -> Result<There, String> {
         let (Some(shelf), Some(samples)) = (&self.shelf, &self.samples) else {
             return Err(
                 "this song isn't kept in a folder, so dawai can't go from it to another".into(),
@@ -121,9 +123,20 @@ impl OpenSong {
         };
         // Without its history, which can be long.
         let song = copies.then(|| self.stage.song().without_history());
-        Ok(Box::new(shelf.there(
+        Ok(shelf.there(
+            self.calls_itself(),
             song.map(|song| (song, samples.clone(), self.newest())),
-        )))
+        ))
+    }
+
+    /// What windows know this song by, and what its folder is in. None if it's kept nowhere.
+    pub(crate) fn number(&self) -> Option<u64> {
+        let shelf = self.shelf.as_ref()?;
+        Some(shelf.open() as u64 + 1)
+    }
+
+    pub(crate) fn lies_in(&self) -> Option<String> {
+        self.shelf.as_ref().map(Shelf::lies_in)
     }
 
     /// Whether everything is on the disk, and the song before is closed: until then that one can't be opened again. It doesn't wait.
@@ -134,20 +147,29 @@ impl OpenSong {
         match self.saving() {
             Saving::Never => Saved::Cant("it isn't kept in a folder".into()),
             Saving::Failing(why) => Saved::Cant(why),
+            // Whoever asked for a version hears of it first.
+            Saving::Yes if self.saver.as_ref().is_some_and(Saver::is_at_a_version) => Saved::NotYet,
             Saving::Yes if self.is_saved() && self.closing.strong_count() == 0 => Saved::All,
             Saving::Yes => Saved::NotYet,
         }
     }
 
-    /// Puts a song that's ready in place of this one, and keeps what belongs to dawai and not to a song. It's paused, and
-    /// silent until the person presses Play. Look at [`saved`](Self::saved) in the same turn: this one can't be saved after
-    /// this. What still rings of it goes on. `name`: what `by` is called.
+    /// Puts a song that's ready in place of this one, and keeps what belongs to dawai and not to a song. It's paused.
+    /// Look at [`saved`](Self::saved) in the same turn: this one can't be saved after
+    /// this. What still rings of it fades out in 5 ms: its devices are off the screen, so nobody could turn it down. `name`: what `by` is called.
     ///
     /// The work that's left can wait for the disk, so it's done elsewhere.
     pub(crate) fn opens(&mut self, ready: Ready, by: &Who, name: &str) -> Closing {
-        // The person's wish to hear something was about this song. If it can't be paused, there's no player to stop.
+        // If it can't be paused, there's no player to stop.
         let _ = self.pause();
-        let Ready { opened, reader, at } = ready;
+        self.drops_its_player();
+        let Ready {
+            opened,
+            reader,
+            at,
+            is_told,
+            instead,
+        } = ready;
         let moves = std::mem::replace(&mut self.moves, Moves::Nothing);
         let next = OpenSong::opened(opened, moves, self.you.clone()).read_by(reader);
         let mut old = std::mem::replace(self, next);
@@ -168,24 +190,26 @@ impl OpenSong {
             measurements.forget();
         }
         self.cant_play = old.cant_play;
+        self.leaves = old.leaves.take();
         self.late = old.late;
         self.is_seen = old.is_seen;
         self.called = std::mem::take(&mut old.called);
         self.agents = std::mem::replace(&mut old.agents, Err(String::new()));
 
-        let mut shelf = old.shelf.take();
-        let before = shelf.as_ref().map(Shelf::name).unwrap_or_default();
-        let remembers = shelf.as_mut().map(|shelf| shelf.opens(at, self.run));
-        let now = shelf.as_ref().map(Shelf::name).unwrap_or_default();
-        self.shelf = shelf;
-
-        // One that hasn't been told of the last song still thinks of the one before that.
         self.knows = std::mem::take(&mut old.knows);
-        for one in old.people.iter().filter(|one| !one.is_person) {
-            let who = Who::new(&one.id);
-            self.knows.entry(who).or_insert_with(|| before.clone());
+        let (mut before, mut remembers) = (String::new(), None);
+        if let Some(mut shelf) = old.shelf.take() {
+            let was = shelf.open();
+            remembers = Some(shelf.opens(at, instead, old.calls_itself(), self.run));
+            before = shelf.called(was, self.calls_itself());
+            // One that hasn't been told of the last song still thinks of the one before that.
+            for one in old.people.iter().filter(|one| !one.is_person) {
+                let who = Who::new(&one.id);
+                self.knows.entry(who).or_insert(was);
+            }
+            self.knows.insert(by.clone(), shelf.open());
+            self.shelf = Some(shelf);
         }
-        self.knows.insert(by.clone(), now);
         self.opened_by = Some(OpenedBy {
             name: name.into(),
             is_person: by.is_person(),
@@ -230,20 +254,29 @@ impl OpenSong {
                     "The song that was open before is saved, but it couldn't be closed well: {why}."
                 )
             });
-            let remembered = remembers.map_or(Ok(()), |remembers| remembers());
+            let Some(remembers) = remembers else {
+                return closed.err().into_iter().collect();
+            };
+            let Closed {
+                remembered,
+                followed,
+            } = remembers(closed.is_ok());
             not_remembered.store(remembered.is_err(), Ordering::Relaxed);
-            [closed, remembered]
+            let followed = followed.or_else(|why| if is_told { Ok(()) } else { Err(why) });
+            [closed, remembered, followed]
                 .into_iter()
                 .filter_map(Result::err)
                 .collect()
         })
     }
 
-    /// That another song is open than this agent thinks, and which one that was. Only once.
+    /// That another song is open than this agent thinks, and which one that was. Only once. With a new name it's still the same
+    /// song.
     pub(crate) fn other_song(&mut self, who: &Who) -> Option<OtherSong> {
-        let now = self.shelf.as_ref()?.name();
-        let knows = self.knows.get_mut(who).filter(|knows| **knows != now)?;
-        Some(OtherSong {
+        let shelf = self.shelf.as_ref()?;
+        let now = shelf.open();
+        let knows = *self.knows.get(who).filter(|knows| **knows != now)?;
+        let told = OtherSong {
             by: match &self.opened_by {
                 Some(OpenedBy {
                     is_person: true, ..
@@ -251,8 +284,84 @@ impl OpenSong {
                 Some(one) => one.name.clone(),
                 None => return None,
             },
-            before: std::mem::replace(knows, now.clone()),
-            now,
+            before: shelf.called(knows, self.calls_itself()),
+            now: shelf.called(now, self.calls_itself()),
+        };
+        self.knows.insert(who.clone(), now);
+        Some(told)
+    }
+
+    /// The song's own name, with every edit in it.
+    pub(super) fn calls_itself(&self) -> &str {
+        let records = self.stage.song().records();
+        records.name(Id::SONG).unwrap_or_default()
+    }
+
+    /// Whether this edit may give the song the name it would, before anything is changed. A rename is an ordinary edit, for people
+    /// and agents alike.
+    pub(super) fn may_name_it(&self, steps: &[Step], ask: &Ask) -> Result<(), Refused> {
+        let name = steps.iter().rev().find_map(|step| match step {
+            Step::Set {
+                id: Id::SONG,
+                field,
+                to,
+            } if field == "name" => match to {
+                // What isn't text the song refuses itself.
+                Some(to) => to.text().map(String::from),
+                None => Some(String::new()),
+            },
+            _ => None,
+        });
+        self.may_be_called(name, ask.person)
+            .map_err(|Refusal { wrong, fix }| Refused::Stage { wrong, fix })
+    }
+
+    /// The same for an undo, which can bring back a name that another song has got since.
+    pub(super) fn may_undo_its_name(&mut self, number: u64, ask: &Ask) -> Result<(), Refused> {
+        let name = self.name_without(number);
+        let may = self.may_be_called(name, ask.person);
+        may.map_err(|Refusal { wrong, .. }| Refused::Stage {
+            wrong,
+            fix: "This would bring that name back. Give the song the name you want instead".into(),
+        })
+    }
+
+    /// What the song would be called without this change and its group. Nothing if that doesn't touch its name, or can't be
+    /// undone: then the undo itself says why.
+    fn name_without(&mut self, number: u64) -> Option<String> {
+        let song = self.stage.song();
+        // Nothing has ever renamed it, as in most songs.
+        song.last_changed(Id::SONG, "name")?;
+        let change = song.change(number)?;
+        let is_about_it = change.facts.iter().any(|fact| fact.id() == Id::SONG);
+        if !is_about_it && change.group.is_none() {
+            return None;
+        }
+        let name = |song: &mut Song| song.records().name(Id::SONG).map(String::from);
+        let without = |song: &mut Song| song.without(number, name);
+        self.stage.make_steps(without).ok().flatten()
+    }
+
+    /// What's wrong with this name for the song, in words for whoever asked. Nothing if it has it already.
+    fn may_be_called(&self, name: Option<String>, is_person: bool) -> Result<(), Refusal> {
+        let now = self.calls_itself();
+        let Some(name) = name.filter(|name| name != now) else {
+            return Ok(());
+        };
+        // Only within its own folder: another one can have a song of the same name.
+        let taken = self.shelf.as_ref().map(Shelf::taken).unwrap_or_default();
+        check_new_name(&name, taken.iter().map(String::as_str)).map_err(|no| {
+            let here = match no {
+                No::Taken(_) => " in this folder",
+                _ => "",
+            };
+            let said = no.for_a_person();
+            let Refusal { wrong, fix } = no.for_agents();
+            let wrong = match is_person {
+                true => said.trim_end_matches('.').into(),
+                false => wrong,
+            };
+            Refusal::new(format!("{wrong}{here}"), fix)
         })
     }
 }

@@ -1,12 +1,16 @@
 //! Songs in real folders, saved by the thread that does it in the program. Each test has a folder of its own.
 use crate::common::{all_nodes, by};
-use song::saving::{Because, Ending, Found, Glance, Opened, Saver, State, make, make_from, open};
+use song::saving::testing::open_nearly_full;
+use song::saving::{
+    Because, BesideLine, Did, Ending, Found, Glance, Opened, Saver, State, make, make_from, open,
+};
 use song::*;
 use std::fs::{self, Permissions};
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
@@ -293,7 +297,7 @@ fn trouble_is_told_and_goes_away_by_itself() {
     saver.save(&song);
     let trouble = saver.wait().trouble.expect("it says so");
     assert!(
-        trouble.contains("isn't at") && trouble.contains("Put it back"),
+        trouble.contains("isn't in") && trouble.contains("Put it back"),
         "{trouble}"
     );
     let last = rename(&mut song, "Two");
@@ -349,7 +353,7 @@ fn another_song_in_its_place_is_left_alone() {
     rename(&mut ours.song, "Ours");
     ours.saver.save(&ours.song);
     let trouble = ours.saver.wait().trouble.expect("it says so");
-    assert!(trouble.contains("isn't at"), "{trouble}");
+    assert!(trouble.contains("isn't in"), "{trouble}");
     ours.saver.close(&ours.song).unwrap_err();
     assert!(read() == before);
     super::is_same(&other.song, &open(&folder, all_nodes()).unwrap().song);
@@ -674,4 +678,78 @@ fn a_copy_has_the_song_and_its_recordings_and_no_history() {
     assert!(song::saving::copy(&late, song(), &opened.samples, || false).is_err());
     assert!(song::saving::copy(&to, song(), &opened.samples, || true).is_err());
     assert_eq!(place.names(), ["Evening.dawai", "Morning.dawai"]);
+}
+
+/// What an agent did that's no change to the song.
+fn saved_rack(after: u64, rack: &str) -> BesideLine {
+    BesideLine {
+        after,
+        date: 1_798_453_200_000,
+        who: Who::new("a7"),
+        name: Some("Moss".into()),
+        did: Did::SavedRack(rack.into()),
+    }
+}
+
+/// The thread writes it at once. If it can't, changes are saved all the same, and it's written once it can be.
+#[test]
+fn a_line_beside_the_history_never_holds_up_the_song() {
+    let place = Place::new();
+    let folder = place.song();
+    drop(make(&folder, all_nodes()).unwrap());
+    let full = Arc::new(AtomicBool::new(false));
+    let mut opened = open_nearly_full(&folder, all_nodes(), full.clone()).unwrap();
+    let on_disk = |rack: &str| {
+        let file = fs::read_to_string(folder.join("beside.jsonl"));
+        file.is_ok_and(|all| all.contains(rack))
+    };
+    opened.beside.add(saved_rack(0, "First"));
+    opened.saver.save_beside(&opened.beside);
+    assert_eq!(opened.saver.wait().warning, None);
+    assert!(on_disk("First"));
+
+    full.store(true, Ordering::SeqCst);
+    opened.beside.add(saved_rack(0, "Second"));
+    opened.saver.save_beside(&opened.beside);
+    let warning = opened.saver.wait().warning.expect("it says so");
+    assert!(warning.contains("beside.jsonl"), "{warning}");
+    let last = rename(&mut opened.song, "One");
+    opened.saver.save(&opened.song);
+    let state = opened.saver.wait();
+    assert_eq!((state.saved, state.trouble), (last, None));
+    assert!(on_disk("First") && !on_disk("Second"));
+
+    // Nobody asks for it again.
+    full.store(false, Ordering::SeqCst);
+    until(&opened.saver, "it's written", |state| {
+        state.warning.is_none()
+    });
+    assert!(on_disk("Second"));
+    // What was handed over just before closing is written too.
+    opened.beside.add(saved_rack(last, "Third"));
+    opened.saver.save_beside(&opened.beside);
+    opened.saver.close(&opened.song).unwrap();
+    let again = open(&folder, all_nodes()).unwrap();
+    assert_eq!(again.notes, []);
+    assert_eq!(again.beside.lines().count(), 3);
+}
+
+/// Something that isn't a file is there instead. Nobody knows what it is, so it stays.
+#[test]
+fn what_cant_be_read_beside_the_history_is_left_alone() {
+    let place = Place::new();
+    let folder = place.song();
+    drop(make(&folder, all_nodes()).unwrap());
+    let there = folder.join("beside.jsonl");
+    fs::create_dir(&there).unwrap();
+    let mut opened = open(&folder, all_nodes()).unwrap();
+    assert_eq!(opened.notes.len(), 1, "{:?}", opened.notes);
+    opened.beside.add(saved_rack(0, "First"));
+    opened.saver.save_beside(&opened.beside);
+    rename(&mut opened.song, "One");
+    opened.saver.save(&opened.song);
+    let state = opened.saver.wait();
+    assert_eq!((state.trouble, state.warning), (None, None));
+    opened.saver.close(&opened.song).unwrap();
+    assert!(there.is_dir());
 }

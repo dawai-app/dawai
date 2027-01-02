@@ -81,7 +81,10 @@ fn loudest(sound: &[[f32; 2]]) -> f32 {
 /// Each tail rings over several of the loops after it.
 #[test]
 fn a_long_tail_on_a_clip_of_one_beat_sounds_as_if_it_was_written() {
-    let (song, clip) = a_song();
+    let (mut song, clip) = a_song();
+    // Or it would stop by itself.
+    let end = Step::set(Id::SONG, "end", Ticks::from_quarters(400.0));
+    song.edit(vec![end], agent().by).unwrap();
     let (with, player) = with_player(&song, clip, SAME);
     let (mut open, mut twin) = (self::open(&with), self::open(&song));
     does(&mut open, Act::StartPlayer { player });

@@ -2,7 +2,7 @@
 use crate::records::Draft;
 use crate::sentence::Sides;
 use crate::value::Field;
-use crate::{Cause, Change, Fact, Id, Records, Refusal, Value, Why};
+use crate::{Cause, Change, Fact, Id, Kind, Records, Refusal, Value, Why};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -354,6 +354,10 @@ impl History {
             draft.put((*fact).clone().reversed())?;
         }
         self.refuse(draft.records, undoing.left_behind(draft.records, &facts))?;
+        self.refuse(
+            draft.records,
+            undoing.in_another_unit(draft.records, &facts),
+        )?;
         self.refuse(draft.records, undoing.needs(draft.records, &facts))
     }
 
@@ -748,20 +752,91 @@ impl Undoing<'_> {
                 continue;
             }
             for user in records.naming(id) {
-                let record = records.get(user);
-                let fields = record.into_iter().flat_map(|r| r.fields());
-                let names = fields.filter(|(_, value)| **value == Value::Id(id));
-                let named = names.map(|(field, _)| self.gave_value(user, field, *place));
-                let (change, uses) = named.fold((0, None), |a, b| if b.0 > a.0 { b } else { a });
-                all.push(Clash {
-                    why: Why::AddedToSince,
+                all.push(self.use_of(records, id, user, *place, |_, v| *v == Value::Id(id)));
+            }
+        }
+        all
+    }
+
+    /// That something has come to use this one, by the newest change since then to any of these fields of it.
+    fn use_of(
+        &self,
+        records: &Records,
+        id: Id,
+        user: Id,
+        since: Place,
+        counts: impl Fn(Field, &Value) -> bool,
+    ) -> Clash {
+        let record = records.get(user);
+        let fields = record.into_iter().flat_map(|r| r.fields());
+        let fields = fields.filter(|(field, value)| counts(*field, value));
+        let gave = fields.map(|(field, _)| self.gave_value(user, field, since));
+        let (change, uses) = gave.fold((0, None), |a, b| if b.0 > a.0 { b } else { a });
+        Clash {
+            why: Why::AddedToSince,
+            id,
+            field: None,
+            uses,
+            cause: user,
+            change,
+        }
+    }
+
+    /// Undoing a swap puts back the node that was there, and leaves what was made for the new one since: a setting of it, or a
+    /// cable, a curve or a player that moves one. If the two have that setting in different units, its number would mean
+    /// something else: 36 % would be 36 dB.
+    fn in_another_unit(&self, records: &Records, undone: &[(Place, &Fact)]) -> Vec<Clash> {
+        let mut all = vec![];
+        for (place, fact) in undone {
+            let (id, swapped_in) = match fact {
+                Fact::Set {
                     id,
-                    field: None,
-                    uses,
-                    cause: user,
-                    change,
+                    field,
+                    now: Some(now),
+                    ..
+                } if id.kind() == Kind::Node && field.to_string() == "is" => (*id, now),
+                _ => continue,
+            };
+            let Some(record) = records.get(id) else {
+                continue;
+            };
+            let info = |is: &Value| records.nodes().get(is.text()?);
+            let (Some(old), Some(new)) = (record.get("is").and_then(info), info(swapped_in)) else {
+                continue;
+            };
+            let unit_differs = |setting: &str| {
+                let both = old.setting(setting).zip(new.setting(setting));
+                both.is_some_and(|(old, new)| old.unit != new.unit)
+            };
+            for (field, _) in record.fields() {
+                let name = field.to_string();
+                if !name.strip_prefix("set.").is_some_and(unit_differs) {
+                    continue;
+                }
+                all.push(Clash {
+                    why: Why::ChangedSince,
+                    id,
+                    field: Some(field),
+                    uses: None,
+                    cause: id,
+                    change: self.gave_value(id, field, *place).0,
                 });
             }
+            for user in records.naming(id) {
+                let moves = match user.kind() {
+                    Kind::Cable if records.value(user, "to") == Some(id.into()) => "into",
+                    Kind::Curve | Kind::Player => "setting",
+                    _ => continue,
+                };
+                let setting = records.value(user, moves);
+                let setting = setting.as_ref().and_then(Value::text);
+                if setting.is_some_and(unit_differs) {
+                    let is_more = |field: Field, _: &Value| field.to_string() != "name";
+                    all.push(self.use_of(records, id, user, *place, is_more));
+                }
+            }
+            // What's from before the swap was for the node that comes back.
+            all.retain(|clash| clash.change > place.change);
         }
         all
     }

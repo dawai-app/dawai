@@ -13,7 +13,7 @@ const answered = async (page: Page) => { await frames(page); await page.waitForF
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
 const sized = async (page: Page, width: number, height: number) => { await page.setViewportSize({ width, height }); await settled(page); };
 const master = (page: Page) => page.locator(".clips-master");
-const name = (page: Page) => master(page).getByRole("button", { name: "Master: show its sound" });
+const name = (page: Page) => master(page).getByRole("button", { name: "Master: open its panel" });
 const panelName = (page: Page) => page.locator(".editor [data-panel=name]");
 const open = async (page: Page) => { await settled(page); return page.locator(".editor").count(); };
 
@@ -22,11 +22,12 @@ test("Master stands at the right of Clips, and stays there while the tracks scro
   await sized(page, 1080, 600);
   const where = () => page.evaluate(() => {
     const box = (q: string) => document.querySelector(q)!.getBoundingClientRect(), m = box(".clips-master"), clips = box(".clips");
-    return { left: m.left, right: m.right, top: m.top, after: m.left >= clips.right, name: box(".clips-master .mx-name").top, names: box(".clips .names").top };
+    const middle = (q: string) => { const b = box(q); return b.top + b.height / 2; };
+    return { left: m.left, right: m.right, top: m.top, after: m.left >= clips.right, name: middle(".clips-master .mx-name"), names: middle(".clips .names button") };
   });
   const at = await where();
   assert.ok(at.after && at.right <= 1080, JSON.stringify(at));
-  assert.ok(Math.abs(at.name - at.names) < 8, "its name stands with the tracks’ names");
+  assert.ok(Math.abs(at.name - at.names) < 1, "its name stands on one line with the tracks’ names");
   await master(page).getByRole("slider", { name: "Master level" }).waitFor();
   await page.locator(".clips").evaluate((e) => { e.scrollLeft = e.scrollWidth; e.scrollTop = e.scrollHeight; });
   await settled(page);
@@ -42,7 +43,7 @@ test("Master’s name and its devices open it in the panel below", async () => {
   assert.equal(await open(page), 0);
   const eqRow = master(page).locator(`[data-device="${eq}"]`);
   await eqRow.press("Enter");
-  await page.locator(".editor .patch").getByRole("button", { name: "EQ", exact: true }).waitFor();
+  await page.locator(".editor .patch").getByRole("button", { name: "EQ, EQ", exact: true }).waitFor();
   await answered(page);
   assert.equal(await panelName(page).textContent(), "Master");
   assert.equal(await eqRow.getAttribute("aria-pressed"), "true");
@@ -86,7 +87,7 @@ test("a send’s letter opens its track, and pressing it again leaves the panel 
 test("a change that starts waiting doesn’t bring the next 8 bars where they’d take the mixer’s room", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=mixing"), { bass } = mixing(), mixer = page.locator(".clips .strips"), next = page.locator(".road.next");
   await mixer.waitFor();
-  await sized(page, 1080, 720);
+  await sized(page, 1080, 800);
   await page.locator(`.clips [data-track-name="${bass}"]`).press("Enter");
   assert.equal(await open(page), 1);
   assert.equal(await mixer.isVisible(), true);
@@ -101,9 +102,37 @@ test("a change that starts waiting doesn’t bring the next 8 bars where they’
   // With the panel shut, or with room for both, they're there.
   await sized(page, 1440, 900);
   assert.deepEqual([await next.isVisible(), await mixer.isVisible()], [true, true]);
-  await sized(page, 1080, 720);
+  await sized(page, 1080, 800);
   await page.keyboard.press("Escape");
   assert.equal(await open(page), 0);
   assert.deepEqual([await next.isVisible(), await mixer.isVisible()], [true, true]);
+  assert.deepEqual(faults, []);
+});
+
+test("a level’s value shows only while it’s moved, clear of Mute and Solo, which have room", async () => {
+  const { page, faults } = await gallery.open("view=Clips&state=trouble");
+  await page.keyboard.press("Escape");
+  await settled(page);
+  const strip = page.locator(".clips .strip").first(), level = strip.getByRole("slider", { name: "Kick level" }), bubble = strip.locator(".level .bubble");
+  await level.hover();
+  await settled(page);
+  assert.equal(await bubble.isVisible(), false, "pointing");
+  await page.mouse.down();
+  await page.mouse.move(0, -10, { steps: 2 });
+  const on = (await level.boundingBox())!;
+  await page.mouse.move(on.x + on.width / 2, on.y + 30, { steps: 2 });
+  await bubble.waitFor();
+  const value = (await bubble.boundingBox())!;
+  for (const name of ["Mute Kick", "Solo Kick"]) {
+    const b = (await strip.getByRole("button", { name }).boundingBox())!;
+    assert.ok(value.y >= b.y + b.height || value.y + value.height <= b.y, `it covers ${name}`);
+  }
+  await page.mouse.up();
+  const room = await page.locator(".clips .strips .two button").evaluateAll((all) => all.map((e) => {
+    const words = document.createRange();
+    words.selectNodeContents(e);
+    return (e.getBoundingClientRect().width - words.getBoundingClientRect().width) / 2;
+  }));
+  assert.ok(room.length && room.every((r) => r >= 4), `${room}`);
   assert.deepEqual(faults, []);
 });

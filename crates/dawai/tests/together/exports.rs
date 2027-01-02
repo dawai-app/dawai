@@ -1,7 +1,7 @@
 //! `project` with `export` and `cancel`, over an agent's real connection to a real dawai. Every folder is made for the
 //! test. What keeps people's files safe is tried more closely in `tests/exports.rs`.
 use super::agent::{Agent, person};
-use super::common::{Dawai, Place, until};
+use super::common::{Dawai, Place, app_secret, until};
 use super::window::Window;
 use serde_json::{Value, json};
 use sound_files::SoundFile;
@@ -320,8 +320,8 @@ fn a_recording_that_is_not_loaded_is_said_in_full() {
     // For a moment it's still looked for.
     until("it's known to be missing", || {
         let why = fern.refused("project", json!({"do": "export"}));
-        assert!(why.starts_with("The recording \"Chop\" is "), "{why}");
-        why.starts_with("The recording \"Chop\" is missing, so it would be silent in the file.")
+        assert!(why.starts_with("The sample \"Chop\" is "), "{why}");
+        why.starts_with("The sample \"Chop\" is missing, so it would be silent in the file.")
     });
     assert_eq!(files(&place), Vec::<String>::new());
 }
@@ -416,6 +416,86 @@ fn a_person_gets_the_file_the_window_says_and_none_is_written_over() {
     );
     let (_, wrong) = refused(&mut window, show(3));
     assert_eq!(wrong, "That export isn't there any more.");
+}
+
+#[test]
+fn a_person_exports_into_a_folder_they_picked_and_nobody_hears_where_it_is() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    // The first song is two minutes long, and the agent exports all of what's open.
+    fern.does("project", json!({"do": "new", "name": "Night"}));
+    fern.does("look", json!({}));
+    fern.does("edit", line(1));
+    fs::create_dir(place.at("Bounces")).unwrap();
+    let secret = app_secret(&place.at("data"));
+    let picks = |what: &str| {
+        let mut app = Window::at(dawai.window, None).unwrap();
+        let picked = json!({"for": what, "path": place.at("Bounces")});
+        app.say(&json!({"is": "hello", "version": 1, "secret": secret, "picked": picked}));
+        app.hears("picked")["folder"].as_u64().unwrap()
+    };
+    let (browse, bounces) = (picks("browse"), picks("exports"));
+    let (mut window, _) = person(&dawai, &place);
+    let export = |folder: u64| {
+        json!({"is": "export", "depth": "24-bit", "rate": 48_000, "name": "Hook",
+            "bars": {"first": 1, "last": 1}, "folder": folder})
+    };
+    // One to look through is none to write to.
+    for not in [browse, bounces + 1] {
+        let ask = window.asks(export(not));
+        let no = window.until(ask).pop().unwrap();
+        assert_eq!(
+            (&no["why"], &no["field"]),
+            (&json!("not_there"), &json!("folder"))
+        );
+    }
+    let ask = window.asks(export(bounces));
+    let heard = window.until(ask);
+    let all = once(&mut window, heard, |all| all[0]["how"] == "done");
+    assert_eq!(all[0]["name"], "Hook.wav");
+    assert_eq!(all[0]["folder"], "Bounces");
+    assert!(SoundFile::open(&place.at("Bounces/Hook.wav")).is_ok());
+    let at = place.at("").display().to_string();
+    assert!(!all.to_string().contains(&at), "{all}");
+
+    let list = fern.does("project", json!({"do": "list"}));
+    let said = list.lines().find(|line| line.contains("Hook.wav"));
+    let said = said.expect("agents see it too");
+    assert!(
+        said.ends_with(" It's in a folder the person chose."),
+        "{said}"
+    );
+    assert!(!list.contains("Bounces"), "{list}");
+    // An agent's goes where it always did, and takes no number from the person's.
+    let theirs = fern.does("project", exports("Hook"));
+    assert!(theirs.contains("songs/Exports/Hook.wav"), "{theirs}");
+
+    // Finder can't come up here, so this is what's said when it doesn't. On a Mac it would.
+    if !cfg!(target_os = "macos") {
+        let ask = window.asks(json!({"is": "show_export", "export": all[0]["export"]}));
+        let no = window.until(ask).pop().unwrap();
+        assert_eq!(no["wrong"], "Finder couldn't show it. It's in Bounces.");
+    }
+
+    fs::rename(place.at("Bounces"), place.at("Away")).unwrap();
+    let ask = window.asks(export(bounces));
+    let heard = window.until(ask);
+    let all = once(&mut window, heard, |all| {
+        all.as_array()
+            .unwrap()
+            .iter()
+            .any(|one| one["how"] == "failed")
+    });
+    let failed = all.as_array().unwrap().last().unwrap();
+    assert_eq!(failed["why"], "the chosen folder isn't there any more");
+    assert_eq!(failed["folder"], "Bounces");
+    assert!(!place.at("Bounces").exists());
+    let list = fern.does("project", json!({"do": "list"}));
+    assert!(!list.contains("Bounces"), "{list}");
+    dawai.stops("TERM");
+    let said = dawai.said.clone() + &dawai.rest();
+    assert!(!said.contains("Bounces"), "{said}");
 }
 
 #[test]
@@ -515,6 +595,77 @@ fn what_the_file_has_otherwise_than_what_is_heard_is_said_to_both() {
         !said.contains("automation") && !said.contains("moved"),
         "{said}"
     );
+}
+
+/// A person takes a knob from a ramp and lets go, and then an agent sets it. What's heard stays where the person left it.
+#[test]
+fn what_an_agent_sets_under_a_persons_hold_is_said_to_both() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("project", json!({"do": "new", "name": "Night"}));
+    fern.does("look", json!({}));
+    fern.does("edit", line(2));
+    let macro_ = json!([{"add": "macro", "name": "Energy"}, {"set": {"energy": "35 %"}}]);
+    fern.does("edit", json!({"steps": macro_}));
+    let (mut window, song) = person(&dawai, &place);
+    let mut all = song.as_array().unwrap().iter();
+    let energy = all.find(|one| one["name"] == "Energy").unwrap()["id"].clone();
+    // The next list of what's taken from the song.
+    let taken = |window: &mut Window| loop {
+        let next = window.hear().expect("it's still connected");
+        if next["is"] == "taken" {
+            return next["taken"].clone();
+        }
+    };
+    let ramp = json!({"ramp": "energy", "to": "90 %", "over": "1 bar"});
+    fern.does("cue", json!({"do": [ramp]}));
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    dawai.does(r#"{"do":"go on","samples":384000}"#);
+    let said = fern.does("project", exports("Ramp"));
+    assert!(said.contains("Energy was moved while"), "{said}");
+
+    let mut heard = vec![];
+    for what in ["turn", "let_go"] {
+        let all = json!([{"set": energy, "field": "set.value", "now": 50}]);
+        let ask = window.asks(json!({"is": what, "group": "energy", "all": all}));
+        heard.extend(window.until(ask));
+    }
+    let last = heard.iter().rfind(|one| one["is"] == "taken").unwrap();
+    assert_eq!(last["taken"], json!([]), "the hand's own turn");
+    dawai.does(r#"{"do":"go on","samples":96000}"#);
+    let said = fern.does("project", exports("Turned"));
+    assert!(!said.contains("moved while"), "{said}");
+
+    fern.does("look", json!({}));
+    let sets = |to: &str| fern.does("edit", json!({"steps": [{"set": {"energy": to}}]}));
+    sets("70 %");
+    // It's the next list, so letting go showed nothing.
+    let held = taken(&mut window);
+    let one = &held[0];
+    assert_eq!(held.as_array().unwrap().len(), 1, "{held}");
+    assert_eq!((&one["set"], &one["does"]), (&energy, &json!("hand")));
+    assert_eq!(
+        (&one["back"], &one["file"]),
+        (&json!("song"), &json!("song"))
+    );
+    assert_eq!(one["on"], false);
+    let said = fern.does("project", exports("Set"));
+    let moved = "\nEnergy was moved while playing. The file has the song's own value, 70 %.";
+    println!("{said}");
+    assert!(said.contains(moved), "{said}");
+    let done = once(&mut window, vec![], |all| all[2]["how"] == "done");
+    assert_eq!(done[2]["moved"], json!(["Energy"]), "{done}");
+
+    sets("50 %");
+    assert_eq!(taken(&mut window), json!([]), "the same again");
+
+    // "Back to 60 %".
+    sets("60 %");
+    assert_eq!(taken(&mut window)[0]["file"], "song");
+    window.asks(json!({"is": "give_back", "set": energy, "field": "set.value"}));
+    assert_eq!(taken(&mut window), json!([]), "given back");
 }
 
 #[test]

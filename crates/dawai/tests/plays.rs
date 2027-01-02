@@ -13,6 +13,9 @@ const BEAT: Ticks = Ticks(960);
 /// So many beats a minute that a song is soon over.
 const FAST: f64 = 350.0;
 
+/// The last 5 ms of a song's file, where it fades.
+const LAST: usize = 240;
+
 fn by() -> By {
     By::new(&Who::new("p1"), 0, 1)
 }
@@ -36,6 +39,18 @@ fn open_short(number: u32) -> OpenSong {
     let faster = Step::set(tempo.unwrap().0, "bpm", FAST);
     open.edit(vec![faster], person()).unwrap();
     open
+}
+
+/// The same with its end far behind its clips, so that it plays on after them.
+fn open_long(number: u32) -> OpenSong {
+    let mut open = open(number);
+    ends_far(&mut open);
+    open
+}
+
+fn ends_far(open: &mut OpenSong) {
+    let end = Step::set(Id::SONG, "end", Ticks::from_quarters(4_000.0));
+    open.edit(vec![end], person()).unwrap();
 }
 
 /// A person has these bars go round from now on, out to whole ones, or nothing any more.
@@ -290,8 +305,8 @@ fn a_cue_jumps_and_stops_on_the_exact_sample() {
     assert_eq!(open.sounding().at, at.song);
     assert!(loudest(&played(&mut open, 1_000)) < 0.001);
     // And it goes on from there. The bass is turned down by now, so it's not loud.
-    open.cue("play", vec![Act::Play { from: None }], agent())
-        .unwrap();
+    let from = Some(at.song);
+    open.cue("play", vec![Act::Play { from }], agent()).unwrap();
     let mut new = a_new_one_with(&song);
     new.jump(at.song).unwrap();
     new.play().unwrap();
@@ -305,13 +320,13 @@ fn a_cue_jumps_and_stops_on_the_exact_sample() {
 #[test]
 fn a_persons_hand_takes_out_what_an_agent_would_do() {
     let mut open = open(1);
-    link::Dawai::play(&mut open, by()).unwrap();
+    link::Dawai::play(&mut open, true, by()).unwrap();
     played(&mut open, 1_000);
     let stop = open.cue("stop", vec![Act::Stop], agent().at(When::Bar));
     let stop = stop.unwrap().number;
     link::Dawai::pause(&mut open, by()).unwrap();
     assert!(open.stage().waiting().is_empty());
-    link::Dawai::play(&mut open, by()).unwrap();
+    link::Dawai::play(&mut open, true, by()).unwrap();
     played(&mut open, 3 * RATE as usize);
     assert!(open.sounding().is_playing);
     let who = Who::new("a1");
@@ -325,7 +340,7 @@ fn a_persons_hand_takes_out_what_an_agent_would_do() {
 /// Each press is one entry with who pressed it, however many things it takes, and one that does nothing isn't there.
 #[test]
 fn what_a_person_presses_is_in_the_log() {
-    let mut open = open(1);
+    let mut open = open_long(1);
     let presses = |open: &OpenSong| -> Vec<(Press, String, Vec<u64>)> {
         let noted = open.stage().log_since(0).filter_map(|entry| entry.noted);
         let presses = noted.filter_map(|noted| match noted.what {
@@ -339,8 +354,8 @@ fn what_a_person_presses_is_in_the_log() {
     };
     link::Dawai::pause(&mut open, by()).unwrap();
     assert_eq!(presses(&open), []);
-    link::Dawai::play(&mut open, by()).unwrap();
-    link::Dawai::play(&mut open, by()).unwrap();
+    link::Dawai::play(&mut open, true, by()).unwrap();
+    link::Dawai::play(&mut open, true, by()).unwrap();
     played(&mut open, 1_000);
     link::Dawai::jump(&mut open, Ticks(2 * 3840), by()).unwrap();
     played(&mut open, 30_000);
@@ -362,8 +377,8 @@ fn what_a_person_presses_is_in_the_log() {
 /// The bar line is right where the stop would land.
 #[test]
 fn a_person_who_jumps_onto_a_bar_isnt_stopped_there() {
-    let mut open = open(1);
-    link::Dawai::play(&mut open, by()).unwrap();
+    let mut open = open_long(1);
+    link::Dawai::play(&mut open, true, by()).unwrap();
     played(&mut open, 1_000);
     open.cue("stop", vec![Act::Stop], agent()).unwrap();
     link::Dawai::jump(&mut open, Ticks(2 * 3840), by()).unwrap();
@@ -507,26 +522,19 @@ fn steepest(sound: &[[f32; 2]]) -> f32 {
 }
 
 #[test]
-fn a_howl_is_cut_at_once_and_the_next_play_has_none_of_it() {
-    let stop = || serde_json::json!({ "do": [{ "stop": true }], "when": "now" });
-    for (by_agent, plays) in [(false, true), (false, false), (true, false)] {
+fn a_howl_ends_at_once_with_its_player_and_the_next_play_has_none_of_it() {
+    for plays in [true, false] {
         let mut open = with_a_howl();
         open.play().unwrap();
         let mut before = played(&mut open, 200_000);
         if !plays {
-            // An agent's first stop lets it ring.
-            match by_agent {
-                true => drop(cues(&mut open, stop()).unwrap()),
-                false => open.pause().unwrap(),
-            }
+            open.pause().unwrap();
             played(&mut open, 100_000);
             before = played(&mut open, 100_000);
             assert!(loudest(&before) > 0.05, "it doesn't howl");
         }
-        match by_agent {
-            true => assert!(cues(&mut open, stop()).unwrap().contains("is cut now")),
-            false => link::Dawai::silence(&mut open, by()).unwrap(),
-        }
+        open.pause().unwrap();
+        open.drops_its_player();
         assert!(!open.sounding().is_playing);
         let after = played(&mut open, 50_000);
         let last = &before[before.len() - 10_000..];
@@ -548,9 +556,9 @@ fn a_howl_is_cut_at_once_and_the_next_play_has_none_of_it() {
     }
 }
 
-/// Only a stop that's asked for once the song stands still cuts.
+/// However often it's stopped. To end what rings, it's turned down.
 #[test]
-fn two_stops_at_one_moment_and_a_pause_after_a_stop_let_it_ring() {
+fn more_stops_and_a_pause_after_a_stop_let_it_ring() {
     let stop = |when: &str| serde_json::json!({ "do": [{ "stop": true }], "when": when });
     let rings = |stops: usize, when: &str, pauses: bool| {
         let mut open = with_an_echo();
@@ -564,6 +572,8 @@ fn two_stops_at_one_moment_and_a_pause_after_a_stop_let_it_ring() {
         }
         if pauses {
             link::Dawai::pause(&mut open, by()).unwrap();
+            let said = cues(&mut open, stop("now")).unwrap();
+            assert!(said.starts_with("Nothing is playing"), "{said}");
         }
         played(&mut open, 48_000)
     };
@@ -605,7 +615,7 @@ fn a_pause_right_after_play_stands_still_and_stays_so() {
 /// The running clock and the song go back together at a pause. So a clip that's placed by one from the other stays in step.
 #[test]
 fn many_pauses_and_new_tempos_never_put_the_running_clock_out_of_step() {
-    let mut open = open(1);
+    let mut open = open_long(1);
     let tempo = open.stage().song().records().of(Kind::Tempo).next();
     let tempo = tempo.unwrap().0;
     let apart = |open: &OpenSong| {
@@ -831,6 +841,7 @@ fn what_waits_for_a_bar_comes_with_a_jump_onto_one() {
 #[test]
 fn however_often_another_stretch_goes_round_the_stage_and_the_sound_agree() {
     let mut open = open_short(1);
+    ends_far(&mut open);
     open.play().unwrap();
     let mut dice = Dice::new(5);
     let mut back = 0;
@@ -1279,7 +1290,7 @@ fn is_told(open: &mut OpenSong) -> Vec<tools::Tried> {
 
 #[test]
 fn a_failed_node_is_started_again_once_and_it_is_said_how_that_went() {
-    let mut open = open(1);
+    let mut open = open_long(1);
     let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
     let no = starts_again(&mut open, "bass/broken", None).unwrap_err();
     assert!(no.contains("hasn't failed"), "{no}");
@@ -1420,9 +1431,9 @@ fn a_restart_that_lands_with_the_next_play_still_says_how_it_went() {
     assert_eq!(is_told(&mut open), [], "it's said once");
 }
 
-/// The same after Shift Space, which leaves no player. The next one begins with every node anew, so nothing is off by then.
+/// The same once the player was let go. The next one begins with every node anew, so nothing is off by then.
 #[test]
-fn a_restart_that_lands_with_play_after_a_silence_says_there_was_nothing_to_do() {
+fn a_restart_that_lands_with_another_player_says_there_was_nothing_to_do() {
     let mut open = open(1);
     let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
     open.play().unwrap();
@@ -1430,7 +1441,8 @@ fn a_restart_that_lands_with_play_after_a_silence_says_there_was_nothing_to_do()
     let well = Step::set(broken, "set.bad", false);
     open.edit(vec![well], person()).unwrap();
     starts_again(&mut open, "bass/broken", Some("bar")).unwrap();
-    open.silence();
+    open.pause().unwrap();
+    open.drops_its_player();
     open.jump(Ticks(4 * 3_840)).unwrap();
     assert_eq!(is_told(&mut open), []);
     open.play().unwrap();
@@ -1458,7 +1470,7 @@ fn without_anything_to_move_the_clock_it_does_not_play() {
 fn a_song_with_nothing_in_it_is_silent() {
     let mut open = OpenSong::new(Song::new(translator::nodes()), Moves::Steps);
     let sound = rendered(&mut open);
-    assert_eq!((sound.len(), loudest(&sound)), (2 * RATE as usize, 0.0));
+    assert_eq!(sound, [] as [[f32; 2]; 0], "it has no end to go to");
     open.play().unwrap();
     assert_eq!(loudest(&played(&mut open, 1_000)), 0.0);
 }
@@ -1476,16 +1488,14 @@ fn every_test_song_is_its_own_and_can_be_heard() {
     }
 }
 
-/// Its last notes ring for a moment after the clip.
+/// Its last notes ring on after the clip, and a file ends where the clip does all the same.
 #[test]
-fn it_ends_two_seconds_after_the_last_sound_that_is_heard() {
+fn its_file_ends_exactly_where_its_last_clip_does() {
     let ends_right = |open: &mut OpenSong, beats: f64| {
         let clip = (beats * 60.0 / FAST * f64::from(RATE)).round() as usize;
         let sound = rendered(open);
-        let is_heard = |sample: &[f32; 2]| sample.iter().any(|x| x.abs() > 0.001);
-        let last = 1 + sound.iter().rposition(is_heard).unwrap();
-        assert_eq!(sound.len(), last.max(clip) + 2 * RATE as usize);
-        assert!(last < clip + 480, "it rings for {} samples", last - clip);
+        assert_eq!(sound.len(), clip);
+        assert!(loudest(&sound[clip - 4_800..clip - LAST]) > 0.01);
     };
     let mut open = open_short(1);
     ends_right(&mut open, 8.0);
@@ -1494,6 +1504,49 @@ fn it_ends_two_seconds_after_the_last_sound_that_is_heard() {
     let later = Step::set(clip.unwrap().0, "at", Ticks(4 * 960));
     open.edit(vec![later], person()).unwrap();
     ends_right(&mut open, 12.0);
+}
+
+/// A clip across it is cut there, and a file and playing agree about that and about what's after it. What somebody set is the
+/// same sound as clips that end there, and a set end that's later is the same file as an empty clip that ends there.
+#[test]
+fn a_song_ends_where_it_is_set_to_when_it_is_played_and_in_its_file() {
+    let ends = |open: &mut OpenSong, beats: f64| {
+        let end = Step::set(Id::SONG, "end", Ticks::from_quarters(beats));
+        open.edit(vec![end], person()).unwrap();
+    };
+    let mut open = open_short(1);
+    let whole = rendered(&mut open);
+    ends(&mut open, 6.0);
+    let cut = rendered(&mut open);
+    let end = (6.0 * 60.0 / FAST * f64::from(RATE)).round() as usize;
+    assert!(cut.len() == end && end < whole.len());
+    // The limiter is 3 ms late, and hears as much ahead.
+    assert!(cut[..end - 480] == whole[..end - 480]);
+    assert!(loudest(&cut[end - 4_800..end]) > 0.01);
+    open.play().unwrap();
+    // Only the file fades.
+    assert!(played(&mut open, end)[..end - LAST] == cut[..end - LAST]);
+    assert!(!open.stage().is_playing());
+
+    // Eight beats of clips, and an end at 20.
+    let mut open = open_short(1);
+    ends(&mut open, 20.0);
+    let set = rendered(&mut open);
+    let mut open = open_short(1);
+    let track = open.stage().song().records().of(Kind::Clip).next();
+    let track = track.unwrap().1.get("in").unwrap().clone();
+    let empty = open.make_steps(|song| song.new_id(Kind::Clip));
+    let fields: [(&str, Value); 6] = [
+        ("in", track),
+        ("name", "Nothing".into()),
+        ("loop", Ticks(960).into()),
+        ("from", Ticks(0).into()),
+        ("at", Ticks::from_quarters(16.0).into()),
+        ("for", Ticks::from_quarters(4.0).into()),
+    ];
+    open.edit(vec![Step::make(empty, fields)], person())
+        .unwrap();
+    assert!(rendered(&mut open) == set && set.len() > whole.len());
 }
 
 #[test]
@@ -1509,34 +1562,24 @@ fn whoever_joins_is_on_the_list_once() {
     assert_eq!(all, [("You", true), ("Pico", false), ("Moss 2", false)]);
 }
 
-/// Who listens keeps the music. Where nobody asked to hear it, only an agent can have started it.
+/// Whoever started it: whoever listens keeps the music.
 #[test]
-fn stopping_the_agents_ends_a_silent_song_and_not_one_thats_heard() {
-    for is_heard in [false, true] {
-        let mut open = open(1);
-        let play = vec![Act::Play { from: None }];
-        open.cue("play", play, agent()).unwrap();
-        played(&mut open, 1_000);
-        if is_heard {
-            open.play_aloud().unwrap();
-        }
-        let level = own(&open, "Bass", Part::Level);
-        let quieter = vec![Step::set(level, "set.level", -30.0)];
-        open.edit(quieter, agent()).unwrap();
-        played(&mut open, 1_000);
-        let stopped = open.stop_agents(by()).unwrap();
-        assert_eq!((stopped.cancelled.len(), stopped.song), (1, !is_heard));
-        assert_eq!(open.stage().is_playing(), is_heard);
-        assert!(open.has_everything_landed());
-        // It sounds as if the edit had never been, or not at all.
-        let mut same = a_new_one_with(&test_song(1).unwrap());
-        same.play().unwrap();
-        played(&mut same, 2_000);
-        let [sound, as_it_was] = [&mut open, &mut same].map(|open| played(open, 200_000));
-        if is_heard {
-            assert!(loudest(&sound) > 0.01 && sound == as_it_was);
-        } else {
-            assert!(loudest(&sound[100_000..]) < 0.01, "{}", loudest(&sound));
-        }
-    }
+fn stopping_the_agents_leaves_the_song_playing() {
+    let mut open = open(1);
+    let play = vec![Act::Play { from: None }];
+    open.cue("play", play, agent()).unwrap();
+    played(&mut open, 1_000);
+    let level = own(&open, "Bass", Part::Level);
+    let quieter = vec![Step::set(level, "set.level", -30.0)];
+    open.edit(quieter, agent()).unwrap();
+    played(&mut open, 1_000);
+    let stopped = open.stop_agents(by()).unwrap();
+    assert_eq!(stopped.cancelled.len(), 1);
+    assert!(open.stage().is_playing() && open.has_everything_landed());
+    // It sounds as if the edit had never been.
+    let mut same = a_new_one_with(&test_song(1).unwrap());
+    same.play().unwrap();
+    played(&mut same, 2_000);
+    let [sound, as_it_was] = [&mut open, &mut same].map(|open| played(open, 200_000));
+    assert!(loudest(&sound) > 0.01 && sound == as_it_was);
 }

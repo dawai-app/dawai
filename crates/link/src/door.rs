@@ -86,18 +86,10 @@ impl Heard {
     pub fn wants_quiet(&self) -> bool {
         matches!(self, Heard::Asked { ask, .. } if wants_quiet(ask))
     }
-
-    /// The emergency stop, which can't wait for anything. A Pause isn't: it never cuts what rings.
-    pub fn is_emergency(&self) -> bool {
-        matches!(self, Heard::Asked { ask, .. } if ask.get("is").is_some_and(|is| is == "silence"))
-    }
 }
 
 pub(crate) fn wants_quiet(ask: &Map<String, Value>) -> bool {
-    matches!(
-        ask.get("is").and_then(Value::as_str),
-        Some("silence" | "pause")
-    )
+    ask.get("is").is_some_and(|is| is == "pause")
 }
 
 impl Door {
@@ -247,7 +239,7 @@ fn talk(
     socket.get_mut().from.set_write_timeout(None)?;
     if hello.contains_key("folders") {
         return match beside {
-            Some(beside) => browse::talk(socket, &to, line, &beside.browses),
+            Some(beside) => browse::talk(socket, &to, line, &hello, &beside.browses),
             None => {
                 to.cut();
                 Ok(())

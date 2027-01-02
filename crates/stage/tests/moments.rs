@@ -1,8 +1,9 @@
 //! When things land, in examples: at 120 beats a minute in 4/4, a bar is 3,840 ticks, two seconds and 96,000 samples.
 use common::both::finish;
-use common::{all_nodes, by, check, plain};
-use song::{Id, Kind, Part, Song, Step, Value};
+use common::{all_nodes, by, check, in_unit, plain, setting, with_tracks};
+use song::{Hold, Id, Kind, NodeInfo, Nodes, Part, Song, Step, Value};
 use stage::{Act, Ask, Asked, Loops, News, OnTrack, Stage, Told, Waiting, When};
+use std::sync::Arc;
 use time::{BarBeat, Next, Ticks};
 
 mod common;
@@ -35,7 +36,11 @@ fn note(clip: Id, at: i64) -> [(&'static str, Value); 5] {
 }
 
 fn tried() -> Tried {
-    let mut song = Song::new(all_nodes());
+    tried_with(all_nodes())
+}
+
+fn tried_with(nodes: Arc<Nodes>) -> Tried {
+    let mut song = Song::new(nodes);
     let level = song.records().own_node(Id::MAIN, Part::Level).unwrap();
     let (track, mut steps) = song.new_track("Bass", 1, 1.0);
     let [clip, beat] = [0, 1].map(|_| song.new_id(Kind::Clip));
@@ -55,6 +60,8 @@ fn tried() -> Tried {
         Step::make(beat, of("Beat").into_iter().chain(grid)),
         Step::make(notes[0], note(clip, 0)),
         Step::make(notes[1], note(clip, 960)),
+        // So that it plays on after its last clip.
+        Step::set(Id::SONG, "end", Ticks(1_000 * BAR)),
     ]);
     song.edit(steps, by("person")).unwrap();
     let mut stage = Stage::new(song, 48_000.0);
@@ -345,8 +352,8 @@ fn a_stop_lands_on_its_exact_tick_and_nothing_goes_on_past_it() {
         (t.stage.now().song, t.stage.now().sample),
         (Ticks(BAR), SAMPLES)
     );
-    // Playing again goes on from right there.
-    let play = cued(&mut t, &[Act::Play { from: None }], agent(When::FourBars));
+    // Playing again from right there goes on.
+    let play = cued(&mut t, &[from(2)], agent(When::FourBars));
     assert!(play.landed.unwrap().turn.unwrap().is_playing);
     assert_eq!(t.lands(&later), Some((2 * BAR, 2 * SAMPLES)));
 }
@@ -1883,7 +1890,15 @@ fn a_point_waits_for_the_setting_its_value_is_for() {
 
 /// A node that's called Sway and can be swapped, and what sets its depth. `wobbler` has a depth too.
 fn swapped() -> (Tried, Id, impl Fn(f64) -> Vec<Step>) {
-    let mut t = tried();
+    // `dim` has a depth too, in another unit.
+    let number = |low, high| Hold::Number { low, high };
+    let depth = setting("depth", number(-60.0, 60.0), 0.0, Some(number(-60.0, 60.0)));
+    let dim = NodeInfo {
+        id: "dim",
+        settings: vec![in_unit("dB", "dB", depth)],
+        ..NodeInfo::default()
+    };
+    let mut t = tried_with(Arc::new(with_tracks(vec![dim])));
     let node = t.stage.make_steps(|song| song.new_id(Kind::Node));
     let sway = [
         ("in", t.track.into()),
@@ -2096,6 +2111,88 @@ fn an_undo_of_a_swap_does_not_wait_for_it() {
     let knob = t.stage.edit(knob, agent(When::AtBar(4))).unwrap().unwrap();
     let undo = t.stage.undo(knob.number, person()).unwrap();
     assert_eq!(undo.landed.unwrap().edits, [undo.number]);
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+/// #1522: the first swap clears what the second node has no use for, and the undo of the second makes it the first one's node again.
+#[test]
+fn an_undo_of_a_second_swap_brings_the_first_with_it() {
+    let (mut t, node, depth) = swapped();
+    t.stage.edit(depth(10.0), person()).unwrap();
+    let to_dim = vec![Step::set(node, "is", "dim"), Step::clear(node, "set.depth")];
+    let first = t.stage.edit(to_dim, agent(When::AtBar(4)));
+    let first = first.unwrap().unwrap();
+    let second = vec![Step::set(node, "is", "wobbler")];
+    let second = t.stage.edit(second, agent(When::AtBar(3)));
+    let second = second.unwrap().unwrap();
+    let heard = plain(t.stage.sound());
+
+    let mut undone = t.stage.clone();
+    let undo = undone.undo(second.number, person()).unwrap();
+    assert_eq!(undo.landed.unwrap().edits, [first.number, undo.number]);
+    assert!(undone.sound() == undone.song().records());
+
+    // Cancelled and brought back, the second needs the first as before.
+    let cancelled = t.stage.cancel(second.number, by("agent")).unwrap();
+    let back = agent(When::Now);
+    t.stage.undo(cancelled.undo.unwrap(), back).unwrap();
+    t.stage.play_to(2 * SAMPLES + 32);
+    assert_eq!(plain(t.stage.sound()), heard);
+    t.stage.play_to(3 * SAMPLES + 32);
+    assert_eq!(t.stage.waiting(), []);
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+/// Or what's made for that node later would wait for ever.
+#[test]
+fn nothing_waits_for_a_swap_that_was_cancelled_with_the_removal_after_it() {
+    let (mut t, node, depth) = swapped();
+    let both = vec![Step::set(node, "is", "wobbler"), Step::Remove(node)];
+    let both = t.stage.edit(both, agent(When::AtBar(3))).unwrap().unwrap();
+    t.stage.cancel(both.number, by("agent")).unwrap();
+    assert_eq!(t.stage.waiting(), []);
+    let set = t.stage.edit(depth(20.0), person()).unwrap().unwrap();
+    assert!(set.waiting.is_none());
+    assert_eq!(t.stage.sound().value(node, "set.depth"), Some(20.0.into()));
+}
+
+/// The song has a test for all that can be made for a node.
+#[test]
+fn a_swap_that_waits_stays_if_a_cable_was_made_for_the_new_node_in_another_unit() {
+    let (mut t, node, _) = swapped();
+    let swap = vec![Step::set(node, "is", "dim")];
+    let swap = t.stage.edit(swap, agent(When::AtBar(3))).unwrap().unwrap();
+    let [hand, cable] = [Kind::Node, Kind::Cable].map(|k| t.stage.make_steps(|s| s.new_id(k)));
+    let of_hand = [
+        ("in", t.track.into()),
+        ("is", "hand".into()),
+        ("name", "Hand".into()),
+        ("on", true.into()),
+    ];
+    let ends = [
+        ("from", hand.into()),
+        ("to", node.into()),
+        ("into", "depth".into()),
+        ("amount", 36.0.into()),
+    ];
+    let cabled = vec![Step::make(hand, of_hand), Step::make(cable, ends)];
+    let cabled = t.stage.edit(cabled, agent(When::Now)).unwrap().unwrap();
+    assert_eq!(t.waiting(&cabled).needs, [swap.number]);
+
+    for undoes in [false, true] {
+        let no = match undoes {
+            true => t.stage.undo(swap.number, person()).map(drop),
+            false => t.stage.cancel(swap.number, by("agent")).map(drop),
+        };
+        let no = no.unwrap_err().to_string();
+        assert!(
+            no.contains(&format!("change {} first", cabled.number)),
+            "{no}"
+        );
+    }
+    t.stage.cancel(cabled.number, by("agent")).unwrap();
+    t.stage.cancel(swap.number, by("agent")).unwrap();
+    assert_eq!(t.stage.waiting(), []);
     assert!(t.stage.sound() == t.stage.song().records());
 }
 

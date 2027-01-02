@@ -15,11 +15,11 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
 - **No colours, letter sizes or fonts of your own.** Use the CSS variables, or `look/tokens.ts` on a canvas.
 - **Words on a screen** follow the rule and the list of names in [plan/look.md](../plan/look.md#words). In short: use the term musicians know, the same one everywhere. A label is one to three words, and a hint one short sentence. Say what a thing is, never how nice or simple it is, and leave out what isn't needed. If a term isn't in the list, ask the chief designer and add it there. A reviewer holds every new word against this, in buttons, hints, notices, menus and what's read aloud. Mended so far:
   - "Keep what I'm hearing" became "Capture"
-  - "Hear it" became "Unmute"
+  - "Find a sound" became "Search sounds"
   - "Turn one and they all turn" went: you see it when you turn one
   - "Agents get the same ones" went: whoever reads it can do nothing with it
 - **Keys** are listed in `look/keys.ts`. Changes go through the chief designer.
-- **Things that move on every frame** (meters, playheads) use `useFrame`, never React state.
+- **Things that move on every frame** (meters, playheads) use `useFrame`, never React state. After 3 s with no message from dawai and nothing from the person, it steps ten times a second (`look/clock.ts`): what moves by time alone calls `stir()` when it moves.
 - **Where a beat is** comes from the timeline object in `views/timeline.ts`, for everything along the song: `x`, `beatAt`, `view` and `bars()`. Read it while drawing. The window keeps the one for Song.
 - **To add a tab, a drawing over a track or a note tool,** add one file to `views/tabs/`, `over/` or `tools/`. It's found by its name. `views/slot.ts` says what each is given and gives back, and `gallery/examples/` has a small one of each: `?view=Song&examples&open=bass&tab=example` shows them.
 - **Draw only what changed.** Give a `Drawing` a `moves` list of what it reads that no render changes, such as the playhead. A costly one gets `when` too: it keeps its picture until something in that list changes, and what moves goes in `over`. A lot of notes go in `notes`. `npm run speed` times the largest songs, `state=big` in Song and `state=long` in Clips.
@@ -36,3 +36,6 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
 - **Compare what a screen reader gets with what's drawn,** above all in 7/8.
 - **What's read through `useSyncExternalStore` can flicker** when the object it watches is replaced.
 - **Don't key what can be held by its place in a list:** when an agent removes one, a held knob turns another.
+- **A cable that dawai sends to a track has no `into`,** but one that `link/pretend.ts` makes does: `w.into === "sound"` passes the screen tests and is wrong for real. Write `(w.into ?? "sound")`. And several cables can go into one device.
+- **The window begins afresh with each song** (`key={known.songs}`), and its layout effects run before those of `link/live.tsx`. What `Live` keeps from song to song goes by the song's number, or it meets the new song's data first.
+- **An effect never returns what `scrollIntoView` or another `scroll…` gives:** newer Chrome gives a promise, and the window goes blank. `tsc` doesn't see it.

@@ -6,6 +6,8 @@ also: modulate modulation wobble sweep disconnect lfo envelope down sound cable 
 
 A control on the track can move a setting inside a Notes box, as this one does. It's then the same for all notes. One inside the box moves it for each note by itself. Several on one setting add up.
 
+`by` is in the setting's own unit. Where another is needed, the node's page in `find` says so after the setting, such as `"by": "x2"`.
+
 Connecting the same two again only changes how far:
 
 {"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+5 st"}

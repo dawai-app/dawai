@@ -2,11 +2,11 @@
 import { useState } from "react";
 import { Dawai, type Clock } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
-import type { Fault, MadeUp, PickedFolder, Ref, SavedRack, Saving, SoundInFolder, Step } from "../link/messages.ts";
+import type { Fault, MadeUp, PickedFolder, Ref, SavedRack, Saving, SoundInFolder, Step, PickFor } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
 import { STUCK } from "./stuck.ts";
 import type { Id, Thing } from "../link/records.ts";
-import { WITH_DEVICES, pictured } from "./devices.ts";
+import { WITH_DEVICES, busy, pictured } from "./devices.ts";
 import { NODES, boxed, large, mastered, mixing, oneRack, racked, recordings, sampled, sending, small, unjoined } from "../link/songs.ts";
 import type { View } from "../views/model.ts";
 
@@ -33,8 +33,9 @@ const IN_FOLDERS: SoundInFolder[] = [
   { sound: 13, folder: 1, name: "Kick dry.wav", in: { id: 1, name: "Kicks" }, length: 0.4 }, { sound: 14, folder: 1, name: "Kick with a very long name, played in the kitchen on a biscuit tin.aif", in: { id: 1, name: "Kicks" } },
   { sound: 21, folder: 2, name: "Gulls.wav", length: 71 },
 ];
-/** Only the Mac app has the dialog. Here it "picks" one more folder. */
-const picks = (p: Pretend) => async () => {
+/** Only the Mac app has the dialog. Here it "picks" one more folder, or for exports what `pretend.dialog` says. */
+const picks = (p: Pretend) => async (what: PickFor) => {
+  if (what === "exports") return p.pickExports();
   const folder = Math.max(0, ...p.picked.map((f) => f.folder)) + 1;
   p.picks([...p.picked, { folder, name: "Snares", how: "not_read" }]);
   return { folder };
@@ -49,7 +50,7 @@ const SAVED_RACKS: SavedRack[] = [
 ];
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
 
-const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you silence it or quit dawai. Then open dawai again" }; // as in crates/link/messages
+const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you stop it or quit dawai. Then open dawai again" }; // as in crates/link/messages
 const QUIET: Fault = { ...FAULT, fix: "It's quiet now. Quit dawai and open it again", quiet: true };
 const FULL: Saving = { saving: "failing", why: "The disk is full. Make room, and dawai saves again by itself." }; // the same
 const saving = (p: Pretend, now: Saving) => { p.saving = now; p.say({ is: "saving", saving: now }); };
@@ -57,8 +58,35 @@ const TAKEN = { wrong: "Agents can't connect right now: port 7373 is taken by an
 /** Ten seconds never go by, so it stays lost, however long it's looked at. */
 const LOST: Clock = { now: () => performance.now(), later: (run, after) => { const t = after < 10_000 ? setTimeout(run, after) : undefined; return () => clearTimeout(t); } };
 
+/** 2,500 lines, two minutes apart, every fourth one Moss's. The newest 12 are up to now and the rest a day before, so a
+ *  heading is near the top. The newest 200 come with the song. */
+function longHistory(p: Pretend) {
+  const happened = Array.from({ length: 2500 }, (_, n) => ({ change: { edit: n + 1, who: n % 4 ? "p1" : "a2", date: Date.now() - (2499 - n) * 120_000 - (n < 2488 ? 86_400_000 : 0), bar: 1 + (n % 64), title: `changed Bass Cutoff to ${200 + (n % 700)} Hz`, undoes: [] }, tracks: [bass] }));
+  p.older = { happened, gone: {}, beside: [] };
+  p.happened = happened.slice(-200);
+  p.number = 2500;
+  p.whole();
+}
+/** Once the button in the top bar can be pressed and says this. */
+const onceItSays = (says: "Play" | "Stop", then: () => void) => {
+  const look = setInterval(() => {
+    if (document.querySelector(".topbar .button.main:enabled")?.textContent !== says) return;
+    clearInterval(look);
+    then();
+  }, 20);
+};
+
+/** A person's Play, and then the song comes to its end after bar 32. */
+const ends = (p: Pretend) => {
+  onceItSays("Play", () => { p.playback = { ...p.playback, playing: true, turn: 2, by: "p1" }; p.say({ is: "playback", playback: p.playback }); onceItSays("Stop", () => {
+    p.playback = { ...p.playback, playing: false, turn: 3, by: undefined, stopped: "ended", place: { ...p.playback.place, at: 128 } };
+    p.say({ is: "playback", playback: p.playback });
+  }); });
+};
+
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
+  history: longHistory,
   savedracks: (p) => p.racksSaved(SAVED_RACKS),
   folders: (p) => { p.inFolders = IN_FOLDERS; p.picks(FOLDERS); },
   going: (p) => { p.later("a2", { at: 76, running: p.playback.place.running + 35.5 }, bass); }, // Moss removed Bass, for bar 20
@@ -90,8 +118,10 @@ const SCENES: Record<string, (p: Pretend) => void> = {
     p.say({ is: "waiting", waiting: (p.waiting = [{ ...both, number: p.number + 1, who: "p1", title: said, undone_by: { number: p.number + 2, who: "a2" } }, { ...both, number: p.number + 2, who: "a2", title: `undid: ${said}` }]) });
   },
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
-  silent: (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent pressed Play
-  quiet: (p) => { p.playback = { ...p.playback, playing: false, turn: 3, would_be_heard: true, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent stopped what you heard
+  // Only what comes after the window has shown how it was is news in it.
+  "agent-started": (p) => onceItSays("Play", () => { p.playback = { ...p.playback, playing: true, turn: 2, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }),
+  "agent-stopped": (p) => { SCENES["agent-started"]!(p); onceItSays("Stop", () => { p.playback = { ...p.playback, playing: false, turn: 3, by: undefined, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }); },
+  "song-ended": ends,
   refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
   broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob
   taken: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = TAKEN; say.call(p, many); }; },
@@ -109,7 +139,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
 
 export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {}) {
   const [dawai] = useState(() => {
-    const p = new Pretend(scene === "large" ? large().song : scene === "master" ? mastered().song : scene === "boxes" ? boxed().song : scene === "racks" || scene === "savedracks" ? racked().song : scene === "onerack" ? oneRack().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "samples" ? sampled().song : scene === "filled" ? filled() : scene === "covered" ? covered() : scene === "sends" ? sending().song : scene === "mixing" ? mixing().song : scene === "lowmixing" ? mastered(mixing()).song : scene === "pictures" ? pictured().song : song, scene === "pictures" ? WITH_DEVICES : NODES);
+    const p = new Pretend(scene === "large" ? large().song : scene === "master" ? mastered().song : scene === "boxes" ? boxed().song : scene === "racks" || scene === "savedracks" ? racked().song : scene === "onerack" ? oneRack().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "samples" ? sampled().song : scene === "filled" ? filled() : scene === "covered" ? covered() : scene === "sends" ? sending().song : scene === "mixing" ? mixing().song : scene === "lowmixing" ? mastered(mixing()).song : scene === "pictures" ? pictured().song : scene === "busytrack" ? busy().song : song, scene === "pictures" || scene === "busytrack" ? WITH_DEVICES : NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
     if (scene === "master") p.louder = { set: mastered().limiter, field: "set.push" };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
@@ -122,8 +152,8 @@ export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {
     Object.assign(window, { pretend: p, dawai: d }); // for the tests
     return d;
   });
-  const [pick] = useState(() => (ask.has("mac") ? () => picks((window as unknown as { pretend: Pretend }).pretend)() : undefined));
+  const [pick] = useState(() => (ask.has("mac") ? (what: PickFor) => picks((window as unknown as { pretend: Pretend }).pretend)(what) : undefined));
   const [stuck, setStuck] = useState(STUCK[scene ?? ""]);
   const view = (ask.get("view") as View) ?? "Song";
-  return <Live as={as} pick={pick} dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} onAgain={ask.has("quit") || STUCK[scene ?? ""] ? () => setStuck(undefined) : undefined} quit={ask.has("quit") ? "To quit dawai, press Cmd Q." : undefined} first={{ view, selected: ask.get("selected") ?? (scene === "pictures" ? pictured().bass : scene === "boxes" ? boxed().bass : scene === "racks" || scene === "savedracks" ? racked().bass : scene === "onerack" ? oneRack().kick : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : scene === "samples" ? sampled().drums.track : scene === "coming" ? song.find((x) => x.kind === "track" && x.name === "Chords")!.id : bass), open: view === "Song" && ask.get("open") === "bass" ? bass : undefined, tab: ask.get("tab")?.toLowerCase() }} />;
+  return <Live as={as} pick={pick} dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} onAgain={ask.has("quit") || STUCK[scene ?? ""] ? () => setStuck(undefined) : undefined} quit={ask.has("quit") ? "To quit dawai, press Cmd Q." : undefined} first={{ view, selected: ask.get("selected") ?? (scene === "pictures" ? pictured().bass : scene === "busytrack" ? busy().bass : scene === "boxes" ? boxed().bass : scene === "racks" || scene === "savedracks" ? racked().bass : scene === "onerack" ? oneRack().kick : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : scene === "samples" ? sampled().drums.track : scene === "coming" ? song.find((x) => x.kind === "track" && x.name === "Chords")!.id : bass), open: view === "Song" && ask.get("open") === "bass" ? (scene === "busytrack" ? busy().bass : bass) : undefined, tab: ask.get("tab")?.toLowerCase() }} />;
 }

@@ -22,7 +22,7 @@ fn person(when: When) -> Ask {
 }
 
 fn stops(stage: &mut Stage) -> StoppedAgents {
-    stage.stop_agents(by("p1"), false).unwrap()
+    stage.stop_agents(by("p1")).unwrap()
 }
 
 fn edit(stage: &mut Stage, step: Step, ask: Ask) -> u64 {
@@ -133,7 +133,7 @@ fn nothing_of_the_agents_is_left_and_nothing_of_the_persons_changes() {
     assert_eq!(stopped.cancelled, cancelled);
     assert_eq!((stopped.stays.len(), stopped.ramps), (0, 2));
     assert_eq!(stopped.players, [t.players[0]]);
-    assert!(!stopped.song && t.stage.is_playing());
+    assert!(t.stage.is_playing());
     assert!(stopped.landed.as_ref().unwrap().edits.is_empty());
 
     let left: BTreeSet<u64> = [mine, my_cue].into_iter().collect();
@@ -280,6 +280,11 @@ fn a_ramp_out_of_sight_ends_too() {
 #[test]
 fn what_a_persons_edit_or_cue_needs_stays_and_still_lands() {
     let mut t = tried(false);
+    edit(
+        &mut t.stage,
+        Step::set(Id::SONG, "end", Ticks(1_000 * BAR)),
+        person(When::Now),
+    );
     t.stage.play_to(100);
     // They would be heard before their moment, so all of them wait.
     let later = When::AtBar(13);
@@ -371,7 +376,7 @@ fn where_a_person_changed_the_same_thing_since_theirs_stays() {
 
 /// The song went back to bar 1 by an agent's cue for bar 4, and what keeps a loop going isn't anybody's.
 #[test]
-fn the_song_itself_stops_only_if_told_to_and_the_loop_stays() {
+fn the_song_itself_plays_on_and_the_loop_stays() {
     let mut t = tried(false);
     let bars = Loops::These {
         from: Ticks(0),
@@ -383,20 +388,12 @@ fn the_song_itself_stops_only_if_told_to_and_the_loop_stays() {
     let loops = t.stage.looping();
     let stopped = stops(&mut t.stage);
     assert_eq!(stopped.cancelled, [stop]);
-    assert_eq!((stopped.undo, stopped.song), (None, false));
+    assert_eq!(stopped.undo, None);
     assert!(t.stage.is_playing() && t.stage.looping() == loops);
     t.stage.play_to(5 * SAMPLES);
     assert_eq!(t.stage.now().song, Ticks(BAR));
-
-    let stopped = t.stage.stop_agents(by("a2"), true).unwrap();
-    assert!(stopped.song && !t.stage.is_playing());
-    let landed = stopped.landed.unwrap();
-    assert_eq!(landed.stopped_by, Some(Who::new("a2")));
-    assert_eq!(landed.turn.unwrap().at, Ticks(BAR));
-    assert_eq!(t.stage.looping(), loops);
-    // It stands still already.
-    let again = t.stage.stop_agents(by("a2"), true).unwrap();
-    assert_eq!(again, StoppedAgents::default());
+    assert_eq!(stops(&mut t.stage), StoppedAgents::default());
+    assert!(t.stage.is_playing());
 }
 
 /// One of those cancelled needs a person's edit that still waits, so they can't all land now. Another mustn't be heard meanwhile.

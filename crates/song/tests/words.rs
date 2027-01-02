@@ -301,8 +301,8 @@ const EXAMPLES: &[(&str, &str)] = &[
         r#"make send node in=@voice is=sender name=Hall on=yes
          make s1 cable from=@voice tap=after to=@send into=sound
          make s2 cable from=@send to=@dust"#,
-        r#"added Hall to Voice
-         added Hall to Voice, with 2 cables"#,
+        r#"added a send from Voice to Rain
+         added a send from Voice to Rain, with 2 cables"#,
     ),
     (
         r#"remove dust"#,
@@ -581,6 +581,36 @@ fn every_change_says_what_it_did() {
     }
 }
 
+/// At the start of the examples it's 4/4.
+#[test]
+fn a_change_of_the_songs_end_says_where_it_is() {
+    let mut told = song();
+    for (steps, title, line) in [
+        (
+            "set song end=256q",
+            "set the song's end to bar 65",
+            "Song end: nothing → bar 65",
+        ),
+        (
+            "set song end=288q",
+            "moved the song's end from bar 65 to bar 73",
+            "Song end: bar 65 → bar 73",
+        ),
+        (
+            "set song end=290q",
+            "moved the song's end from bar 73 to bar 73, beat 3",
+            "Song end: bar 73 → bar 73, beat 3",
+        ),
+        (
+            "clear song end",
+            "removed the song's end",
+            "Song end: bar 73, beat 3 → nothing",
+        ),
+    ] {
+        assert_eq!(told.told(steps), [title, line]);
+    }
+}
+
 #[test]
 fn an_undo_says_what_it_undid_and_what_is_back() {
     let mut told = song();
@@ -755,7 +785,7 @@ fn what_a_drag_made_and_then_set_was_added() {
          make leaves cable from=@send to=@voice";
     let turns = ["set send set.level=-20.0", "set send set.level=-12.0"];
     let all = group(&mut told, "send", &[send, turns[0], turns[1]]);
-    let added = "added Voice to Bass";
+    let added = "added a send from Bass to Voice";
     assert_eq!(told.words(all[0])[0], added);
     let step = "changed Bass Voice from -20 to -12";
     assert_eq!(told.words(all[2])[0], step, "each step has its own words");

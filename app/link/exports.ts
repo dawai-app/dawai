@@ -1,5 +1,5 @@
 // What a person sends and reads when they export the song: the requests, and which tracks get a file in a set of stems.
-import type { Act, Exports, Stems } from "../views/model.ts";
+import type { Act, Exports, Picking, SaveIn, Stems } from "../views/model.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import type { Id } from "./records.ts";
 
@@ -27,13 +27,76 @@ export function stemsOf(dawai: Pick<Dawai, "song" | "known">): Stems {
   return stems;
 }
 
-export function exportActs({ dawai, ask, say, reason }: { dawai: Dawai; ask: Dawai["ask"]; say: (why: string) => void; reason: (why: { wrong: string; fix?: string }) => string }): Pick<Act, keyof Exports> {
+/** The folder the person chose for exports. One for the window, whatever song is open. */
+export class ExportFolder implements SaveIn {
+  #dawai: Pick<Dawai, "known" | "watch">;
+  #pick: () => Promise<Picking>;
+  #state: ReturnType<SaveIn["state"]> = { picking: false };
+  #told = new Set<() => void>();
+  #sent = new Map<number, number>(); // the folder of each export that has one, until it has ended
+  #started: string | undefined; // the dawai that knows these numbers
+
+  constructor(dawai: Pick<Dawai, "known" | "watch">, pick: () => Promise<Picking>) {
+    this.#dawai = dawai;
+    this.#pick = pick;
+  }
+
+  watch = (changed: () => void) => { this.#told.add(changed); return () => void this.#told.delete(changed); };
+  state = () => this.#state;
+  #tell(more: Partial<ReturnType<SaveIn["state"]>>) {
+    this.#state = { ...this.#state, ...more };
+    this.#told.forEach((f) => f());
+  }
+
+  /** Follows dawai, also while nothing of this is shown. */
+  attend = () => this.#dawai.watch(this.#look);
+
+  // A dawai that started again knows no number. A folder that an export failed in can't be used.
+  #look = () => {
+    const { started, exports } = this.#dawai.known();
+    if (started !== this.#started) {
+      this.#sent.clear();
+      if (this.#state.chosen) this.#tell({ chosen: undefined });
+      this.#started = started;
+    }
+    for (const e of exports) {
+      const folder = this.#sent.get(e.export);
+      if (folder === undefined || e.how === "waiting" || e.how === "going") continue;
+      this.#sent.delete(e.export);
+      if (e.how === "failed" && this.#state.chosen?.folder === folder) this.#tell({ chosen: undefined });
+    }
+  };
+
+  sent(id: number, folder: number) {
+    this.#sent.set(id, folder);
+    this.#look();
+  }
+
+  choose = async (): Promise<Picking> => {
+    if (this.#state.picking) return {};
+    this.#look();
+    this.#tell({ picking: true });
+    const got = await this.#pick().catch((): Picking => ({ wrong: "dawai couldn't open the Mac's dialog", fix: "Try again" }));
+    const { folder, name } = got;
+    this.#tell({ picking: false, ...(folder !== undefined && name !== undefined && { chosen: { folder, name } }) });
+    return got;
+  };
+
+  useExports = () => this.#tell({ chosen: undefined });
+}
+
+export function exportActs({ dawai, ask, say, reason, saveIn }: { dawai: Dawai; ask: Dawai["ask"]; say: (why: string) => void; reason: (why: { wrong: string; fix?: string }) => string; saveIn?: ExportFolder }): Pick<Act, keyof Exports> {
   return {
+    ...(saveIn && { saveIn: { watch: saveIn.watch, state: saveIn.state, useExports: saveIn.useExports, choose: () => saveIn.choose().then((got) => (got.wrong ? { wrong: reason({ wrong: got.wrong, fix: got.fix }) } : got)) } }),
     exportStems: () => stemsOf(dawai),
-    startExport: (what) => ask("export", what).then((o) =>
-      o.is === "done" && o.export !== undefined ? { export: o.export }
-      : o.is === "refused" ? { wrong: reason(o.why), field: o.why.field }
-      : o.is === "gone" ? undefined : { wrong: "The connection to dawai broke, so that may not have happened." }),
+    startExport: (what) => ask("export", what).then((o) => {
+      if (o.is === "done" && o.export !== undefined) {
+        if (what.folder !== undefined) saveIn?.sent(o.export, what.folder);
+        return { export: o.export };
+      }
+      if (o.is === "refused") return { wrong: reason(o.why), field: o.why.field };
+      return o.is === "gone" ? undefined : { wrong: "The connection to dawai broke, so that may not have happened." };
+    }),
     cancelExport: (id) => void ask("cancel_export", { export: id }).then((o) => { if (o.is === "refused") say(reason(o.why)); }),
     ...(dawai.known().takes.has("show_export") && { showExport: (id: number) => ask("show_export", { export: id }).then((o) => (o.is === "refused" ? reason(o.why) : undefined)) }),
   };

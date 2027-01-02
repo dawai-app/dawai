@@ -31,7 +31,7 @@ const server = createServer().on("upgrade", (ask, socket) => {
     const long = (frame[1] & 127) === 126, mask = long ? 4 : 2, said = JSON.parse(frame.subarray(mask + 4).map((byte, n) => byte ^ frame[mask + n % 4]).toString());
     if (said.picked) {
       appendFileSync(data + "/brought", JSON.stringify(said) + "\\n");
-      if (how.picks !== "hangs") say(how.picks === "refused" ? { is: "no", version: 1, why: "home", wrong: "That's all of it", fix: "Choose a part", path: "x" } : { is: "picked", folder: 7, path: "x" });
+      if (how.picks !== "hangs") say(how.picks === "refused" ? { is: "no", version: 1, why: "home", wrong: "That's all of it", fix: "Choose a part", path: "x" } : { is: "picked", ...(said.picked.for === "song" ? { song: 7 } : { folder: 7 }), name: "Drüms", path: "x" });
       return;
     }
     say({ is: "hello" });
@@ -71,6 +71,15 @@ test("it starts our program, says where that is, and stops it once it has saved"
   assert.equal(await p.stop(), undefined);
   assert.ok(existsSync(join(data, "saved")));
   assert.ok(!readFileSync(join(data, LOG), "utf8").includes("made anew"), "the secret isn't written down");
+});
+
+test("only the owner's app lets our program be heard, and always says so", async () => {
+  const { data, started } = given(), at = { ...places({ tries: null }, "/home"), data, songs: "/songs", agents: 0 }, p = new Program(process.execPath, at, [standIn]);
+  assert.equal(at.muted, false);
+  await p.start();
+  await until(() => p.where().status === 200);
+  assert.ok(started()[0]!.endsWith("--songs /songs --aloud"), started()[0]);
+  await p.stop();
 });
 
 test("the last song can't be opened: it says why, and starts with First song when asked", async () => {
@@ -185,12 +194,14 @@ async function running(how: Parameters<typeof given>[0]) {
   return { data, p, brought };
 }
 
-test("a folder that's chosen goes straight to dawai, with the app's own secret, and the page only gets its number", async () => {
+test("a folder that's chosen goes straight to dawai, with the app's own secret, and the page only gets its number and its name", async () => {
   const { data, p, brought } = await running({}), { opened, opens } = dialog("/Users/ann/Drüms");
-  assert.deepEqual(await p.pick('{"for":"browse"}', opens), { status: 200, body: { folder: 7 } });
-  assert.deepEqual(await p.pick('{"for":"exports"}', opens), { status: 200, body: { folder: 7 } });
-  assert.deepEqual(brought(), ["browse", "exports"].map((what) => ({ is: "hello", version: 1, secret: "only the app's", picked: { for: what, path: "/Users/ann/Drüms" } })));
-  assert.deepEqual(opened, [["browse", true], ["exports", false]], "it opens in Music only the first time");
+  assert.deepEqual(await p.pick('{"for":"browse"}', opens), { status: 200, body: { folder: 7, name: "Drüms" } });
+  assert.deepEqual(await p.pick('{"for":"exports"}', opens), { status: 200, body: { folder: 7, name: "Drüms" } });
+  assert.deepEqual(await p.pick('{"for":"save_in"}', opens), { status: 200, body: { folder: 7, name: "Drüms" } });
+  assert.deepEqual(await p.pick('{"for":"song"}', opens), { status: 200, body: { song: 7, name: "Drüms" } });
+  assert.deepEqual(brought(), ["browse", "exports", "save_in", "song"].map((what) => ({ is: "hello", version: 1, secret: "only the app's", picked: { for: what, path: "/Users/ann/Drüms" } })));
+  assert.deepEqual(opened, [["browse", true], ["exports", false], ["save_in", false], ["song", false]], "it opens in Music only the first time");
   assert.deepEqual(Object.keys(p.where().body), ["port", "secret"]);
   assert.ok(!JSON.stringify(p.where()).includes("only the app's"));
   const written = readdirSync(data, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !["running.json", "brought"].includes(f.name)).map((f) => readFileSync(join(f.parentPath, f.name), "utf8")).join();

@@ -30,11 +30,15 @@ fn takes_back(call: &mut Call) -> Result<String, Refusal> {
         })?,
     };
     let ask = heard::ask(call, None)?;
-    // Where the edit itself would have landed, if it hasn't yet.
+    // On which sample the edit itself would have landed, if it hasn't yet. The song can stop before that.
     let waiting = call.dawai.stage().waiting().into_iter();
-    let would_land = waiting
-        .filter(|one| one.number == number)
-        .find_map(|one| one.lands);
+    let would_land =
+        waiting
+            .filter(|one| one.number == number)
+            .find_map(|one| match one.ends_first {
+                Some(_) => Some(i64::MAX),
+                None => Some(one.lands?.sample),
+            });
     let asked = match call.dawai.undo(number, ask) {
         Ok(asked) => asked,
         Err(Refused::Song(refusal)) => {
@@ -50,7 +54,7 @@ fn takes_back(call: &mut Call) -> Result<String, Refusal> {
     let undone = asked.waiting.as_ref().map(|waiting| waiting.lands);
     let in_time = would_land.is_some_and(|edit| match undone {
         None => true,
-        Some(undo) => undo.is_some_and(|undo| undo.sample <= edit.sample),
+        Some(undo) => undo.is_some_and(|undo| undo.sample <= edit),
     });
     let never = (heard::WHILE_PLAYING && in_time)
         .then(|| format!("#{number} was still waiting, so it's never heard."));

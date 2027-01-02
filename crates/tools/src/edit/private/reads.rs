@@ -1,8 +1,8 @@
 //! `hear` and `look` with a private try. They read the song as the try would leave it, and none of that counts as seen.
-use super::super::{LONGEST as LONGEST_LIST, Tried, only_tried, short_of, steps_of};
+use super::super::{LONGEST as LONGEST_LIST, Shelf, Tried, only_tried, short_of, steps_of};
 use super::{Refusal, Try, as_one, in_song, left_out, not_together, with_tries};
 use crate::Call;
-use crate::look::page::{Block, LONGEST, fit_in};
+use crate::look::page::{Block, LONGEST, fit_in, once};
 use crate::look::{MOST, full, values::Reading, written};
 use serde_json::{Value as Json, json};
 use song::{Id, Song};
@@ -19,26 +19,29 @@ pub(in crate::edit) fn as_if(call: &mut Call, name: &str) -> Result<Tried, Refus
     with_tries(call, |call, tries| {
         let one = &tries.0[tries.find(name)?];
         let by = call.name.to_string();
-        let ready = call.dawai.stage().ready_sounds().clone();
+        let shelf = Shelf::of(call);
         let (fit, on_top) = in_song(call, |song| {
             song.on_top(&one.edits(), |song: &mut Song| match steps.is_empty() {
                 true => Ok(Err(song.records().clone())),
-                false => only_tried(song, &steps, &ready, &by).map(Ok),
+                false => only_tried(song, &steps, &shelf, &by).map(Ok),
             })
         });
         let Some(on_top) = on_top else {
             return Err(not_together(call, one, &fit));
         };
+        let mut done = fit.steps.clone();
         let (song, is_nothing) = match on_top? {
             Err(song) => (song, fit.is_nothing),
             Ok(whole) => {
                 let (song, both) =
                     as_one(call, one, &fit, &whole, steps.len(), |song| song.clone())?;
+                done.extend(whole.steps);
                 (song, both.is_nothing)
             }
         };
         Ok(Tried {
             steps: steps.len(),
+            done,
             song: (!is_nothing).then_some(song),
             in_try: Some(one.name.clone()),
             left_out: left_out(call, one, &fit.left_out),
@@ -124,5 +127,6 @@ fn all_of(reading: &Reading, at: &[String], bars: Option<&str>) -> Result<Vec<Bl
             }
         }
     }
+    once(&mut blocks);
     Ok(blocks)
 }

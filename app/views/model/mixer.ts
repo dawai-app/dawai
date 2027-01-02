@@ -60,7 +60,7 @@ export function playedThrough({ tracks }: Pick<Song, "tracks">, t: Track) {
 }
 
 /** Why a track can't be heard, whatever is playing on it. */
-export const unheard = (t: Track) => (t.muted ? "muted" : reachesNothing(t) ? "not heard" : t.hushed ? "not soloed" : t.silent ? "sound off" : t.paused ? "paused" : undefined);
+export const unheard = (t: Track) => (t.muted ? "muted" : reachesNothing(t) ? "not heard" : t.hushed ? "not soloed" : t.paused ? "song stopped" : undefined);
 
 /** What a person does to levels, pans and sends. */
 export interface MixerActs {
@@ -68,11 +68,14 @@ export interface MixerActs {
   pan: (track: string, value: number, exact?: number) => void;
   mute: (track: string) => void;
   solo: (track: string) => void;
+  /** All of them muted, or heard again, as one change. */
+  muteTracks: (tracks: readonly string[], muted: boolean) => void;
+  soloTracks: (tracks: readonly string[], soloed: boolean) => void;
   clearSolo: () => void;
   clearClipped: () => void; // Master's
   sendLevel: (feed: string, value: number, called: string, exact?: number) => void; // `called`: "Bass to Room"
   /** How a send that isn't there reads: nothing is sent. */
-  unsent: () => Pick<Setting, "value" | "text"> & { read?: Reads };
+  unsent: () => Pick<Setting, "value" | "text"> & { read?: Reads; round?: Setting["round"] };
   /** Turns the knob of a send that isn't there, which makes it. All that one hand does, the making too, is one undo. */
   sendNew: (track: string, to: string, value: number, called: string, exact?: number) => void;
   sendTap: (cables: readonly string[], tap: Tap, called: string) => void;

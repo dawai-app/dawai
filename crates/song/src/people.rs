@@ -7,7 +7,8 @@ use crate::Who;
 pub struct Person {
     pub who: Who,
     pub name: String,
-    /// The names they had before, oldest first. An agent's go on working.
+    /// The names an agent had before, oldest first. They go on working. Always empty for a person: whoever changes their name
+    /// may not want the old one passed on, and nobody looks a person up by it.
     pub before: Vec<String>,
     /// The oldest change an agent hasn't seen, or the number the next one gets if it has seen them all. 0 if that isn't known,
     /// and for a person.
@@ -51,7 +52,11 @@ impl PartialEq for People {
 }
 
 impl People {
-    pub(crate) fn from_saved(all: Vec<Person>) -> People {
+    pub(crate) fn from_saved(mut all: Vec<Person>) -> People {
+        // An older dawai kept a person's too.
+        for person in all.iter_mut().filter(|person| person.who.is_person()) {
+            person.before.clear();
+        }
         People {
             all,
             ..People::default()
@@ -83,6 +88,14 @@ impl People {
         }
         self.put(who, name);
         Ok(())
+    }
+
+    /// Puts dawai itself in, and gives its id: it gives a song its folder's name, when somebody has renamed that in Finder. It's
+    /// neither a person nor an agent, so nobody's undo takes it for their own. Its name isn't its id, or it'd count as unknown.
+    pub fn dawai(&mut self) -> Who {
+        let who = Who::new("d1");
+        self.put(&who, "dawai");
+        who
     }
 
     /// Puts an agent in. What it has seen isn't known until [`People::has_seen`] says so. One that's already there keeps what
@@ -142,7 +155,7 @@ impl People {
                 person.before.retain(|before| *before != name);
                 let old = std::mem::replace(&mut person.name, name);
                 // Without a name that could be read, it was called by its id.
-                if old != person.name && old != who.id() {
+                if who.is_agent() && old != who.id() {
                     person.before.push(old);
                 }
             }
@@ -230,7 +243,7 @@ mod tests {
         people.person(&one, "Juniper").unwrap_err();
         people.agent(&anna, "Fern").unwrap_err();
         assert_eq!(named(&people, "Juniper"), Some("a1"));
-        assert_eq!(people.get(&anna).unwrap().before, ["Anna"]);
+        assert!(people.get(&anna).unwrap().before.is_empty());
         people.rename_agent(&anna, "Fern").unwrap_err();
     }
 

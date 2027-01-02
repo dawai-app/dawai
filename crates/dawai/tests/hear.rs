@@ -1,7 +1,7 @@
 //! `hear` with real sound, as an agent's calls from the outside.
 use dawai::{Moves, OpenSong, test_song};
 use serde_json::{Value as Json, json};
-use song::{By, Id, Kind, Part, Records, Step, Value, Who};
+use song::{By, Id, Kind, Part, Records, Song, Step, Value, Who};
 use stage::Ask;
 use time::Ticks;
 use tools::{Call, Refusal, edit, look};
@@ -12,7 +12,11 @@ struct Desk {
 
 impl Desk {
     fn new() -> Desk {
-        let song = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
+        Desk::of(test_song(1).unwrap())
+    }
+
+    fn of(song: Song) -> Desk {
+        let song = OpenSong::new(song, Moves::Steps);
         let mut desk = Desk { song };
         desk.with_call(json!({}), look).unwrap();
         desk
@@ -76,6 +80,14 @@ fn but_for_moves(line: &str) -> String {
     format!("{before}{after}")
 }
 
+/// The mix's line without how far its peak is above its loudness, which no track's line says.
+#[track_caller]
+fn but_for_above(line: &str) -> String {
+    let (before, after) = line.split_once(" dB (").expect("it says how far above");
+    let (_, after) = after.split_once(" that)").expect("it says above what");
+    format!("{before} dB{after}")
+}
+
 #[test]
 fn turning_a_track_down_is_heard_by_as_much() {
     let mut desk = Desk::new();
@@ -104,6 +116,29 @@ fn turning_a_track_down_is_heard_by_as_much() {
 }
 
 #[test]
+fn a_squashed_mix_is_closer_to_its_peak_than_an_open_one() {
+    let mut desk = Desk::new();
+    let bars = json!({"bars": "1-2"});
+    let above = |said: &str| {
+        let mix = line(said, "Together");
+        let mut above = number(mix, " dB (");
+        if mix.contains(" below that)") {
+            above = -above;
+        }
+        // It's the two numbers before it, apart from how each is rounded.
+        let apart = number(mix, "peak ") - number(mix, "loudness ");
+        assert!((above - apart).abs() < 0.11, "{mix}");
+        above
+    };
+    let open = desk.hears(bars.clone());
+    desk.sets("Master/Limiter.push", json!("24 dB"));
+    let squashed = desk.hears(bars);
+    assert!(above(&open) - above(&squashed) > 1.0, "{open}\n{squashed}");
+    // A track's line stays as short as it was.
+    assert!(!line(&squashed, "Bass").contains("that)"), "{squashed}");
+}
+
+#[test]
 fn a_track_by_itself_is_all_there_is_together() {
     let mut desk = Desk::new();
     let said = desk.hears(json!({"bars": "1", "what": ["bass"]}));
@@ -112,14 +147,51 @@ fn a_track_by_itself_is_all_there_is_together() {
         let all = line.split_once(": ").unwrap().1;
         all.split(", ").take(5).collect::<Vec<_>>().join(", ")
     };
-    // Master has only a limiter, and a bass by itself is far below that.
+    // Master has only a limiter, and a bass by itself is far below that. Only the mix says how far its peak is above.
     assert_eq!(
-        numbers(line(&said, "Together")),
+        numbers(&but_for_above(line(&said, "Together"))),
         numbers(line(&said, "Bass"))
     );
     let all = desk.hears(json!({"bars": "1"}));
     assert_eq!(line(&all, "Bass"), but_for_moves(line(&said, "Bass")));
     assert_ne!(line(&all, "Together"), line(&said, "Together"));
+}
+
+#[test]
+fn a_reverb_and_a_chorus_are_not_said_to_move_until_the_pan_does() {
+    // First song's pad: two saws far to each side, so already wide.
+    let mut song = Song::new(translator::nodes());
+    dawai::first_song(&mut song, "First song").unwrap();
+    let mut desk = Desk::of(song);
+    let edits = |desk: &mut Desk, steps: Json| {
+        desk.with_call(json!({"steps": steps}), edit).unwrap();
+    };
+    edits(
+        &mut desk,
+        json!([
+            {"add": "node", "is": "chorus", "name": "Twice", "to": "pad"},
+            {"add": "node", "is": "room", "name": "Hall", "to": "pad"},
+        ]),
+    );
+    let pad = json!({"bars": "33-34", "what": ["pad"]});
+    let still = desk.hears(pad.clone());
+    let says = line(&still, "Pad");
+    for moves in [", moves between ", ", goes from "] {
+        assert!(!says.contains(moves), "{still}");
+    }
+    edits(
+        &mut desk,
+        json!([
+            {"set": {"pad.pan": "-80 %"}},
+            {"add": "node", "is": "lfo", "name": "Side", "to": "pad", "set": {"cycle": 4}},
+            {"connect": "pad/side", "to": "pad.pan", "by": "+160 %"},
+        ]),
+    );
+    let moved = desk.hears(pad);
+    assert!(line(&moved, "Pad").contains(", moves between "), "{moved}");
+    assert!(moved.contains("\nSide by beat: 33|1 "), "{moved}");
+    let under = "or once a second in a wide sound, doesn't show.";
+    assert!(moved.ends_with(under), "{moved}");
 }
 
 #[test]
@@ -151,6 +223,23 @@ fn silence_says_why() {
     );
     let off = format!("{}: silent. Its level is off", names[1]);
     assert_eq!(line(&said, &names[1]), off);
+}
+
+/// Its clips go on for two bars. A note by itself is heard in full, wherever the song ends.
+#[test]
+fn after_an_end_that_is_set_it_is_silent_for_that_reason() {
+    let mut desk = Desk::new();
+    let one_note = json!({"what": ["bass"], "note": "C2 4"});
+    // The first line says after which change it is.
+    let numbers = |said: String| said.split_once('\n').unwrap().1.to_string();
+    let note = numbers(desk.hears(one_note.clone()));
+    desk.sets("song.end", json!("1|3"));
+    assert_eq!(numbers(desk.hears(one_note)), note);
+    let said = desk.hears(json!({"bars": "2"}));
+    let bass = line(&said, "Bass");
+    let why =
+        "Bass: silent. The song's end is set at 1|3, and nothing on the timeline is heard after it";
+    assert!(bass.starts_with(why), "{bass}");
 }
 
 /// An edit that waits is in the numbers. What plays goes on as if nobody had listened.
@@ -249,7 +338,7 @@ fn one_note_through_a_track_is_heard_as_its_played() {
     let numbers = |line: &str| line.split_once(": loudness ").unwrap().1.to_string();
     assert_eq!(
         numbers(&but_for_moves(line(&loud, "Bass"))),
-        numbers(line(&loud, "Together"))
+        numbers(&but_for_above(line(&loud, "Together")))
     );
     let soft = desk.hears(note(40));
     let peak = |said: &str| number(line(said, "Bass"), "peak ");
@@ -455,9 +544,9 @@ fn a_note_without_a_recording_says_so() {
     assert!(said.contains(left_out), "{said}");
     // It has one for this note, so that isn't why.
     let said = desk.hears(json!({"what": ["kit"], "note": "C2 1"}));
-    let missing = "Kit: silent. The recording \"break\", which its notes play, is missing";
+    let missing = "Kit: silent. The sample \"break\", which its notes play, is missing";
     assert_eq!(line(&said, "Kit"), missing);
-    assert!(said.contains("\n\nThe recording \"break\" is missing, so it's silent here.\n\n"));
+    assert!(said.contains("\n\nThe sample \"break\" is missing, so it's silent here.\n\n"));
     // Its box is asked first: there's a recording for this one, and the box doesn't play it.
     let steps = json!({"steps": [{"set": {"kit/hits.lowest": "D3"}}]});
     desk.with_call(steps, edit).unwrap();
@@ -634,8 +723,9 @@ fn steps_are_measured_and_nothing_changes() {
     desk.with_call(macro_on_a_filter, edit).unwrap();
     let before = all_of(&desk);
     let mut all_tried = vec![];
+    // With the same `what`, steps give the same lines as the song.
     for what in [
-        json!({"bars": "1-2"}),
+        json!({"bars": "1-2", "what": ["main", "bass", "tune"]}),
         json!({"what": ["bass"], "note": "C2 1 v100"}),
     ] {
         let as_it_is = desk.hears(what.clone());
@@ -662,6 +752,20 @@ fn steps_are_measured_and_nothing_changes() {
         let numbers = |said: &str| said.split_once('\n').unwrap().1.to_string();
         assert_eq!(numbers(&made), numbers(&tried));
     }
+}
+
+/// `main` alone measures only the final mix (#2165), and says the same of it.
+#[test]
+fn main_alone_gives_the_numbers_of_the_mix() {
+    let mut desk = Desk::new();
+    let all = desk.hears(json!({"bars": "1-2"}));
+    let alone = desk.hears(json!({"bars": "1-2", "what": ["main"]}));
+    assert_eq!(line(&alone, "Together"), line(&all, "Together"));
+    assert!(
+        alone.contains(" weren't measured by themselves,"),
+        "{alone}"
+    );
+    assert!(!alone.contains("Each track by itself"), "{alone}");
 }
 
 #[test]
@@ -704,7 +808,9 @@ fn a_private_try_measures_just_as_it_does_once_it_is_applied() {
         fields.as_object_mut().unwrap().extend(all);
         fields
     };
-    let tried = desk.hears(with(json!({"try": "a"})));
+    // With the same `what`, a try gives the same lines as the song once it's applied.
+    let all = json!(["main", "bass", "tune", "lead"]);
+    let tried = desk.hears(with(json!({"try": "a", "what": all})));
     let first = tried.lines().next().unwrap();
     assert!(
         first.ends_with(" Your try \"a\" is in it too, but not in the song."),
@@ -723,7 +829,8 @@ fn a_private_try_measures_just_as_it_does_once_it_is_applied() {
 
     desk.with_call(json!({"apply": "a"}), edit).unwrap();
     let numbers = |said: &str| said.split_once('\n').unwrap().1.to_string();
-    assert_eq!(numbers(&desk.hears(what.clone())), numbers(&tried));
+    let applied = desk.hears(with(json!({"what": all})));
+    assert_eq!(numbers(&applied), numbers(&tried));
 
     // What no longer fits is named, and isn't measured.
     for steps in [
@@ -870,12 +977,164 @@ fn every_hit_of_a_recording_that_begins_with_silence_is_late_by_as_much() {
     desk.song.loaded(vec![("late.wav", 48_000, sound)]);
 
     let said = desk.hears(json!({"what": ["kit"], "bars": "1-2"}));
-    let off = line(
-        said.split_once("where they're written:").expect(&said).1,
-        "Kit",
-    );
+    let off = line(said.split_once("count as one):").expect(&said).1, "Kit");
     assert_eq!(
         off,
         "Kit: 8 of 8 start 40 ms late, at 1|1, 1|2, 1|3 and 5 more"
     );
+}
+
+impl Desk {
+    #[track_caller]
+    fn edits(&mut self, steps: Json) {
+        self.with_call(json!({"steps": steps}), edit).unwrap();
+    }
+
+    /// Test song 1 with another track: one note that fills the first bar of every four, from a saw.
+    fn with_one_long_note() -> Desk {
+        let mut desk = Desk::new();
+        desk.edits(json!([
+            {"add": "track", "name": "Try"},
+            {"add": "node", "is": "notes", "name": "Voice", "to": "try", "inside": [{"is": "saw"}]},
+            {"add": "clip", "to": "try", "name": "Long", "at": "1|1", "loop": "4 bars", "for": "8 bars",
+             "notes": "1|1 C2 4 v100"},
+        ]));
+        desk
+    }
+}
+
+/// The agent's own case (#2162): two busses with a compressor each, and on one of them makeup gain and a tape stage after it.
+#[test]
+fn how_far_a_compressor_turns_down_is_told_whatever_comes_after_it() {
+    let mut desk = Desk::new();
+    let glue = |bus: &str| {
+        json!({"add": "node", "is": "compressor", "name": "Glue", "to": bus,
+               "set": {"threshold": "-40 dB", "makeup": "0 dB"}})
+    };
+    desk.edits(json!([
+        {"add": "track", "name": "Drum bus"},
+        {"add": "track", "name": "Music bus"},
+        glue("drum bus"),
+        glue("music bus"),
+        {"connect": "bass", "to": "drum bus", "by": "0 dB"},
+        {"disconnect": "bass", "from": "main"},
+        {"connect": "tune", "to": "music bus", "by": "0 dB"},
+        {"disconnect": "tune", "from": "main"},
+    ]));
+    let asks = json!({"bars": "1-2", "what": ["main", "drum bus", "music bus"]});
+    let plain = desk.hears(asks.clone());
+    desk.edits(json!([
+        {"set": {"drum bus/glue.makeup": "9 dB"}},
+        {"add": "node", "is": "drive", "name": "Tape", "to": "drum bus", "after": "glue"},
+    ]));
+    let louder = desk.hears(asks);
+    // What the agent had to guess from is another number now, and what it wanted to know is the same.
+    assert_ne!(line(&plain, "Drum bus"), line(&louder, "Drum bus"));
+    for bus in ["Drum bus", "Music bus"] {
+        let name = format!("{bus}/Glue, turned down");
+        let says = line(&louder, &name);
+        assert_eq!(line(&plain, &name), says);
+        assert!(number(says, "usually ") > 1.0, "{louder}");
+    }
+    assert!(
+        louder.contains("\nMaster/Limiter, turned down: "),
+        "{louder}"
+    );
+    assert!(louder.contains("\nUsually is the middle value"), "{louder}");
+}
+
+#[test]
+fn only_the_time_with_sound_counts() {
+    let mut desk = Desk::with_one_long_note();
+    desk.edits(json!([
+        {"add": "node", "is": "compressor", "name": "Glue", "to": "try", "set": {"threshold": "-40 dB"}},
+    ]));
+    let mut says = |bars: &str| {
+        let said = desk.hears(json!({"bars": bars, "what": ["try"]}));
+        line(&said, "Try/Glue, turned down").to_string()
+    };
+    // One bar of four has the note.
+    let [alone, all] = [says("1"), says("1-4")].map(|line| number(&line, "usually "));
+    assert!(alone > 1.0 && (alone - all).abs() < 0.11, "{alone}, {all}");
+    // The run-in has it too, and isn't counted.
+    let nothing = "Try/Glue, turned down: no sound came to it";
+    assert_eq!(says("3"), nothing);
+}
+
+/// So whoever adds a device that shows something finds out here if `hear` doesn't tell it.
+#[test]
+fn every_number_that_a_node_shows_is_told() {
+    let nodes = translator::nodes();
+    let mut tried = 0;
+    for info in nodes.all().iter().filter(|info| !info.shows.is_empty()) {
+        let mut desk = Desk::with_one_long_note();
+        let to = if info.plays_notes { "try/voice" } else { "try" };
+        desk.edits(json!([{"add": "node", "is": info.id, "name": "Device", "to": to}]));
+        let said = desk.hears(json!({"bars": "1", "what": ["try"]}));
+        for number in &info.shows {
+            let what = format!("Device, {}: ", song::setting_in_a_sentence(number));
+            let says = said.lines().find(|line| line.contains(&what));
+            let says = says.unwrap_or_else(|| panic!("no {what} of {} in {said}", info.id));
+            assert!(!says.contains("no sound came"), "{says}");
+            tried += 1;
+        }
+    }
+    assert!(tried >= 5, "only {tried}");
+}
+
+#[test]
+fn devices_are_told_of_what_was_asked_for() {
+    let mut desk = Desk::with_one_long_note();
+    desk.edits(json!([{"add": "node", "is": "compressor", "name": "Glue", "to": "try"}]));
+    let [glue, master] = [
+        "\nTry/Glue, turned down: ",
+        "\nMaster/Limiter, turned down: ",
+    ];
+    let offer = "\nName a track in `what` to see what its devices did.";
+    let has = |said: &str| [glue, master, offer].map(|line| said.contains(line));
+    let whole = desk.hears(json!({"bars": "1"}));
+    assert_eq!(has(&whole), [false, true, true], "{whole}");
+    let both = desk.hears(json!({"bars": "1", "what": ["main", "try"]}));
+    assert_eq!(has(&both), [true, true, false], "{both}");
+    // Told or not, it's the same sound.
+    assert_eq!(line(&whole, "Together"), line(&both, "Together"));
+    let alone = desk.hears(json!({"bars": "1", "what": ["try"]}));
+    assert_eq!(has(&alone), [true, false, false], "{alone}");
+    let note = desk.hears(json!({"what": ["try"], "note": "C2 1 v100"}));
+    assert_eq!(has(&note), [true, true, false], "{note}");
+    let now = desk.hears(json!({"what": ["try"]}));
+    assert_eq!(has(&now), [true, false, false], "{now}");
+    // Steps tell of the tracks they touch, also of a device that's only in them.
+    let extra = json!([{"add": "node", "is": "gate", "name": "Extra", "to": "try"}]);
+    let tried = desk.hears(json!({"bars": "1", "steps": extra}));
+    assert_eq!(has(&tried), [true, true, false], "{tried}");
+    assert!(tried.contains("\nTry/Extra, shut: "), "{tried}");
+    desk.edits(json!([{"set": {"try/glue.on": "off"}}]));
+    let off = desk.hears(json!({"bars": "1", "what": ["try"]}));
+    assert!(off.contains("\nTry/Glue: it's off"), "{off}");
+}
+
+/// The agent's own case (#2186): Drives in a row, and a macro that pushes the first one harder. Only `distortion` tells.
+#[test]
+fn drives_in_a_row_show_how_far_each_bends_the_sound() {
+    let mut desk = Desk::with_one_long_note();
+    let drive = |name: &str, amount: &str| json!({"add": "node", "is": "drive", "name": name, "to": "try", "set": {"amount": amount}});
+    desk.edits(json!([
+        drive("First", "0 dB"),
+        drive("Second", "12 dB"),
+        {"add": "macro", "name": "Push"},
+        {"connect": "push", "to": "try/first.amount", "by": "+30 dB"},
+    ]));
+    let asks = json!({"bars": "1", "what": ["try"]});
+    // The usual value, or the only one.
+    let usual = |said: &str, name: &str| {
+        let line = line(said, &format!("Try/{name}, distortion"));
+        number(&line.replace("usually ", ""), ": ")
+    };
+    let before = desk.hears(asks.clone());
+    desk.edits(json!([{"set": {"push": "100 %"}}]));
+    let after = desk.hears(asks);
+    let [first, pushed] = [&before, &after].map(|said| usual(said, "First"));
+    assert!(pushed > first + 10.0, "{before}\n{after}");
+    assert!(usual(&after, "Second") > 0.0, "{after}");
 }

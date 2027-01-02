@@ -71,7 +71,7 @@ test("each kind that's chosen by hand is told, and nothing that the window picks
 
 test("Master is told like a track, and so is a box on it", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=master");
-  await page.getByRole("button", { name: "Master: show its sound" }).click();
+  await page.getByRole("button", { name: "Master: open its panel" }).click();
   await says(page, { ids: ["main"] });
   await page.locator(`.editor .patch [data-box-id="${mastered().limiter}"] b`).first().click();
   await says(page, { ids: [mastered().limiter] });

@@ -259,7 +259,7 @@ impl Song {
         let pressed = Instant::now();
         let (player, remote) = Player::new(Ready::new(song()?, rate)?, from)?;
         let made = pressed.elapsed();
-        let heard = speakers.play(player, rate, true)?;
+        let heard = speakers.play(player, rate)?;
         while heard.samples() == 0 && pressed.elapsed() < Duration::from_secs(1) {
             std::thread::sleep(Duration::from_micros(100));
         }
@@ -283,7 +283,7 @@ impl Song {
         {
             let (player, remote) = Player::new(Ready::new(song()?, rate)?, self.start)?;
             // Whether anyone hears it is up to the speakers, which are muted unless they're asked not to be.
-            self.now = Some((remote, speakers.play(player, rate, true)?, rate));
+            self.now = Some((remote, speakers.play(player, rate)?, rate));
         }
         Ok(())
     }

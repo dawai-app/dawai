@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import type { Dawai, Outcome } from "./dawai.ts";
-import { listening, quiet } from "./listen.ts";
+import { listening } from "./listen.ts";
 
 /** Stands in for the connection: what's asked, and what it says of the song playing. */
 const stand = (answer: Outcome = { is: "done" }) => {
   const sent: [string, Record<string, unknown>][] = [], watching = new Set<() => void>();
-  let known = { state: "on", playback: { playing: false, turn: 3, silent: false } };
+  let known = { state: "on", playback: { playing: false, turn: 3 } };
   const dawai = { known: () => known, watch: (f: () => void) => { watching.add(f); return () => watching.delete(f); } } as unknown as Dawai;
   const ask = (async (is: string, more: Record<string, unknown>) => { sent.push([is, more]); return answer; }) as unknown as Dawai["ask"];
   const is = (playback: Partial<typeof known.playback>, state = "on") => { known = { state, playback: { ...known.playback, ...playback } }; watching.forEach((f) => f()); };
@@ -36,7 +36,7 @@ test("one is heard at a time, with the same number to let it go by, and it's ove
   mock.timers.reset();
 });
 
-test("a pause, silence, an agent's Play and a lost connection end it, and the person's own Play doesn't", () => {
+test("a pause and a lost connection end it, and a Play doesn't", () => {
   const ends = (what: (s: ReturnType<typeof stand>) => void) => {
     const s = stand();
     let over = false;
@@ -48,8 +48,6 @@ test("a pause, silence, an agent's Play and a lost connection end it, and the pe
   assert.equal(ends((s) => s.is({ playing: true, turn: 4 })), false, "Play");
   assert.equal(ends((s) => { s.is({ playing: true, turn: 4 }); s.is({ playing: false, turn: 5 }); }), true, "pause");
   assert.equal(ends((s) => s.is({ turn: 4 })), true, "stopped by someone while it stood still");
-  assert.equal(ends((s) => quiet(s.dawai)), true, "Silence it");
-  assert.equal(ends((s) => s.is({ playing: true, turn: 4, silent: true })), true, "an agent's Play");
   assert.equal(ends((s) => s.is({}, "lost")), true);
   assert.equal(ends(() => {}), false);
 });

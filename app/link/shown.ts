@@ -7,7 +7,7 @@ import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
 import type { Failed, Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
-import { TEMPO_SCALE, amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, panWords, place, readStanding, written } from "./units.ts";
+import { TEMPO_SCALE, type AmountScale, amountInFull, amountPlace, amountWords, asNumber, atPlace, inFull, isPan, moving as words, noteNames, panWords, place, readStanding, roundOf, written } from "./units.ts";
 
 /** What a change that waits will set: a number, or a switch's or a choice's own value. */
 export interface WillSet { change: number; to?: number | boolean | string }
@@ -17,12 +17,15 @@ export const ON_TEMPO = "tempo ";
 /** How a person reads the settings of a recording, where its own name says less. */
 const LINE_WORDS: Record<string, string> = { lowest: "Lowest key", highest: "Highest key", follow: "Follows the keys", trim: "Level", looping: "Loop", loop_from: "Loop from" };
 
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "aim" | "about" | "sections" | "tracks" | "rows" | "master" | "macros" | "racks" | "shared" | "recordings" | "off" | "apart" | "loading"> & { made?: readonly Made[] };
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "end" | "aim" | "about" | "sections" | "tracks" | "rows" | "master" | "macros" | "racks" | "shared" | "recordings" | "off" | "apart" | "loading"> & { made?: readonly Made[] };
 /** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. `master`:
  *  it has a setting of Master's. */
 export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string; setting?: true; onClip?: true }
 /** `since`: whose ramp or player took it, if that was someone else's. `file`: see `Taken`. */
 interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string; comes?: { at?: number } }
+
+/** A setting's name inside a sentence, as dawai's own sentences have it: “pre-delay”, but “FM amount”. */
+export const inSentence = (name: string) => (/^.\p{Lu}/u.test(name) ? name : name.slice(0, 1).toLowerCase() + name.slice(1));
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
 const WRONG = { missing: "Sample missing", cant_be_read: "Sample can’t be read", doesnt_fit: "Not enough memory" };
@@ -53,6 +56,8 @@ export class Shown {
   readonly #moving?: (node: Ref, setting: string) => number | undefined;
   readonly #mover?: (node: Ref, setting: string) => Mover | undefined;
   readonly #next?: (node: Ref, setting: string) => WillSet | undefined;
+  readonly #swing?: (node: Ref, setting: string) => readonly [number, number] | undefined;
+  readonly #reading?: (node: Ref, id: string) => readonly [number, number] | undefined;
   readonly #curves: Curves;
   readonly #clips = new Map<Ref, Clip>();
   readonly #notes = new Map<Ref, Note[]>(); // of each clip
@@ -73,10 +78,13 @@ export class Shown {
   #relacked = false; // that has changed since the song was last made
 
   /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known.
-   *  `next`: what a change that waits will set it to. */
-  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined, next?: (node: Ref, setting: string) => WillSet | undefined) {
+   *  `next`: what a change that waits will set it to. `swing`: the least and the most that a cable has it at now.
+   *  `reading`: what a device shows of itself, such as how far it turns the sound down. */
+  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined, next?: (node: Ref, setting: string) => WillSet | undefined, swing?: (node: Ref, setting: string) => readonly [number, number] | undefined, reading?: (node: Ref, id: string) => readonly [number, number] | undefined) {
     this.#held = held;
     this.#next = next;
+    this.#swing = swing;
+    this.#reading = reading;
     this.#mover = mover;
     this.#moving = moving;
     this.#nodes = new Map(nodes.map((n) => [n.id, n]));
@@ -172,7 +180,14 @@ export class Shown {
       const name = to && this.#held.is(to.to, "track")?.name; // its cable can be gone
       return `${track} ${name ? `${name} ` : ""}send`;
     }
-    return `${track} ${(this.#nodes.get(n.is)?.settings.find((s) => s.id === setting)?.name ?? setting).toLowerCase()}`;
+    return `${track} ${inSentence(this.#nodes.get(n.is)?.settings.find((s) => s.id === setting)?.name ?? setting)}`;
+  }
+
+  /** The track a device is on, also from inside a Notes box, and what it's called. */
+  onTrack(node: Ref): { id: Ref; name: string } | undefined {
+    const n = this.#held.is(node, "node"), id = n && this.#trackOf(n);
+    const name = id === "main" ? "Master" : id && this.#held.is(id, "track")?.name;
+    return name ? { id: id!, name } : undefined;
   }
 
   /** A setting as a sentence about several calls it: "Hats: Level", or a macro's name. A box's setting has a second, longer
@@ -187,7 +202,7 @@ export class Shown {
       return [`${track}: ${(to && this.#held.is(to.to, "track")?.name) ?? ""} send`];
     }
     const s = info?.settings.find((x) => x.id === setting)?.name ?? setting;
-    return [`${track}: ${s}`, n.own ? undefined : `${track}: ${nameOf(n, info)} ${s.toLowerCase()}`];
+    return [`${track}: ${s}`, n.own ? undefined : `${track}: ${nameOf(n, info)} ${inSentence(s)}`];
   }
 
   /** The same object as last time if nothing in it has changed. `waiting`: what's new and hasn't landed yet. */
@@ -246,7 +261,7 @@ export class Shown {
     const tempos = timed ? this.#held.all("tempo").sort(byTime).map(({ id, at, bpm, then }) => ({ id, at, bpm, glides: then === "line" })) : was!.tempos;
     const signatures = timed ? this.#held.all("signature").sort(byTime).map(({ id, at, top, bottom }) => ({ id, at, top, bottom })) : was!.signatures;
     return (this.#song = {
-      name: song?.name ?? "", ...(loading && { loading: { done: recordings!.length - loading, of: recordings!.length } }), ...(song?.key && { key: song.key }), ...(song?.aim !== undefined && { aim: song.aim }), ...(song?.about && { about: song.about }), tempos, signatures,
+      name: song?.name ?? "", ...(loading && { loading: { done: recordings!.length - loading, of: recordings!.length } }), ...(song?.key && { key: song.key }), ...(song?.end !== undefined && { end: song.end }), ...(song?.aim !== undefined && { aim: song.aim }), ...(song?.about && { about: song.about }), tempos, signatures,
       off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && !t.comes && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
       apart: same(was?.apart, this.#apart()),
       bars, time, tracks, made: same(was?.made, this.#made()), rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,
@@ -317,8 +332,8 @@ export class Shown {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(lack && { lack }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
-      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
-      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover, panComing: () => { const c = pan.coming?.(); return c && { ...c, text: side(c.to) }; } }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), ...(muteComing && { muteComing }), muted: mute?.set?.mute === true,
+      level: level?.value ?? 0, levelStart: level?.start, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.round && { levelRound: level.round }), ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.cabled && { levelCabled: level.cabled }), ...(pan?.cabled && { panCabled: pan.cabled }), ...(level?.back && { levelBack: level.back }),
+      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.round && { panRound: pan.round }), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover, panComing: () => { const c = pan.coming?.(); return c && { ...c, text: side(c.to) }; } }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), ...(muteComing && { muteComing }), muted: mute?.set?.mute === true,
       goes: kept(was?.goes, goes), ...(nodes.some((n) => n.is === "delay") && { delays: true as const }),
       mixes: sound.mixes, ...(sound.alsoMixes && { alsoMixes: sound.alsoMixes }), ...(sound.late !== undefined && { late: sound.late }), ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, automation, fills: main ? [] : this.#curves.fills(t.id),
     };
@@ -433,7 +448,7 @@ export class Shown {
     const heard = rest.toSpliced(cut < 0 ? rest.length : cut, 0, ...audible.filter(isLate));
     const first = heard.findIndex(isLate), late = first < 0 ? undefined : first, boxes = heard.filter((n) => info(n)?.holds && !boxOf.has(n.id));
     // Several boxes called "Notes box" tell nobody anything, so each goes by the first thing in it that's heard.
-    const called = (n: Of<"node">) => { const first = boxes.length > 1 && boxes.includes(n) && !isNamed(n, info(n)) && heard.find((x) => boxOf.get(x.id) === n.id); return nameOf(first || n, info(first || n)); };
+    const called = (n: Of<"node">) => { const first = boxes.length > 1 && boxes.includes(n) && !isNamed(n, info(n)) && heard.find((x) => boxOf.get(x.id) === n.id); return this.#sendName(first || n) ?? nameOf(first || n, info(first || n)); };
     const up = (n?: Of<"node">) => n && heard.find((x) => x.id === n.in), within = (n: Of<"node"> | undefined, box: Of<"node">): boolean => !!n && (n === box || within(up(n), box));
     const looseAt = (n?: Of<"node">): Of<"node"> | undefined => n && (loose.has(n.id) ? n : looseAt(up(n)));
     const at = new Map(heard.map((n, i) => [n.id as Ref, i])), parts = new Set(own.filter((n) => n.own).map((n) => n.id as Ref));
@@ -502,7 +517,7 @@ export class Shown {
         const also = [...new Set(more.map((x) => x.node))].filter((x) => x !== moves.node);
         return { ...this.#node(n), moves, links, ...(also.length && { also }) };
       }
-      const [one] = links, what = links.length > 1 ? `${links.length} things` : one && (one.to === t.id ? `the ${one.says.toLowerCase()}` : one.says);
+      const [one] = links, what = links.length > 1 ? `${links.length} things` : one && (one.to === t.id ? `the ${inSentence(one.says)}` : one.says);
       const state = what === undefined ? (n.on ? "Not mapped" : "Off, not mapped") : n.on ? `Moves ${what}` : `Off, moves ${what}`;
       return this.#node(n, undefined, { state, links, ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) } as Partial<Control>);
     });
@@ -620,14 +635,32 @@ export class Shown {
     return out;
   }
 
+  /** A send that's drawn as a device says where it goes, unless a person named it. dawai names one after its track, and a
+   *  plain "Feed" has no name of its own. Only what's shown: songs and agents have it as it is. */
+  #sendName(n: Of<"node">) {
+    if (n.is !== "feed") return undefined;
+    const to = this.#held.naming(n.id, "cable").find((w) => w.from === n.id), track = to && this.#held.is(to.to, "track")?.name; // its cable can be gone
+    const own = n.name.replace(/ \d+$/, "").toLowerCase(); // a second one of the same name has a number
+    if (!["", "feed", track?.toLowerCase()].includes(own) && n.name !== track) return undefined;
+    return track ? `Send to ${track}` : "Send";
+  }
+
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
     const hears = this.#hears(n), recordings = this.#lines(n), drums = this.#drums(n), settings = this.#settings(n);
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
-    const now = { id: n.id, is: n.is, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(this.#rackOf(n) && { rack: this.#rackOf(n)!.id as string }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
+    const what = n.is === "feed" ? "Send" : this.#nodes.get(n.is)?.name;
+    const now = { id: n.id, is: n.is, ...(what && { what }), name: this.#sendName(n) ?? nameOf(n, this.#nodes.get(n.is)), ...(this.#sendName(n) && { short: "Send" }), ...(hears && { hears }), ...(this.#rackOf(n) && { rack: this.#rackOf(n)!.id as string }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
+    Object.assign(now, this.#measured(n));
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);
     return before && JSON.stringify(before) === JSON.stringify(now) ? before : now;
+  }
+
+  /** A device's number for what it does to the sound, if it has one: dawai's list of nodes says which have. */
+  #measured(n: Of<"node">): Pick<Node, "measured"> {
+    const reading = this.#reading, shows = this.#nodes.get(n.is)?.shows?.find((s) => s.id === "turned_down" || s.id === "shut" || s.id === "distortion");
+    return !reading || !shows ? {} : { measured: { id: shows.id as "turned_down" | "shut" | "distortion", high: shows.high, at: () => reading(n.id as Ref, shows.id) } };
   }
 
   /** The rack a node is in, also by way of its Notes box. */
@@ -674,7 +707,7 @@ export class Shown {
     if (!info) return [];
     const moved = new Map(this.#held.naming(n.id, "cable").flatMap((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && by.is === "macro" && w.into ? [[w.into, by.name]] : []; }));
     const controlled = new Set(this.#held.naming(n.id, "cable").filter((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by; }).map((w) => w.into));
-    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }), ...(!s.amount && { fixed: true }), ...(s.fast && s.amount && { fast: true as const }) })).map((s) => this.#back(n.id, s));
+    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(controlled.has(s.id) && this.#cabled(n.id, s)), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }), ...(!s.amount && { fixed: true }), ...(s.fast && s.amount && { fast: true as const }), ...(n.is === "feed" && { start: 0 }) })).map((s) => this.#back(n.id, s));
   }
 
   held(node: Ref, setting: string): string | undefined {
@@ -689,7 +722,7 @@ export class Shown {
     return t ? { ...s, back: { id: key, ...(t.curve ? { ...(t.since && { since: t.since }), ...(again && { again }) } : { held: s.text }) } } : s;
   }
 
-  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read" | "notches"> {
+  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read" | "notches" | "steps" | "start" | "round"> {
     const value = set[s.id] ?? s.start;
     if (s.unit === "sample") {
       const id = value && typeof value === "object" && "id" in value ? value.id : undefined;
@@ -699,8 +732,11 @@ export class Shown {
     const x = asNumber(s, value) ?? 0;
     // A choice or a switch has nothing to type, and a key moves it from one to the next.
     const notches = s.unit === "switch" ? 1 : s.unit === "choice" ? (s.choices?.length ?? 1) - 1 : 0;
-    const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s);
-    return { value: place(s, x), text: written(s, x, this.#names), ...(notches && { notches }), ...(read && { read }) };
+    // A count over a short range: a hundredth of the way would round back to where it was. It still reads as a number with a range.
+    const wide = s.unit === "count" ? (s.high ?? 0) - (s.low ?? 0) : 0, steps = wide < 50 ? wide : 0;
+    const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s, isPan(s) ? undefined : inFull(s, x, this.#names)); // a pan opens in its words, which have its side
+    const start = asNumber(s, s.start), round = roundOf(s);
+    return { ...(round && { round }), value: place(s, x), text: written(s, x, this.#names), ...(start !== undefined && { start: place(s, start) }), ...(notches && { notches }), ...(steps && { steps }), ...(read && { read }) };
   }
 
   /** Whether something may have a setting elsewhere than the song says: a curve, or a ramp or player that's moved it. */
@@ -709,7 +745,7 @@ export class Shown {
   /** The level and pan of a strip that isn't in the song any more, such as after a hand has turned it. */
   turned(strip: Of<"node">) {
     const [level, pan] = ["level", "pan"].map((id) => { const s = this.#nodes.get(strip.is)?.settings.find((x) => x.id === id); return s && this.#reads(s, strip.set); });
-    return { level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }) };
+    return { level: level?.value ?? 0, levelStart: level?.start, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.round && { levelRound: level.round }), pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.round && { panRound: pan.round }) };
   }
 
   /** Asked for on every frame, to draw it, and when a hand takes it. */
@@ -727,6 +763,23 @@ export class Shown {
         if (m.does === "player") return { does: m.does, on: true, ...by };
         return m.on ? { does: m.does, on: true, ...by, to: written(s, m.to, this.#names), ends: m.ends } : { does: m.does, on: false, ...by, curved: this.#automated(node, s.id) };
       },
+    };
+  }
+
+  /** "Mapped: Energy", "Moved by LFO" or "Moved by 2 things". */
+  #cabledBy(node: Ref, setting: string): { by?: string } {
+    const from = this.#held.naming(node, "cable").flatMap((w) => { const by = w.to === node && w.into === setting ? this.#held.is(w.from, "node") : undefined; return by ? [by] : []; });
+    const [one] = from;
+    return !one ? {} : { by: from.length > 1 ? `Moved by ${from.length} things` : `${one.is === "macro" ? "Mapped:" : "Moved by"} ${nameOf(one, this.#nodes.get(one.is))}` };
+  }
+
+  /** Where a cable has it, if this window is told. */
+  #cabled(node: Ref, s: SettingInfo) {
+    const swing = this.#swing;
+    // With its words, for one that no line or hand can move, which `#at` gives nothing.
+    return swing && {
+      says: (at: number) => words(s, asNumber(s, atPlace(s, at)) ?? 0, this.#names),
+      cabled: { of: node as string, ...this.#cabledBy(node, s.id), at: (): [number, number] | undefined => { const x = swing(node, s.id); if (!x) return undefined; const a = place(s, x[0]), b = place(s, x[1]); return a < b ? [a, b] : [b, a]; } },
     };
   }
 
@@ -752,17 +805,17 @@ export class Shown {
     const n = this.#held.is(w.to, "node"), s = n && this.#nodes.get(n.is)?.settings.find((x) => x.id === w.into);
     if (!n || !s) return undefined;
     const scale = s.amount && { unit: s.unit, moves: s.moves, ...s.amount }, x = w.amount ?? (s.moves === "times" ? 1 : 0);
-    const link = { id: w.id, to: n.own ? (n.in as string) : (n.id as string), setting: s.id, value: scale ? amountPlace(scale, x) : 0.5, text: scale ? `up to ${amountWords(scale, x)}` : "", ...(scale && { scale, coming: () => { const next = this.#next?.(w.id, "amount"); return typeof next?.to !== "number" ? undefined : { change: next.change, to: amountPlace(scale, next.to), text: amountWords(scale, next.to) }; } }) };
+    const link = { id: w.id, to: n.own ? (n.in as string) : (n.id as string), setting: s.id, value: scale ? amountPlace(scale, x) : 0.5, text: scale ? `up to ${amountWords(scale, x)}` : "", ...(scale && { scale, ...amountOpens(scale, x), coming: () => { const next = this.#next?.(w.id, "amount"); return typeof next?.to !== "number" ? undefined : { change: next.change, to: amountPlace(scale, next.to), text: amountWords(scale, next.to) }; } }) };
     if (n.is === "macro") return { ...link, says: n.name, macro: n.id };
     const at = this.#trackOf(n), track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
     const on = at === own ? "" : `${track}: `;
-    if (n.own) return { ...link, says: on ? on + s.name.toLowerCase() : s.name };
+    if (n.own) return { ...link, says: on ? on + inSentence(s.name) : s.name };
     if (n.is === "feed") return { ...link, says: on + this.named(n.id, s.id).slice(track.length + 1) };
     // A box goes by the name it has in Sound. Where two there have the same, the Notes box they're in says which.
     const there = this.#tracks.get(at), boxes = on === "" ? here! : there ? [...there.nodes, ...there.controls] : [];
     const called = (id: string) => boxes.find((x) => x.id === id)?.name, name = called(n.id) ?? nameOf(n, this.#nodes.get(n.is));
     const within = boxes.filter((x) => x.name === name).length > 1 ? called(n.in) : undefined;
-    return { ...link, says: `${on}${within ? `${within}, ` : ""}${name} ${s.name.toLowerCase()}` };
+    return { ...link, says: `${on}${within ? `${within}, ` : ""}${name} ${inSentence(s.name)}` };
   }
 
   /** The tempo, last, if this macro moves it. What moves the macro by itself doesn't, and that's said there. */
@@ -770,7 +823,7 @@ export class Shown {
     if (n.tempo === undefined) return [];
     const by = [this.#curved(n, knob) && "automation", this.#held.naming(n.id, "player").some((p) => p.on === n.id) && "player"].filter((x) => x);
     const note = by.length ? `Its ${by.join(" and ")} ${by.length > 1 ? "don’t" : "doesn’t"} move the tempo.` : undefined;
-    return [{ id: `${ON_TEMPO}${n.id}`, says: "Tempo", to: "song", setting: "tempo", value: amountPlace(TEMPO_SCALE, n.tempo), text: `up to ${amountWords(TEMPO_SCALE, n.tempo)}`, scale: TEMPO_SCALE, ...(note && { note }) }];
+    return [{ id: `${ON_TEMPO}${n.id}`, says: "Tempo", to: "song", setting: "tempo", value: amountPlace(TEMPO_SCALE, n.tempo), text: `up to ${amountWords(TEMPO_SCALE, n.tempo)}`, scale: TEMPO_SCALE, ...amountOpens(TEMPO_SCALE, n.tempo), ...(note && { note }) }];
   }
 
   /** The track a node is on, also when it's in a Notes box there. */
@@ -807,15 +860,22 @@ export class Shown {
   }
 }
 
-const readers = new WeakMap<SettingInfo, Reads>();
-/** What typed words stand for on a setting. The same function each time, so a song that's as it was compares as that. */
-export function reader(s: SettingInfo) {
-  let read = readers.get(s);
-  if (!read) readers.set(s, (read = (text, stands) => {
+const readers = new WeakMap<SettingInfo, Map<string, Reads>>();
+/** What typed words stand for on a setting, and `opens`, what the typing box starts with. The same function each time for
+ *  both, so a song that's as it was compares as that. */
+export function reader(s: SettingInfo, opens?: string) {
+  let all = readers.get(s), read = all?.get(opens ?? "");
+  if (!all) readers.set(s, (all = new Map()));
+  if (!read) all.set(opens ?? "", (read = Object.assign((text: string, stands: string) => {
     const is = readStanding(s, text, stands);
     return "wrong" in is ? is : { at: place(s, is.value), exact: is.value };
-  }));
+  }, { opens })));
   return read;
+}
+
+/** What a cable's typing box starts with, where its words are rounded. */
+function amountOpens(s: AmountScale, x: number) {
+  return amountInFull(s, x) === amountWords(s, x) ? {} : { opens: `up to ${amountInFull(s, x)}` };
 }
 
 /** Where a pan is, in words, by where its handle is. */

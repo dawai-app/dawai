@@ -399,7 +399,7 @@ impl<'a> Items<'a> {
         new.then(|| self.sides.copied_from(clip)).flatten()
     }
 
-    /// If only the rack came or went and not what's in it: how many nodes it was put round.
+    /// If only the rack came or went and not what's in it: how many devices it was put round. Its knobs aren't devices.
     pub fn only_the_rack(&self, side: Side, rack: Id) -> Option<usize> {
         let other = if side == After { Before } else { After };
         let nodes = self.sides.touched().filter(|id| id.kind() == Kind::Node);
@@ -407,7 +407,29 @@ impl<'a> Items<'a> {
         let (stay, go): (Vec<Id>, Vec<Id>) =
             inside.partition(|id| self.sides.get(other, *id).is_some());
         // One that has just been made is empty, and one that's ungrouped can be too.
-        (!stay.is_empty() || go.is_empty() && side == Before).then_some(stay.len())
+        let is_a_knob = |id: &&Id| {
+            self.sides
+                .node(side, **id)
+                .is_some_and(|n| n.knob.is_some())
+        };
+        let devices = stay.iter().filter(|id| !is_a_knob(id)).count();
+        (!stay.is_empty() || go.is_empty() && side == Before).then_some(devices)
+    }
+
+    /// The samples that new lines of lists on something name, or in what it holds.
+    pub fn samples_in(&self, holder: Id) -> Vec<Id> {
+        let is_within = |id: Id| {
+            let mut owner = self.sides.owner(After, id);
+            while let Some(at) = owner.filter(|at| *at != holder && *at != Id::SONG) {
+                owner = self.sides.owner(After, at);
+            }
+            owner == Some(holder)
+        };
+        let lines = self.along.iter().copied();
+        let lines = lines.filter(|id| id.kind() == Kind::Entry && is_within(*id));
+        let records = lines.filter_map(|line| self.sides.get(After, line));
+        let named = records.flat_map(|line| line.fields().filter_map(|(_, value)| value.id()));
+        named.filter(|id| id.kind() == Kind::Sample).collect()
     }
 
     /// Whether this node came into a rack that's new, or out of one that's gone. That's told with the rack.

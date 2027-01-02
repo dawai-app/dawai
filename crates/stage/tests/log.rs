@@ -308,6 +308,10 @@ fn jams(seeds: impl Iterator<Item = u64>) {
         for _ in 0..60 {
             if !jam.stage.is_playing() {
                 jam.stage.is_pressed(by("p1"), Press::Play);
+                // Often at the play marker, which is where a person's newest loop begins.
+                if jam.stage.played() % 3 > 0 {
+                    jam.stage.goes_to_the_marker(&by("p1").who);
+                }
                 jam.stage.play();
                 jam.stage.press_is_over();
                 while jam.stage.land_whats_due_here().is_some() {

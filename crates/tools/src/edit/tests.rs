@@ -13,6 +13,7 @@ mod about;
 mod bars;
 mod copy;
 mod double;
+mod end;
 mod feeds_back;
 mod files;
 mod grid;
@@ -22,8 +23,10 @@ mod marks;
 mod move_clip;
 mod node;
 mod racks;
+mod saved;
 mod sections;
 mod shape;
+mod taken_out;
 mod tempo;
 
 /// Robin made the song, `me` is an agent called Juniper that has looked at it, and Fern is another.
@@ -33,6 +36,9 @@ struct Pretend {
     tries: crate::Tries,
     /// Without one no file can come in.
     reads: Option<files::Reads>,
+    racks: crate::SavedRacks,
+    /// The numbers of those that were asked for.
+    brought: Vec<u64>,
 }
 
 impl Dawai for Pretend {
@@ -89,6 +95,19 @@ impl Dawai for Pretend {
         Some(Box::new(self.reads.clone()?))
     }
 
+    fn saved_racks(&self) -> crate::SavedRacks {
+        self.racks.clone()
+    }
+
+    fn brings_rack(
+        &mut self,
+        number: u64,
+        instead: Option<crate::InPlaceOf>,
+    ) -> Result<crate::BringsRack, Refusal> {
+        self.brought.push(number);
+        saved::brings(&self.racks, number, instead)
+    }
+
     fn render(
         &mut self,
         _: song::Records,
@@ -123,6 +142,8 @@ fn desk() -> Pretend {
         seen,
         tries: crate::Tries::default(),
         reads: None,
+        racks: crate::SavedRacks::Nowhere,
+        brought: vec![],
     }
 }
 
@@ -237,6 +258,9 @@ fn what_is_not_a_node_can_be_set_too() {
             json!("-9 LUFS"),
             "song.aim is -9 LUFS. It was none",
         ),
+        ("song.end", json!("65|1"), "song.end is 65|1. It was none"),
+        ("song.end", json!("73|3"), "song.end is 73|3. It was 65|1"),
+        ("song.end", json!("none"), "song.end is none. It was 73|3"),
         (
             "bass/answer.for",
             json!("400 bars"),
@@ -626,7 +650,7 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, double a clip's loop, group or ungroup devices as a rack, copy a clip, bars, a track, a node or a rack, move a clip, a node or a rack, clear bars, add bars or take them out, and keep what was heard. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, add a saved rack, double a clip's loop, group or ungroup devices as a rack, copy a clip, bars, a track, a node or a rack, move a clip, a node or a rack, clear bars, add bars or take them out, and keep what was heard. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "cable"}), format!("dawai can't add a cable yet. {there_is}")),
         (
@@ -707,11 +731,13 @@ fn a_name_that_would_be_unclear_is_refused() {
     for name in ["none", "Main", "n12", "a/b", "Pads", "energy", " "] {
         desk.refuses(json!([{"set": {"bass.name": name}}]));
     }
-    for name in ["Filter", "idea"] {
-        desk.refuses(json!([{"set": {"bass/answer.name": name}}]));
-    }
+    desk.refuses(json!([{"set": {"bass/answer.name": "idea"}}]));
+    desk.refuses(json!([{"set": {"bass/filter.name": "Voice"}}]));
     // The name it has is no clash, and neither is one on another track.
     desk.does(json!([{"set": {"bass.name": "BASS", "bass/answer.name": "Reverb"}}]));
+    // Nor is a node's name for a clip, and the reply says that they share it.
+    let says = desk.does(json!([{"set": {"bass/reverb.name": "Filter"}}]));
+    assert!(says.contains("has a node Filter too"), "{says}");
 }
 
 /// The jam on #102: one long clip that's changed while it goes round.
@@ -757,7 +783,7 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
     };
     let steps = std::slice::from_ref(step);
     match in_song(&mut call, |song| {
-        put_together(song, steps, &[], &[], ("Juniper", false))
+        put_together(song, steps, &[], &Shelf::default(), ("Juniper", false))
     })
     .unwrap()
     {
@@ -992,8 +1018,22 @@ fn a_section_leaves_its_name_free_for_a_row() {
     assert!(no.starts_with("There's no row \"Hook\""), "{no}");
     desk.does(json!([{"add": "row", "name": "Hook"}]));
     desk.does(json!([{"copy": "bass/answer", "row": "Hook"}]));
-    let no = desk.refuses(json!([{"set": {"section@9.name": "Bass"}}]));
-    assert!(no.contains("There's already a track called Bass"), "{no}");
+    let no = desk.refuses(json!([{"set": {"section@9.name": "Energy"}}]));
+    assert!(no.contains("There's already a macro called Energy"), "{no}");
+}
+
+/// As the help for sections says (#2156). `Master` is the final mix's name, and a section may have a track's name.
+#[test]
+fn a_section_cant_be_called_main_but_can_be_called_master() {
+    let mut desk = desk();
+    let section = |name| json!([{"add": "section", "name": name, "at": "9|1"}]);
+    let no = desk.refuses(section("Main"));
+    assert!(
+        no.starts_with("\"Main\" already means the final mix in dawai. "),
+        "{no}"
+    );
+    let says = desk.does(section("Master"));
+    assert!(says.contains("Added the section Master"), "{says}");
 }
 
 /// A person can call anything Main, and `main` is also what dawai calls the final mix.
@@ -1098,7 +1138,7 @@ fn a_track_that_exists_can_be_given_a_ready_made_sound() {
     let no = desk.refuses(json!([{"swap": "bass", "sound": "Thud", "is": "tone"}]));
     assert!(no.contains("can't have \"is\""), "{no}");
     let no = desk.refuses(json!([{"swap": "main", "sound": "Thud"}]));
-    let says = "the final mix plays what the tracks send to it. Add a new track instead";
+    let says = "Master plays what the tracks send to it. Add a new track instead";
     assert!(no.contains(says), "{no}");
 }
 
@@ -1188,4 +1228,57 @@ fn volume_is_the_persons_and_no_step_sets_it() {
         let no = desk.refuses(json!([step]));
         assert!(no.contains("only they can move it. How loud"), "{no}");
     }
+}
+
+#[test]
+fn a_track_with_only_effects_may_wait_for_what_is_sent_to_it() {
+    let mut desk = desk();
+    let room = [
+        json!({"add": "track", "name": "Hall"}),
+        json!({"add": "node", "is": "filter", "to": "hall"}),
+    ];
+    let says = desk.does(json!(room));
+    let line = r#"Nothing goes into Hall yet, so it's silent. To send a track there: {"connect": "bass", "to": "hall", "by": "-12 dB"}"#;
+    assert!(says.lines().any(|one| one == line), "{says}");
+    assert!(!says.contains("no clip"), "{says}");
+    let why = "Nothing goes into it, so it's silent";
+    assert!(desk.look("Hall").contains(why), "{}", desk.look("Hall"));
+    desk.does(json!([{"connect": "bass", "to": "hall", "by": "-12 dB"}]));
+    assert!(!desk.look("Hall").contains(why), "{}", desk.look("Hall"));
+}
+
+#[test]
+fn a_track_that_would_stay_silent_whatever_is_sent_to_it_is_refused() {
+    let mut desk = desk();
+    let track = json!({"add": "track", "name": "Hall"});
+    let filter = json!({"add": "node", "is": "filter", "to": "hall"});
+    let no = desk.refuses(json!([track]));
+    let first = r#"Nothing would come out of Hall. In the same edit, connect another track to it, such as {"connect": "bass", "to": "hall", "by": "-12 dB"}, or add a source"#;
+    assert!(no.starts_with(first), "{no}");
+    for more in [
+        // A Notes box with no sound in it.
+        vec![json!({"add": "node", "is": "notes", "to": "hall"})],
+        // An effect that isn't on the way from in to out.
+        vec![
+            filter.clone(),
+            json!({"disconnect": "hall/filter", "from": "hall"}),
+        ],
+        // A clip with nothing to play it.
+        vec![
+            filter.clone(),
+            json!({"add": "clip", "name": "Idea", "to": "hall", "at": "1|1", "for": "1 bar"}),
+        ],
+    ] {
+        let steps = [vec![track.clone()], more].concat();
+        let no = desk.refuses(json!(steps));
+        assert!(no.contains("Nothing would come out of Hall"), "{no}");
+    }
+    // Master isn't one that waits, though nothing goes into it in a song with no tracks.
+    let mut bare = empty();
+    bare.does(json!([{"add": "node", "is": "filter", "to": "main"}]));
+    let master = bare.look("Master");
+    assert!(!master.contains("Nothing goes into it"), "{master}");
+    // A private try goes by the same rule.
+    let tried = desk.call(edit, json!({"try": "room", "steps": [track, filter]}));
+    assert!(tried.is_ok(), "{tried:?}");
 }

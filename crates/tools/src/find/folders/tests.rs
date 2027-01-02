@@ -166,7 +166,14 @@ fn any_other_search_says_that_there_are_folders() {
     let made = crate::test_song::Made::new();
     let find = |added, fields: Value| {
         let records = made.song().records();
-        super::super::find_beside(records, &[], added, fields.as_object().unwrap()).unwrap()
+        super::super::find_beside(
+            records,
+            &[],
+            &crate::SavedRacks::Nowhere,
+            added,
+            fields.as_object().unwrap(),
+        )
+        .unwrap()
     };
     let line = "The person's own sound files are in 2 folders of theirs. \"kind\": \"folder\" looks there.";
     for fields in [

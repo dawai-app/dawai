@@ -304,7 +304,7 @@ impl Callback {
             song,
             would,
             // Read from the device's own memory, so it's what goes out.
-            out: loudest(to, 0.0),
+            out: given(to),
             memory: kit::CountMemory::uses() - memory,
             took: began.elapsed(),
         });
@@ -325,9 +325,28 @@ fn loudest(sound: &[f32], so_far: f32) -> f32 {
     sound.iter().fold(so_far, |most, x| most.max(x.abs()))
 }
 
+/// The loudest that went out. What isn't a number or is endless counts as the loudest there is, because nobody knows what a
+/// device makes of it, and it must never look like silence.
+fn given(sound: &[f32]) -> f32 {
+    match sound.iter().all(|x| x.is_finite()) {
+        true => loudest(sound, 0.0),
+        false => f32::MAX,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Ease, held};
+    use super::{Ease, given, held};
+
+    /// [`held`] lets none through. This is for when it does.
+    #[test]
+    fn what_isnt_a_number_never_counts_as_silence() {
+        assert_eq!(given(&[0.0, -0.0]), 0.0);
+        assert_eq!(given(&[0.0, -0.5, 0.25]), 0.5);
+        for wrong in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(given(&[0.0, wrong, 0.5]), f32::MAX);
+        }
+    }
 
     /// The engine stops what isn't a number or is endless, so no song can bring one here. This is for when it doesn't.
     #[test]

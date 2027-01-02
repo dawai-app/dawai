@@ -274,7 +274,14 @@ impl Stage {
             self.players.runs.insert(player, runs);
             return;
         }
-        runs.before = runs.now.take();
+        // Its clip was taken away for a while, as by a keep and its undo, and this is still the same time round. So it's the same
+        // loop, with the same number.
+        let is_back = runs.now.is_none()
+            && (runs.before.as_ref()).is_some_and(|before| Some(before.round) == round);
+        match &runs.before {
+            Some(before) if is_back => runs.n = before.n - 1,
+            _ => runs.before = runs.now.take(),
+        }
         let heard_on = match is_on_song {
             true => self.heard_on(player),
             false => track.into_iter().collect(),
@@ -297,12 +304,21 @@ impl Stage {
             return;
         };
         runs.n += 1;
-        let (is, lacks) = match self.log.is_looking {
-            true => {
+        let code = self.code_of(player);
+        // What it gave then is still right, unless its code is new. If it was late, it stays late, and that has been counted.
+        let same = (runs.before.as_ref()).filter(|before| is_back && before.code == code);
+        let known = same.and_then(|before| match &before.is {
+            Is::Given { came, .. } => Some(Is::given(came.clone(), notes_of(came, round.long))),
+            Is::Written => Some(Is::Written),
+            Is::Waits { .. } => None,
+        });
+        let (is, lacks) = match known {
+            Some(is) => (is, None),
+            None if self.log.is_looking => {
                 self.expects(player, runs.n, Some(round), at);
                 (Is::Written, None)
             }
-            false => self.begins(player, &mut runs, round, at),
+            None => self.begins(player, &mut runs, round, at),
         };
         // From one loop with what's written to the next, nothing is another note than it was.
         let is_over = was_given || is.gives_notes();
@@ -314,6 +330,7 @@ impl Stage {
         runs.now = Some(Now {
             round,
             n: runs.n,
+            code,
             began: at,
             is,
             moved,
@@ -543,6 +560,7 @@ impl Stage {
         let now = round.map(|round| Now {
             round,
             n: 1,
+            code: self.code_of(player),
             began: at,
             is,
             moved,
@@ -781,6 +799,11 @@ impl Stage {
             settings: turned.settings.into_iter().collect(),
             ..Landed::nothing(self.now())
         })
+    }
+
+    /// Somebody's Play begins these tracks afresh. It isn't a player's doing, so the log knows it by what the tracks play.
+    pub(crate) fn afresh_by_hand(&mut self, tracks: Vec<Id>) {
+        self.players.by_hand.afresh.extend(tracks);
     }
 
     /// The song was started, stopped or moved by hand, and that began or ended loops.

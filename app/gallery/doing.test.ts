@@ -43,7 +43,7 @@ test("Capture: two presses capture, and the box changes it, by keyboard alone", 
   await onKeep(page);
 
   // From its line too, and Esc and Cancel leave the keyboard on Keep.
-  const change = page.getByRole("button", { name: "Change: kept the last 4 bars" });
+  const change = page.getByRole("button", { name: "Change: captured the last 4 bars" });
   for (const leave of [() => page.keyboard.press("Escape"), () => box.getByRole("button", { name: "Cancel" }).press("Enter")]) {
     await change.press("Enter");
     await box.waitFor();
@@ -52,7 +52,7 @@ test("Capture: two presses capture, and the box changes it, by keyboard alone", 
     await onKeep(page);
     assert.equal(await page.locator(":popover-open").count(), 0);
   }
-  await page.getByRole("button", { name: "Undo: kept the last 4 bars" }).press("Enter");
+  await page.getByRole("button", { name: "Undo: captured the last 4 bars" }).press("Enter");
   assert.equal(await change.count(), 0, "undone, it can't be changed");
   assert.deepEqual(faults, []);
 });
@@ -235,14 +235,14 @@ test("Escape takes away a notice that goes by itself, but only when nothing else
     await settled(page);
     assert.equal(await notice(page).count(), 0, `and then the notice goes, after ${what}`);
   };
-  { const { page } = await open("view=Sound&said=kept"), box = (await graphOf(page, "Bass")).getByRole("button", { name: /^Filter/ });
+  { const { page } = await open("view=Sound&said=kept"), box = (await graphOf(page, "Bass")).getByRole("button", { name: /^Filter(?! on$)/ });
     await box.press("ControlOrMeta+Enter");
     await page.getByRole("menu").waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await page.getByRole("menu").count(), 0);
     await gone(page, "a menu"); }
   { const { page } = await open("view=Sound&said=kept"), panel = page.locator(".box-panel");
-    await (await graphOf(page, "Bass")).getByRole("button", { name: /^Filter/ }).dblclick();
+    await (await graphOf(page, "Bass")).getByRole("button", { name: /^Filter(?! on$)/ }).dblclick();
     await panel.waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await panel.count(), 0);
@@ -393,7 +393,7 @@ test("stopping a track says when, and a stopped one can't be stopped again", asy
 
 test("several Notes boxes: Sound has each once, and the tab has what's inside them", async () => {
   const { page } = await open("view=Sound&state=boxes");
-  const row = page.getByRole("group", { name: "Perc: sound" }), says = (at: Locator) => at.locator(".node > button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
+  const row = page.getByRole("group", { name: "Perc: sound" }), says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
   await wholeSong(page);
   assert.deepEqual(await says(row), ["Clap, 1 failed", "Tom, mapped", "Shaker", "Room, mapped"]);
   await row.getByRole("button", { name: "Tom" }).click();
@@ -435,14 +435,14 @@ test("a Notes box chosen in Sound brings what's inside it into sight too, or sta
   }, [name, inside] as const);
   await page.setViewportSize({ width: 1080, height: 900 });
   await choose(/^Kick/);
-  assert.ok((await places("Clap", 2)).right > (await places("Clap", 2)).wide, "what's in Clap starts out of sight");
+  assert.ok((await places("Clap, Notes box", 2)).right > (await places("Clap, Notes box", 2)).wide, "what's in Clap starts out of sight");
   await choose(/^Clap/);
-  const clap = await places("Clap", 2);
+  const clap = await places("Clap, Notes box", 2);
   assert.ok(clap.left >= 20 && clap.right <= clap.wide, JSON.stringify(clap));
   await choose(/^Kick/);
   await page.addStyleTag({ content: ".patch { width: 300px; }" });
   await choose(/^Hats/);
-  const hats = await places("Hats", 2);
+  const hats = await places("Hats, Notes box", 2);
   assert.ok(hats.right > hats.wide, "too wide to fit");
   assert.equal(hats.left, 20);
 });
@@ -460,7 +460,7 @@ test("in a narrow window, no cable of the graph shows over the panel beside it",
 
 test("a box in a track's sound: its menu, its keys, and its panel", async () => {
   const { page } = await open("view=Sound");
-  const boxes = await graphOf(page, "Bass"), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator("[data-part=chain] .node > button b").allInnerTexts();
+  const boxes = await graphOf(page, "Bass"), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}(?! on$)`) }), names = () => boxes.locator("[data-part=chain] .node > button b").allInnerTexts();
   const held = (at: Locator) => at.evaluate((e) => e === document.activeElement);
   await box("Filter").click();
   assert.equal(await box("Filter").getAttribute("aria-pressed"), "true");
@@ -471,7 +471,7 @@ test("a box in a track's sound: its menu, its keys, and its panel", async () => 
   await page.keyboard.press("Escape");
   assert.equal(await panel.count(), 0);
   await settled(page);
-  assert.ok(await held(page.locator(".patch").getByRole("button", { name: "Filter" })), "the keyboard is on the box it was opened from");
+  assert.ok(await held(page.locator(".patch").getByRole("button", { name: "Filter", exact: true })), "the keyboard is on the box it was opened from");
 
   await box("Filter").press("0");
   assert.match((await box("Filter").getAttribute("aria-label"))!, /Off/);
@@ -506,7 +506,7 @@ test("a track's strip: pan turns, a moved level says by what, Master has a level
   // It's in the panel of the track's output, which shuts as it shows the box.
   await page.getByRole("button", { name: /^Output of Bass/ }).click();
   await page.getByRole("button", { name: "Sidechain: Kick, Bass. Show where" }).click();
-  await page.locator('[data-listens] select:focus').waitFor();
+  await page.locator('[data-listens] button:focus').waitFor();
   assert.equal(await page.getByRole("tab", { name: "Sound", selected: true }).count(), 1);
   assert.equal(await page.getByRole("dialog", { name: "Output of Bass" }).count(), 0);
   assert.deepEqual(faults, []);
@@ -549,7 +549,7 @@ test("the next 8 bars: yours get their places first, the arrows go left to right
   assert.equal(shown.length, 2);
   assert.match(shown[1]!, /Launch “Rolling”/, "after the agent’s, which starts a bar earlier");
   const paused = (await road("waiting&paused")).page;
-  await paused.getByText("Paused. These land once you press Play.").waitFor();
+  await paused.getByText("Stopped. These land once you press Play.").waitFor();
   const row = (name: string) => paused.getByRole("list", { name: "Upcoming changes" }).getByRole("listitem").filter({ hasText: name });
   assert.match(await row("Launch scene 2").innerText(), /on Play/);
   assert.match(await row("Start Hat variations").innerText(), /in 4 bars/);

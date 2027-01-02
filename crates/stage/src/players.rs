@@ -162,6 +162,8 @@ struct Runs {
 struct Now {
     round: Round,
     n: u64,
+    /// The code that it began with.
+    code: String,
     /// Where it began to be heard. After a jump into the middle of it that's where the song went on.
     began: Place,
     is: Is,
@@ -290,6 +292,11 @@ enum On {
     Song,
 }
 
+/// Whether it's on the whole song or on a setting, and not on a clip.
+pub(crate) fn is_on_the_song(song: &Records, player: Id) -> bool {
+    matches!(On::of(song, player), Some(On::Song | On::Setting(_)))
+}
+
 impl On {
     /// Nothing if that's gone in this copy of the song.
     fn of(song: &Records, player: Id) -> Option<On> {
@@ -373,6 +380,12 @@ impl Players {
 }
 
 impl Stage {
+    /// Whether one runs on the song or on a setting, or is about to. Those go on for as long as the song plays.
+    pub(crate) fn players_on_the_song(&self) -> impl Iterator<Item = Id> {
+        let all = self.players.runs.keys().chain(self.players.starting.keys());
+        all.copied().filter(|id| is_on_the_song(self.sound(), *id))
+    }
+
     /// Every player that's in the sounding copy, and how it is.
     pub fn players(&self) -> Vec<(Id, PlayerIs)> {
         let all = self.sound().of(Kind::Player);

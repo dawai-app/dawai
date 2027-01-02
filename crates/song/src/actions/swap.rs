@@ -3,8 +3,11 @@ use super::joining::{AddNode, Added, Flow, Place, Role, known, role};
 use super::racks::in_rack;
 use super::{SongDraft, refuse};
 use crate::value::Field;
-use crate::{Id, Kind, NodeInfo, Part, Record, Records, Refusal, Setting, Step, Value, Why, rules};
-use std::collections::BTreeSet;
+use crate::{
+    Fact, Id, Kind, NodeInfo, Part, Record, Records, Refusal, Setting, Step, Value, Why, lookup,
+    plain_name, rules,
+};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Puts another node in a node's place. It's the same record: only what it is changes, so what fits just stays.
 #[derive(Clone, Debug)]
@@ -47,6 +50,17 @@ pub struct Went {
     pub effects: Vec<Id>,
     /// Those that moved something, and only things that went.
     pub controls: Vec<Id>,
+    /// The effects that stayed of the racks that would have gone whole: another track's sound goes through them.
+    pub stayed: Vec<Id>,
+}
+
+/// Something that only some of a track's sound triggered, and that hears all of the new one, which has nothing called the same.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HearsAll {
+    pub node: Id,
+    pub track: Id,
+    /// What those it heard were called.
+    pub heard: Vec<String>,
 }
 
 /// Something of a node that was swapped, and that the new one has no place for. Or a cable of one that was moved into a box or out
@@ -92,6 +106,184 @@ fn in_words(role: Role) -> &'static str {
     }
 }
 
+/// Where sound from other tracks gets in: the nodes it goes straight into, and the track's own way in.
+fn arrivals(records: &Records, flow: &Flow, track: Id) -> Vec<Id> {
+    let is_from_elsewhere = |cable: &Record| {
+        let from = cable.get("from").and_then(Value::id);
+        from.is_some_and(|from| {
+            from != track && records.get(from).and_then(Record::owner) != Some(track)
+        })
+    };
+    let mut arrives: Vec<Id> = flow.nodes().collect();
+    arrives.retain(|id| {
+        flow.coming_into(*id)
+            .any(|(_, cable)| is_from_elsewhere(cable))
+    });
+    arrives.extend(
+        records
+            .own_node(track, Part::In)
+            .filter(|_| flow.comes_in()),
+    );
+    arrives
+}
+
+/// Those of `all`, which are on this track, that sound from another track goes through. Without them it could suddenly be
+/// louder, such as without a limiter. And the controls among `all` that move anything that such sound goes through, also what
+/// isn't among `all`, such as an effect after the rack, or that move anything off this track: an LFO can hold another track down.
+/// It counts also when they do that through other controls.
+fn for_others(records: &Records, track: Id, all: &[Id]) -> (Vec<Id>, Vec<Id>) {
+    let flow = Flow::new(records, track);
+    let arrives = arrivals(records, &flow, track);
+    let is = |id: Id, is: Role| flow.info(id).is_some_and(|info| role(info) == is);
+    let through = flow.nodes().filter(|id| {
+        let gets_there = |from: &Id| from == id || flow.reaches(*from, *id, None);
+        is(*id, Role::Effect) && arrives.iter().any(gets_there)
+    });
+    let through: Vec<Id> = through.collect();
+    let mut controls: Vec<Id> = vec![];
+    loop {
+        let more = flow.nodes().find(|id| {
+            let mut moves = records
+                .cables_from(*id)
+                .filter_map(|(_, cable)| cable.get("to")?.id());
+            is(*id, Role::Control)
+                && !controls.contains(id)
+                && moves.any(|to| {
+                    let is_elsewhere = records.track_of(to) != Some(track);
+                    is_elsewhere || through.contains(&to) || controls.contains(&to)
+                })
+        });
+        let Some(more) = more else { break };
+        controls.push(more);
+    }
+    controls.retain(|id| all.contains(id));
+    let effects = all.iter().copied().filter(|id| through.contains(id));
+    (effects.collect(), controls)
+}
+
+/// Everything that sound goes through on its way from here, in boxes and on other tracks too.
+fn goes_on_through(records: &Records, from: Id) -> BTreeSet<Id> {
+    let arrives = |id: Id| match id.kind() {
+        Kind::Track => records.own_node(id, Part::In).unwrap_or(id),
+        _ => id,
+    };
+    let mut next = vec![arrives(from)];
+    let mut all = BTreeSet::from([arrives(from)]);
+    while let Some(id) = next.pop() {
+        // A track's own cables leave from one of its own nodes.
+        let node = records.get(id).filter(|node| node.get("own").is_some());
+        let track = node.and_then(Record::owner);
+        for from in [Some(id), track].into_iter().flatten() {
+            for (_, cable) in records.cables_from(from) {
+                let is_trigger = cable.get("into").and_then(Value::text) == Some("trigger");
+                let to = cable.get("to").and_then(Value::id);
+                let Some(to) = to.filter(|_| !is_trigger && cable.get("amount").is_none()) else {
+                    continue;
+                };
+                if all.insert(arrives(to)) {
+                    next.push(arrives(to));
+                }
+            }
+        }
+    }
+    all
+}
+
+/// The effect that sound arriving at `at` goes through in this song, and that a change with these facts would take away to put
+/// another source in the place of one on its track. Nobody named it then, as when an effect is removed by itself. One that's off
+/// doesn't count, nor one that only sends on.
+pub fn effect_a_swap_takes(records: &Records, facts: &[Fact], at: Id) -> Option<Id> {
+    let info = |node: &Record| records.nodes().get(node.get("is")?.text()?);
+    let (mut made, mut gone) = (HashMap::new(), vec![]);
+    for fact in facts {
+        match fact {
+            Fact::Made(id, record) if id.kind() == Kind::Node => {
+                made.insert(*id, record);
+            }
+            Fact::Gone(id, record) if id.kind() == Kind::Node => {
+                gone.extend(info(record).map(|info| (*id, info)));
+            }
+            _ => {}
+        }
+    }
+    // What it makes can be in a box that it makes too, and a later change can have removed both from the newest song.
+    let track_of = |id: Id| {
+        let up = std::iter::successors(Some(id), |id| made.get(id)?.owner());
+        records.track_of(up.take(made.len() + 1).last()?)
+    };
+    let is_source = |info: &NodeInfo| role(info) == Role::Source;
+    let came = made
+        .iter()
+        .filter(|(_, node)| info(node).is_some_and(is_source));
+    let came: BTreeSet<Id> = came.filter_map(|(id, _)| track_of(*id)).collect();
+    let went = gone.iter().filter(|(_, info)| is_source(info));
+    let went: BTreeSet<Id> = went.filter_map(|(id, _)| records.track_of(*id)).collect();
+    if came.is_disjoint(&went) {
+        return None;
+    }
+    let through = goes_on_through(records, at);
+    let mut effects = gone.iter().filter(|(id, info)| {
+        let track = records.track_of(*id);
+        role(info) == Role::Effect
+            && !info.only_sends_on
+            && track.is_some_and(|track| came.contains(&track) && went.contains(&track))
+            && through.contains(id)
+            && rules::is_on(records, *id)
+    });
+    effects.next().map(|(id, _)| *id)
+}
+
+/// Something that stays, on any track, and was triggered by what goes.
+struct Listens {
+    to: Id,
+    into: &'static str,
+    /// Which ones it heard, if that wasn't all of the old sound, and what each was called.
+    heard: BTreeMap<Id, String>,
+}
+
+/// All that stay and are triggered by something that goes, or by what's in it. They hear the new sound instead: a Follow or a
+/// compressor that holds something down would let go of it otherwise. `sources` is all of `gone` that made the sound.
+fn listens_to(records: &Records, sources: &[Id], gone: &BTreeSet<Id>) -> Vec<Listens> {
+    let goes = move |id: Id| {
+        let owner = records.get(id).and_then(Record::owner);
+        gone.contains(&id) || owner.is_some_and(|owner| gone.contains(&owner))
+    };
+    let inside = gone.iter().flat_map(|id| {
+        let all = records.naming_of(*id, Kind::Node);
+        all.filter(move |id| goes(*id))
+    });
+    let all: BTreeSet<Id> = gone.iter().copied().chain(inside).collect();
+    let mut listens: BTreeMap<Id, Listens> = BTreeMap::new();
+    for from in all {
+        for (_, cable) in records.cables_from(from) {
+            let to = cable.get("to").and_then(Value::id);
+            let Some(to) = to.filter(|to| !goes(*to)) else {
+                continue;
+            };
+            let trigger = lookup::node(records, to).and_then(NodeInfo::trigger);
+            let Some(into) =
+                trigger.filter(|trigger| cable.get("into").and_then(Value::text) == Some(*trigger))
+            else {
+                continue;
+            };
+            let one = listens.entry(to).or_insert_with(|| Listens {
+                to,
+                into,
+                heard: BTreeMap::new(),
+            });
+            let name = records.name(from).unwrap_or_default();
+            one.heard.insert(from, name.into());
+        }
+    }
+    let mut listens: Vec<Listens> = listens.into_values().collect();
+    for one in &mut listens {
+        if sources.iter().all(|id| one.heard.contains_key(id)) {
+            one.heard.clear();
+        }
+    }
+    listens
+}
+
 /// What makes the sound of a track, and what's only there for that.
 struct Instrument {
     sources: Vec<Id>,
@@ -114,22 +306,7 @@ impl Instrument {
         if heard.is_empty() {
             heard = sources.clone();
         }
-        let is_from_elsewhere = |cable: &Record| {
-            let from = cable.get("from").and_then(Value::id);
-            from.is_some_and(|from| {
-                from != track && record(from).and_then(Record::owner) != Some(track)
-            })
-        };
-        let mut arrives: Vec<Id> = flow.nodes().collect();
-        arrives.retain(|id| {
-            flow.coming_into(*id)
-                .any(|(_, cable)| is_from_elsewhere(cable))
-        });
-        arrives.extend(
-            records
-                .own_node(track, Part::In)
-                .filter(|_| flow.comes_in()),
-        );
+        let arrives = arrivals(records, &flow, track);
         let goes_too = |id: &Id| {
             let through = |source: &Id| flow.reaches(*source, *id, None);
             let is_effect = flow
@@ -244,7 +421,8 @@ impl SongDraft<'_> {
             );
         }
         if new.plays_notes && !in_a_box && role(new) == Role::Control {
-            let wrong = "it follows notes, so it has to be in the box with the notes it follows";
+            let wrong =
+                "it follows notes, so it has to be in the Notes box with the notes it follows";
             return is_no(wrong.into(), "Add it in a Notes box instead");
         }
 
@@ -454,6 +632,8 @@ impl SongDraft<'_> {
     }
 
     /// The same, and every rack with some of the old sound in it goes with all that's in it. So `add` can bring a rack of its own.
+    /// Only what sound from another track goes through stays there, with the controls that move it, and those that move
+    /// something off this track. The new sound doesn't go through what stays: it goes where the old racks led.
     pub fn replace_sound_and_racks<T, E: From<Refusal>>(
         &mut self,
         track: Id,
@@ -479,12 +659,24 @@ impl SongDraft<'_> {
                     in_racks.extend(in_rack(records, rack)?);
                 }
             }
+            // As if the racks went whole, which also says where the new sound goes.
+            let mut old = Instrument::of(draft.records(), track, &in_racks);
+            let (kept, moves_it) = for_others(draft.records(), track, &in_racks);
+            if !kept.is_empty() || !moves_it.is_empty() {
+                in_racks.retain(|id| !kept.contains(id) && !moves_it.contains(id));
+                let into = old.into;
+                old = Instrument::of(draft.records(), track, &in_racks);
+                old.into = into;
+            }
             let Instrument {
                 sources,
                 effects,
                 controls,
                 into,
-            } = Instrument::of(draft.records(), track, &in_racks);
+            } = old;
+            let gone = sources.iter().chain(&effects).chain(&controls);
+            let gone: BTreeSet<Id> = gone.chain(&in_racks).copied().collect();
+            let listens = listens_to(draft.records(), &sources, &gone);
             let rack_of = |id: &Id| rules::rack_of(draft.records(), *id);
             let went = sources.iter().chain(&effects).chain(&controls);
             let mut racks: BTreeSet<Id> = went.clone().filter_map(rack_of).collect();
@@ -495,7 +687,6 @@ impl SongDraft<'_> {
                 draft.step(Step::Remove(*id))?;
             }
             if and_racks {
-                // Sound from other tracks can go through the rest of a rack, and still has to get on.
                 for id in in_racks {
                     if draft.records().get(id).is_some() {
                         draft.take_out(id)?;
@@ -509,6 +700,7 @@ impl SongDraft<'_> {
             let stayed: BTreeSet<Id> = Flow::new(draft.records(), track).nodes().collect();
             let made = add(draft)?;
             draft.send_into(track, &stayed, &into)?;
+            draft.is_heard_by(track, &stayed, &listens)?;
             if let Some(rack) = rack {
                 draft.put_what_came_in(rack, track, &stayed)?;
             }
@@ -519,9 +711,66 @@ impl SongDraft<'_> {
                 sources,
                 effects,
                 controls,
+                stayed: kept,
             };
             Ok((made, went))
         })
+    }
+
+    /// What came triggers these too. One that heard only some of the old sound hears what's called the same in the new one, such
+    /// as the Kick of another drum kit, if all that it heard is there. Otherwise it hears all of the new sound.
+    fn is_heard_by(
+        &mut self,
+        track: Id,
+        stayed: &BTreeSet<Id>,
+        listens: &[Listens],
+    ) -> Result<(), Refusal> {
+        let records = self.records();
+        let flow = Flow::new(records, track);
+        let new = flow.nodes().filter(|id| !stayed.contains(id));
+        let new = new.filter(|id| flow.info(*id).is_some_and(|info| info.gives_sound));
+        let new: Vec<Id> = new.collect();
+        let is_head = |id: &Id| {
+            let mut next = flow.next(*id);
+            next.any(|(_, to)| to == track || stayed.contains(&to))
+        };
+        let heads: Vec<Id> = new.iter().copied().filter(is_head).collect();
+        // All that there is to hear for each, and what it heard if that's told.
+        let mut joins: Vec<(Id, &'static str, Vec<Id>, Vec<String>)> = vec![];
+        for Listens { to, into, heard } in listens {
+            let called = |name: &String| {
+                let mut all = new.iter().copied();
+                let is_it = |its: &str| plain_name(its) == plain_name(name);
+                all.find(|id| records.name(*id).is_some_and(is_it))
+            };
+            // Two that it heard can have had the same name.
+            let same: Option<BTreeSet<Id>> = heard.values().map(called).collect();
+            joins.push(match same {
+                Some(same) if !same.is_empty() => (*to, *into, same.into_iter().collect(), vec![]),
+                _ => (*to, *into, heads.clone(), heard.values().cloned().collect()),
+            });
+        }
+        let can_follow = !joins.is_empty() && self.can_follow();
+        for (to, into, all, heard) in joins {
+            let mut hears = false;
+            for from in all {
+                let cable = self.new_id(Kind::Cable);
+                let ends = [("from", Value::Id(from)), ("to", to.into())];
+                let into = [("into", Value::from(into))];
+                self.step(Step::make(cable, ends.into_iter().chain(into)))?;
+                // Without any it's lost, which the outcome tells.
+                let goes_round = can_follow && rules::feeds_itself(self.records(), cable);
+                match self.fits(cable) && !goes_round {
+                    true => hears = true,
+                    false => self.step(Step::Remove(cable))?,
+                }
+            }
+            if hears && !heard.is_empty() {
+                let node = to;
+                self.hears_all.push(HearsAll { node, track, heard });
+            }
+        }
+        Ok(())
     }
 
     /// Where new nodes were joined by themselves is right for a track that had nothing. Here it's known where the sound goes.

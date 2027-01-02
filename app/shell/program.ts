@@ -57,20 +57,21 @@ async function answers(at: Where | undefined) {
   return is;
 }
 
-/** What /pick is answered: the folder's number, or what's wrong, for a person. Never where the folder is. Nothing was chosen: 204. */
-export interface PickAnswer { status: 200 | 204 | 400 | 409 | 422 | 503; body?: { folder: number } | { wrong: string; fix: string } }
+/** What /pick is answered: the number of the folder or the song and what it's called, or what's wrong, for a person. Never where the folder is. Nothing was chosen: 204. */
+export interface PickAnswer { status: 200 | 204 | 400 | 409 | 422 | 503; body?: { folder: number; name: string } | { song: number; name: string } | { wrong: string; fix: string } }
 const NOT_NOW: PickAnswer = { status: 503, body: { wrong: "dawai can't take a folder right now", fix: "Quit dawai, open it again, and then choose the folder" } };
 /** Its disk may be slow, or never answer. */
 const LOOKS_WITHIN = 10_000;
 const SLOW: PickAnswer = { status: 503, body: { wrong: "The disk with that folder isn't answering", fix: "See whether it's connected, and choose the folder again" } };
 
+const PICKS: PickFor[] = ["browse", "exports", "save_in", "song"];
 /** What a page wants a folder for. Whatever else it says, such as where one is, is no request for one. */
 function wants(asked: string): PickFor | undefined {
   try {
     const all = JSON.parse(asked) as unknown;
     if (typeof all !== "object" || !all || Object.keys(all).join() !== "for") return undefined;
     const { for: what } = all as { for: unknown };
-    return what === "browse" || what === "exports" ? what : undefined;
+    return PICKS.find((one) => one === what);
   } catch {
     return undefined;
   }
@@ -91,7 +92,10 @@ function bring(at: { port: number; app: string }, picked: HelloApp["picked"], wi
     socket.onmessage = (e) => {
       try {
         const said = JSON.parse(String(e.data)) as AboutFolder;
-        if (said.is === "picked" && Number.isSafeInteger(said.folder)) return over({ status: 200, body: { folder: said.folder } });
+        if (said.is === "picked" && typeof said.name === "string") {
+          const { name, song, folder } = said;
+          if (picked.for === "song" ? Number.isSafeInteger(song) : Number.isSafeInteger(folder)) return over({ status: 200, body: picked.for === "song" ? { song: song!, name } : { folder: folder!, name } });
+        }
         if (said.is === "no" && "why" in said) return over({ status: 422, body: { wrong: said.wrong, fix: said.fix } });
       } catch { /* that's no dawai */ }
       over(NOT_NOW);
@@ -147,7 +151,7 @@ export class Program {
 
   private spawn(first: boolean) {
     const { data, songs, agents, muted } = this.at, file = join(data, LOG);
-    const words = ["--data", data, "--window-port", "0", "--window-page", PAGE, "--agents-port", String(agents), "--songs", songs, ...(first ? ["--first-song"] : []), ...(muted ? ["--muted"] : [])];
+    const words = ["--data", data, "--window-port", "0", "--window-page", PAGE, "--agents-port", String(agents), "--songs", songs, ...(first ? ["--first-song"] : []), muted ? "--muted" : "--aloud"];
     mkdirSync(data, { recursive: true });
     const had = statSync(file, { throwIfNoEntry: false })?.size ?? 0, from = had > MOST_LOG ? 0 : had, log = openSync(file, from ? "a" : "w", 0o600);
     // In a group of its own, so it plays on if this app crashes.

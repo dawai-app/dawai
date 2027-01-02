@@ -4,6 +4,7 @@ import type { Act, Keep, Newest, Said, WouldKeep } from "../views/model.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Kept, Keeping } from "./messages.ts";
 import { reason } from "./act.ts";
+import { endWarning } from "./end.ts";
 import type { Id } from "./records.ts";
 import type { Ref } from "./messages.ts";
 
@@ -109,8 +110,8 @@ export function backSay(kept: Kept, names: Names): string | undefined {
   return all.length === 0 ? undefined : all.length === 1 ? `${all[0]} is back, but stopped.` : `${all.length} players are back, but stopped: ${list(all)}.`;
 }
 
-export function keepActs({ dawai, ask, tell, say, unsay }: {
-  dawai: Dawai; ask: Dawai["ask"]; tell: (o: Outcome, what: { name: string; done: string; doing: string }) => void;
+export function keepActs({ dawai, ask, change, tell, say, unsay }: {
+  dawai: Dawai; ask: Dawai["ask"]; change: Dawai["edit"]; tell: (o: Outcome, what: { name: string; done: string; doing: string }) => void;
   say: (m: Said) => void; unsay?: (id: string) => void;
 }): Pick<Act, "keep" | "wouldKeep"> {
   const WHAT = { name: "Capture", done: "done", doing: "doing" };
@@ -149,6 +150,7 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
       });
     };
     say({ id: "kept", text: didSay(kept, asks.bars, names, playing), kept: String(number), bars: { from: kept.from, to: kept.to }, change: number, actions: [{ name: "Undo", onPress: undo }] });
+    endWarning({ dawai, change, say, unsay }).from(kept.from, number);
     return o;
   };
   /** It works as Start on each of their rows does. */

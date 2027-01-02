@@ -140,7 +140,7 @@ impl Making<'_> {
     fn found_now(&self) -> impl Iterator<Item = &Found> {
         let hits = self.found.iter().filter_map(|one| match one {
             AnyFound::Hits(one) => Some(one),
-            AnyFound::Recorded(_) | AnyFound::Files(_) | AnyFound::Tried(_) => None,
+            _ => None,
         });
         hits.filter(|one| one.step == self.step)
     }
@@ -260,7 +260,7 @@ fn not_here(name: &str, why: NotHere) -> Refusal {
         ),
         NotHere::DoesntFit { .. } => (
             format!("There isn't enough memory to read {name}, {cant}"),
-            "Use a shorter recording",
+            "Use a shorter sample",
         ),
     };
     Refusal::new(wrong, fix)

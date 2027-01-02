@@ -46,12 +46,17 @@ export interface Track {
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
   waiting?: { slot: number | "stop"; who: Person; text: string };
   level: number;
+  levelStart?: number; // where 0 dB is
   levelText: string;
   levelRead?: Reads; // what typed words stand for
+  levelRound?: Setting["round"]; // where Shift takes it
+  panRound?: Setting["round"];
   levelAt?: Setting["at"];
   levelSays?: Setting["says"];
   levelMover?: Setting["mover"];
   levelComing?: Setting["coming"];
+  levelCabled?: Setting["cabled"];
+  panCabled?: Setting["cabled"];
   levelBy?: string; // what else moves the level: "Energy", "3 things" or "automation"
   levelBack?: WayBack;
   panBack?: WayBack;
@@ -72,7 +77,6 @@ export interface Track {
   soloedBy?: Person; // without it, you did
   hushed?: boolean; // silent because another track is soloed
   changed?: Changed; // by someone else, until 4 bars have been played since
-  silent?: boolean; // the song plays with the sound off
   paused?: boolean; // the song doesn't play
   nodes: Node[]; // sound goes through them in this order
   goesBack?: readonly GoesBack[];
@@ -98,7 +102,7 @@ export function nearest(t: Track, beat: number, [left, right]: readonly [number,
 }
 
 /** The clip that's heard. */
-export const sounding = (t: Track, beat: number) => (t.silent || t.paused ? undefined : runs(t, beat));
+export const sounding = (t: Track, beat: number) => (t.paused ? undefined : runs(t, beat));
 
 /** The clip in a slot of the grid: the song's, or one that's removed and still heard there. */
 export const clipIn = (t: Track, slot: number) => t.clips[slot] ?? t.lingering?.find((l) => l.slot === slot)?.clip;

@@ -43,7 +43,7 @@ function Later() {
     <Item says="A big knob, louder"><Dial name="Grit" size="large" first={0.2} {...to(0.6, percent)} /></Item>
     <Item says="And quieter"><Dial name="Space" size="large" first={0.8} {...to(0.3, percent)} /></Item>
     <Item says="A small knob, louder"><Dial name="Drive" size="small" first={0.2} {...to(0.7, percent)} /></Item>
-    <Item says="And quieter"><Dial name="Reso" size="small" first={0.7} {...to(0.3, percent)} /></Item>
+    <Item says="And quieter"><Dial name="Resonance" size="small" first={0.7} {...to(0.3, percent)} /></Item>
     <Item says="Too close for dashes"><Dial name="Decay" size="small" first={0.5} {...to(0.55, percent)} /></Item>
     <Item says="Energy moves it too"><Dial name="Cutoff" size="small" first={0.3} live={0.42} movedBy="Energy" {...to(0.6, percent)} /></Item>
     <Item says="Levels, louder, quieter and close"><div className="shelf" style={{ gap: 14 }}>{[[0.3, 0.83], [0.83, 0.3], [0.7, 0.75]].map(([from, then], i) => <div key={i} style={trackVars(i)}><Fader name={`Strip ${i + 1} level`} first={from} loud={hit(1, 1)} {...to(then!, db)} /></div>)}</div></Item>
@@ -312,7 +312,7 @@ export function Controls() {
       <Item says="Can be picked"><Dial name="Depth" first={0.5} pick="can" /></Item>
       <Item says="Can’t be used"><Dial name="Width" first={0.5} disabled /></Item>
       <Item says="Holds a recording: nothing to turn"><Holds name="Sample" text="Break 1" /></Item>
-      <Item says="On a node"><Dial name="Reso" size="small" first={0.45} live={0.6} movedBy="LFO" /></Item>
+      <Item says="On a node"><Dial name="Resonance" size="small" first={0.45} live={0.6} movedBy="LFO" /></Item>
       <Item says="Sends: round, in the colour of the track they go to"><Rounds /></Item>
     </Section>
 
@@ -362,10 +362,10 @@ export function Controls() {
       <Item says="Loading"><Box name="Grains" progress={0.4} /></Item>
       <Item says="Moss’s change is waiting"><Box name="Filter" waiting={{ who: moss, text: "bar 25" }} /></Item>
       <Item says="On its way: a new box, and one that goes"><span className="buttons" style={{ gap: 14 }}><Box name="Echo" coming={{ who: moss, text: "bar 25" }} /><Box name="Room" going={{ who: moss, text: "Goes at bar 25" }} /></span></Item>
-      <Item says="More controls than fit"><Box name="Filter" track={3} more={4} onOpen={nothing}><Dial name="Cutoff" size="small" first={0.34} /><Dial name="Reso" size="small" first={0.45} /></Box></Item>
+      <Item says="More controls than fit"><Box name="Filter" track={3} more={4} onOpen={nothing}><Dial name="Cutoff" size="small" first={0.34} /><Dial name="Resonance" size="small" first={0.45} /></Box></Item>
       <Item says="All its controls in its panel"><Box name="Notes box" track={3} more={11} onOpen={nothing} /></Item>
       <Item says="Picking: can, cannot"><span className="buttons" style={{ gap: 14 }}><Box name="Filter" pick="can" /><Box name="Clipper" pick="cannot" /></span></Item>
-      <Item says="In a patch"><Box name="Filter" track={3}><Dial name="Cutoff" size="small" first={0.34} live={0.5} words={hz} /><Dial name="Reso" size="small" first={0.45} /></Box></Item>
+      <Item says="In a patch"><Box name="Filter" track={3}><Dial name="Cutoff" size="small" first={0.34} live={0.5} words={hz} /><Dial name="Resonance" size="small" first={0.45} /></Box></Item>
       <Item says="Sound, silent, control, trigger, being drawn, refused"><svg width="300" height="96" role="img" aria-label="Six kinds of cable">
         <Cable kind="sound" track={3} from={{ x: 4, y: 8 }} to={{ x: 90, y: 40 }} /><Cable kind="sound" track={3} state="silent" from={{ x: 4, y: 50 }} to={{ x: 90, y: 82 }} />
         <Cable kind="control" from={{ x: 110, y: 6 }} to={{ x: 160, y: 88 }} /><Cable kind="trigger" track={0} from={{ x: 150, y: 6 }} to={{ x: 200, y: 88 }} />
@@ -411,7 +411,7 @@ export function Controls() {
     </Section>
 
     <Section name="Empty, loading and failed">
-      <Blank title="No tracks yet" action={{ name: "Add a track", onPress: nothing }}>Add one, or ask an agent to start something.</Blank>
+      <Blank title="No tracks yet" action={{ name: "+ Track", label: "Add a track", onPress: nothing }}>Add one, or ask an agent to start something.</Blank>
       <Blank title="Opening Rain song"><Progress name="Loading samples" done={0.6} text="12 of 20" /></Blank>
       <Blank failed title="Can’t reach the sound" action={{ name: "Start it again", onPress: nothing }}>The part of dawai that plays has stopped. Your song is saved.</Blank>
       <Item wide says="A file dragged over the window"><DropHere text="Drop to add it to Dust" /><DropHere refused text="dawai can’t open .mp4 files" /></Item>

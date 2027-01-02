@@ -36,7 +36,7 @@ export interface PointActs {
 }
 
 /** A point of a line. `value`: 0 to 1, as a knob points. `then`: how it goes on to the next. `waiting`: it hasn't landed yet. */
-export interface Point { id: string; at: number; value: number; text: string; then: "line" | "hold"; waiting?: boolean }
+export interface Point { id: string; at: number; value: number; text: string; opens?: string; then: "line" | "hold"; waiting?: boolean }
 
 /** The group of what no track owns. */
 export const MACROS = "Macros";

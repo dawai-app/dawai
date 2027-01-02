@@ -2,7 +2,10 @@
 //! [`Saver`](super::Saver), which does the same on a thread.
 use super::samples::{add, put_back};
 use super::write::Writer;
-use super::{Begun, CantOpen, Disk, Ending, Note, Opened, begin, open_on};
+use super::{
+    Begun, Beside, CantOpen, CantVersion, Disk, Ending, MadeVersion, NewVersion, Note, Opened,
+    Versions, begin, open_on,
+};
 use crate::aside::{LOT, Numbers};
 use crate::{Nodes, People, Song};
 use std::io;
@@ -20,6 +23,7 @@ pub struct Steps<D> {
     writer: Writer<D>,
     aside: Numbers,
     pub people: People,
+    pub beside: Beside,
 }
 
 impl<D: Disk> Steps<D> {
@@ -32,23 +36,34 @@ impl<D: Disk> Steps<D> {
             writer,
             aside,
             people: People::default(),
+            beside: Beside::default(),
         })
     }
 
     /// The song, and what was wrong with it.
     pub fn open(disk: D, nodes: Arc<Nodes>) -> Result<(Song, Steps<D>, Vec<Note>), String> {
+        Steps::open_as(disk, nodes, false)
+    }
+
+    /// The same, as [`open_renamed`](super::open_renamed) does it if the person is `renamed`.
+    pub fn open_as(
+        disk: D,
+        nodes: Arc<Nodes>,
+        renamed: bool,
+    ) -> Result<(Song, Steps<D>, Vec<Note>), String> {
         let Begun {
             song,
             writer,
             notes,
             on_disk,
-        } = begin(disk, nodes)?;
+        } = begin(disk, nodes, renamed)?;
         let aside = on_disk.map_err(|e| e.to_string())?;
-        let people = writer.people().clone();
+        let (people, beside) = (writer.people().clone(), writer.beside().clone());
         let steps = Steps {
             writer,
             aside,
             people,
+            beside,
         };
         Ok((song, steps, notes))
     }
@@ -77,6 +92,11 @@ impl<D: Disk> Steps<D> {
         self.writer.write_people()
     }
 
+    pub fn write_beside(&mut self) -> io::Result<()> {
+        self.writer.set_beside(self.beside.clone());
+        self.writer.write_beside()
+    }
+
     /// Puts a recording in, and gives its file's name.
     pub fn add_sample(&mut self, contents: &[u8], ending: Ending) -> io::Result<String> {
         add(&mut self.writer.disk, contents, ending).map(|(file, _)| file)
@@ -84,6 +104,20 @@ impl<D: Disk> Steps<D> {
 
     pub fn put_back(&mut self, file: &str, contents: &[u8]) -> io::Result<bool> {
         put_back(&mut self.writer.disk, file, contents)
+    }
+
+    /// The song's versions, as they are on disk.
+    pub fn versions(&mut self) -> io::Result<Versions> {
+        self.writer.find_versions()?;
+        Ok(self.writer.versions().expect("they've been found"))
+    }
+
+    pub fn make_version(&mut self, new: &NewVersion) -> Result<MadeVersion, CantVersion> {
+        self.writer.make_version(new)
+    }
+
+    pub fn name_version(&mut self, number: u64, name: Option<String>) -> Result<(), CantVersion> {
+        self.writer.name_version(number, name)
     }
 
     pub fn write_song(&mut self) -> io::Result<()> {
@@ -94,6 +128,7 @@ impl<D: Disk> Steps<D> {
     pub fn close(mut self, song: &Song) -> io::Result<D> {
         self.write_people()?;
         self.add(song)?;
+        self.write_beside()?;
         self.writer.write_song()?;
         self.writer.set_aside(song.given())?;
         Ok(self.writer.disk)
@@ -116,7 +151,7 @@ pub fn open_slowly(
     holds: Arc<Mutex<()>>,
 ) -> Result<Opened, CantOpen> {
     let full = Arc::default();
-    open_on(folder, nodes, |disk| Slow { disk, holds, full })
+    open_on(folder, nodes, false, |disk| Slow { disk, holds, full })
 }
 
 /// The same on a disk that, for as long as this says so, has room for what's added to the history and for no whole file.
@@ -126,7 +161,7 @@ pub fn open_nearly_full(
     full: Arc<AtomicBool>,
 ) -> Result<Opened, CantOpen> {
     let holds = Arc::default();
-    open_on(folder, nodes, |disk| Slow { disk, holds, full })
+    open_on(folder, nodes, false, |disk| Slow { disk, holds, full })
 }
 
 struct Slow<D> {

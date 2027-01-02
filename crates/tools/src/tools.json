@@ -17,7 +17,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Read these in full: a track, node, clip or setting, or one of \"song\", \"macros\", \"samples\" and \"waiting\""
+            "description": "Read these in full: a track, node, clip or setting, or one of \"song\", \"macros\", \"samples\", \"waiting\" and \"now\": what plays, waits and changed"
           },
           "bars": {
             "type": "string",
@@ -36,7 +36,7 @@
     },
     {
       "name": "edit",
-      "description": "Change the song. All the steps happen, or none. It's refused if someone else changed the same thing and you haven't seen it. The reply shows how it is now. Sending the same edit again replaces theirs.\n\nEach step is one of these. `find` has a page on each, and every node's settings: look them up first. Later steps can use what you add by name.\n{\"add\": \"track\", \"name\": \"Bass\"}  give it a source in the same edit, or a ready-made \"sound\": \"Clap\"\n{\"add\": \"node\", \"is\": \"notes\", \"name\": \"Voice\", \"to\": \"bass\", \"set\": {\"release\": \"80 ms\"}, \"inside\": [{\"is\": \"saw\"}, {\"is\": \"filter\", \"set\": {\"cutoff\": \"400 Hz\"}}, {\"is\": \"envelope\"}]}  a Notes box plays the track's notes through what's inside, in order. A second box is a layer. For drums, one box each: \"until\": \"The end\" lets it ring out, \"lowest\" and \"highest\" keep it to its own note\n{\"add\": \"node\", \"is\": \"compressor\", \"to\": \"bass\", \"after\": \"voice\"}  without \"after\" an effect goes last, before the level (on main a limiter after it). Also \"move\"\n{\"connect\": \"bass/envelope\", \"to\": \"bass/filter.cutoff\", \"by\": \"+24 st\"}  an envelope, LFO or macro does nothing until it's connected. \"by\" is how far it moves: Hz by st, times, beats and ratios by \"x2\", others in their own unit\n{\"add\": \"macro\", \"name\": \"Bite\"}  a knob to connect\n{\"group\": [\"bass/filter\", \"bass/drive\"], \"name\": \"Growl\"}  a rack: `find` \"rack\"\n{\"connect\": \"drums/kick\", \"to\": \"bass/compressor.trigger\"}  a track or a Notes box as a trigger\n{\"connect\": \"bass\", \"to\": \"reverb\", \"by\": \"-12 dB\"}  sends a track to another as well\n{\"disconnect\": \"bass/envelope\", \"from\": \"bass/filter.cutoff\"}\n{\"set\": {\"bass/filter.cutoff\": \"400 Hz\", \"bass.level\": \"-6 dB\", \"bass@17.for\": \"8 bars\", \"song.tempo\": 124, \"song.key\": \"F minor\"}}  a track has level, pan and mute, a clip has at, for and loop, a node has on, and all have a name. A list is set whole: \"drums/sampler.samples\": [{\"sample\": \"break/3\", \"lowest\": \"C2\", \"highest\": \"C2\", \"follow\": \"off\"}]\n{\"set\": {\"break.slices\": \"hits\"}}  cuts a sample into slices. Or \"8 equal\"\n{\"notes\": \"bass/Answer\", \"bars\": \"1-2\", \"are\": \"...\"}  replaces the notes there, or without bars all. \"also\": \"...\" adds some, \"without\": \"2|3.5 Ab1\" takes some out. Drums can be a grid: \"C2 |x...x...X...o...|\"\n{\"shape\": \"bass/Line\", \"with\": \"transpose\", \"amount\": \"+12 st\", \"bars\": \"1-2\"}  a note tool on those notes\n{\"curve\": \"bass/filter.cutoff\", \"are\": \"1|1 400 Hz\\n9|1 2 kHz\"}  a setting over time: it glides between points, or jumps after \"400 Hz hold\". Without \"bars\" it replaces all points\n{\"copy\": \"bass/Answer\", \"at\": \"33|1\"}  a clip again. Or some bars: {\"copy\": [\"drums\", \"bass\"], \"bars\": \"1-8\", \"at\": \"17|1\"}\n{\"clear\": [\"bass\"], \"bars\": \"17-24\"}  takes the clips out\n{\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer\", \"at\": \"17|1\", \"loop\": \"4 bars\", \"for\": \"16 bars\", \"notes\": \"...\"}  \"loop\" is how long one round is, \"for\" how long it goes on\n{\"add\": \"row\", \"name\": \"Scene 1\"}  a row of the grid. A clip goes there with \"row\": \"Scene 1\" instead of \"at\" and \"for\", and \"launch\": true plays it too\n{\"add\": \"section\", \"name\": \"Drop\", \"at\": \"33|1\"}  a part of the song. Also \"tempo\", \"signature\" and \"bars\"\n{\"add\": \"player\", \"name\": \"gaps\", \"to\": \"drums/Beat\", \"code\": \"...\"}  code that gives a clip other notes each loop. `to` can also be \"song\" or a setting\n{\"add\": \"sample\", \"name\": \"Chop\", \"render\": [\"bass\"], \"bars\": \"17-18\"}  records those bars, or a clip or row without bars. \"tail\": \"wrap\" to loop. Always first\n{\"add\": \"sample\", \"file\": \"~/break.wav\"}  only one the person asked for, or a number from `find`\n{\"swap\": \"bass/filter\", \"is\": \"gate\"}  puts another there, keeping what fits. Also a track's instrument or \"sound\"\n{\"remove\": \"bass/filter\"}  all but a used sample\n{\"keep\": \"last 8 bars\"}  writes what was just heard into the song\n\nNotes, one a line: start, pitch, length in beats, velocity: \"2|3.5 Ab1 .5 v96\". Never two with the same start and pitch. C4 is middle C. Triplets: \"2|1+1/3 C4 1/3\". Bars count from the clip's start.",
+      "description": "Change the song. All the steps happen, or none. It's refused if someone else changed the same thing and you haven't seen it. The reply shows how it is now. Sending the same edit again replaces theirs.\n\nEach step is one of these. `find` has a page on each, and every node's settings: look them up first. Later steps can use what you add by name.\n{\"add\": \"track\", \"name\": \"Bass\"}  give it a source in the same edit, or a ready-made \"sound\": \"Clap\"\n{\"add\": \"node\", \"is\": \"notes\", \"name\": \"Voice\", \"to\": \"bass\", \"set\": {\"release\": \"80 ms\"}, \"inside\": [{\"is\": \"saw\"}, {\"is\": \"filter\", \"set\": {\"cutoff\": \"400 Hz\"}}, {\"is\": \"envelope\"}]}  a Notes box plays the track's notes through what's inside, in order. A second box is a layer. For drums, one box each: \"until\": \"The end\" lets it ring out, \"lowest\" and \"highest\" keep it to its own note\n{\"add\": \"node\", \"is\": \"compressor\", \"to\": \"bass\", \"after\": \"voice\"}  without \"after\" an effect goes last, before the level (on main a limiter after it). Also \"move\"\n{\"connect\": \"bass/envelope\", \"to\": \"bass/filter.cutoff\", \"by\": \"+24 st\"}  an envelope, LFO or macro does nothing until it's connected. \"by\" is how far it moves: Hz by st, times, beats and ratios by \"x2\", others in their own unit\n{\"add\": \"macro\", \"name\": \"Bite\"}  a knob to connect\n{\"group\": [\"bass/filter\", \"bass/drive\"], \"name\": \"Growl\"}  a rack: `find` \"rack\"\n{\"connect\": \"drums/kick\", \"to\": \"bass/compressor.trigger\"}  a track or a Notes box as a trigger\n{\"connect\": \"bass\", \"to\": \"reverb\", \"by\": \"-12 dB\"}  sends a track to another as well\n{\"disconnect\": \"bass/envelope\", \"from\": \"bass/filter.cutoff\"}\n{\"set\": {\"bass/filter.cutoff\": \"400 Hz\", \"bass.level\": \"-6 dB\", \"bass@17.for\": \"8 bars\", \"song.tempo\": 124, \"song.key\": \"F minor\"}}  a track has level, pan and mute, a clip has at, for and loop, a node has on, and all have a name. A list is set whole: \"drums/sampler.samples\": [{\"sample\": \"break/3\", \"lowest\": \"C2\", \"highest\": \"C2\", \"follow\": \"off\"}]\n{\"set\": {\"break.slices\": \"hits\"}}  cuts a sample into slices. Or \"8 equal\"\n{\"notes\": \"bass/Answer\", \"bars\": \"1-2\", \"are\": \"...\"}  replaces the notes there, or without bars all. \"also\": \"...\" adds some, \"without\": \"2|3.5 Ab1\" takes some out. Drums can be a grid: \"C2 |x...x...X...o...|\"\n{\"shape\": \"bass/Line\", \"with\": \"transpose\", \"amount\": \"+12 st\", \"bars\": \"1-2\"}  a note tool on those notes\n{\"curve\": \"bass/filter.cutoff\", \"are\": \"1|1 400 Hz\\n9|1 2 kHz\"}  a setting over time: it glides between points, or jumps after \"400 Hz hold\". Without \"bars\" it replaces all points\n{\"copy\": \"bass/Answer\", \"at\": \"33|1\"}  a clip again. Or some bars: {\"copy\": [\"drums\", \"bass\"], \"bars\": \"1-8\", \"at\": \"17|1\"}\n{\"clear\": [\"bass\"], \"bars\": \"17-24\"}  takes the clips out\n{\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer\", \"at\": \"17|1\", \"loop\": \"4 bars\", \"for\": \"16 bars\", \"notes\": \"...\"}  \"loop\" is how long one round is, \"for\" how long it goes on\n{\"add\": \"row\", \"name\": \"Scene 1\"}  a row of the grid. A clip goes there with \"row\": \"Scene 1\" instead of \"at\" and \"for\", and \"launch\": true plays it too\n{\"add\": \"section\", \"name\": \"Drop\", \"at\": \"33|1\"}  a part of the song. Also \"tempo\", \"signature\" and \"bars\"\n{\"add\": \"player\", \"name\": \"gaps\", \"to\": \"drums/Beat\", \"code\": \"...\"}  code that gives a clip other notes each loop. `to` can also be \"song\" or a setting\n{\"add\": \"sample\", \"name\": \"Chop\", \"render\": [\"bass\"], \"bars\": \"17-18\"}  records those bars, or a clip or row without bars. \"tail\": \"wrap\" to loop. Must be the first step\n{\"add\": \"sample\", \"file\": \"~/break.wav\"}  only one the person asked for, or a number from `find`\n{\"swap\": \"bass/filter\", \"is\": \"gate\"}  puts another there, keeping what fits. Also a track's instrument or \"sound\"\n{\"remove\": \"bass/filter\"}  all but a used sample\n{\"keep\": \"last 8 bars\"}  writes what was just heard into the song\n\nNotes, one a line: start, pitch, length in beats, velocity: \"2|3.5 Ab1 .5 v96\". Never two with the same start and pitch. C4 is middle C. Triplets: \"2|1+1/3 C4 1/3\". Bars count from the clip's start.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -79,7 +79,7 @@
     },
     {
       "name": "cue",
-      "description": "Play the song, stop it, go to another place in it, loop some of its bars, launch clips from the grid, or move a setting live. `do` is a list of these. They all happen at one moment, or none do:\n{\"play\": true}  from where the song is\n{\"play\": \"17|1\"}  from there. While it plays, that's a jump\n{\"stop\": true}  the whole song. Once more cuts what rings too\n{\"loop\": \"bars 17-20\"}  those bars go round, for everyone. If the song is anywhere else then, it jumps to the first.\n{\"launch\": \"bass/Answer\"}  a clip in the grid, round and round.\n{\"launch\": \"Scene 1\"}  all the clips in a row. A track without one goes on as it was\n{\"stop\": \"bass\"}  silences a track until it's launched or given back\n{\"back\": \"bass\"}  a track plays the timeline again\n{\"solo\": \"bass\"}  only that is heard, by everyone. {\"unsolo\": true} ends it\n{\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}  moves a setting, a macro or \"song.tempo\" from where it is now, and leaves it there. It isn't saved in the song.\n{\"start\": \"gaps\"}  a player. \"stop\" ends a player or a ramp\n{\"automation_on\": \"bass/filter.cutoff\"}  a setting that was moved follows its curve again. Also a track, or true for all.\nIf nothing is playing, a launch, ramp or player waits for the music, and the rest happens at once.\n{\"cancel\": 415}  takes back an edit or cue of yours that's still waiting.\nMusic you start is silent until the person has pressed Play, and again after they pause. If the reply says it is, ask them to.",
+      "description": "Play the song, stop it, go to another place in it, loop some of its bars, launch clips from the grid, or move a setting live. `do` is a list of these. They all happen at one moment, or none do:\n{\"play\": true}  from the play marker, which the person sets\n{\"play\": \"17|1\"}  from there. While it plays, that's a jump\n{\"stop\": true}  the whole song\n{\"loop\": \"bars 17-20\"}  those bars go round, for everyone. If the song plays elsewhere, it jumps there. Also \"off\", \"on\" again and \"remove\".\n{\"launch\": \"bass/Answer\"}  a clip in the grid, round and round.\n{\"launch\": \"Scene 1\"}  all the clips in a row. A track without one goes on as it was\n{\"stop\": \"bass\"}  silences a track until it's launched or given back\n{\"back\": \"bass\"}  a track plays the timeline again\n{\"solo\": \"bass\"}  only that is heard, by everyone. {\"unsolo\": true} ends it\n{\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}  moves a setting, a macro or \"song.tempo\" from where it is now, and leaves it there. It isn't saved in the song.\n{\"start\": \"gaps\"}  a player. \"stop\" ends a player or a ramp\n{\"automation_on\": \"bass/filter.cutoff\"}  a setting that was moved follows its curve again. Also a track, or true for all.\nIf nothing is playing, a launch, ramp or player waits for the music, and the rest happens at once.\n{\"cancel\": 415}  takes back an edit or cue of yours that's still waiting.\nThe person hears what you play. The song stops at its end.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -137,7 +137,7 @@
     },
     {
       "name": "find",
-      "description": "Look up the parts sounds are made of (nodes), note tools, which change a clip's notes, this song's recordings (samples), ready-made sounds, and how things are done (help). Kind \"folder\" has the person's own sound files. Search in any words, several at once. An exact name gives all of it: a node's settings with their ranges, or a page of help. Without \"for\" it lists everything.",
+      "description": "Look up the parts sounds are made of (nodes), note tools, which change a clip's notes, this song's recordings (samples), ready-made sounds, saved racks, and how things are done (help). Kind \"folder\" has the person's own sound files. Search in any words, several at once. An exact name gives all of it: a node's settings and ranges, or a page of help. Without \"for\" it lists all.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -170,7 +170,7 @@
     },
     {
       "name": "hear",
-      "description": "Hear the song as numbers: what's playing now, some bars, a row of the grid or one note. For each track and for all together you get loudness, peak, brightness, width and balance, why something is silent, where tracks clash, and which notes start late or make no sound. Over many bars, also how loud each section is. One note also gives its pitch, and how its brightness and loudness move. Whether it sounds good is for the person's ears. Edits that haven't landed yet are in it, once edit has replied.",
+      "description": "Hear the song as numbers: what's playing now, some bars, a row of the grid or one note. For each track and all together: loudness, peak, brightness, width and balance, why something is silent, where tracks clash, and which notes start late or make no sound. Many bars also give each section's loudness, and one note its pitch and how its brightness and loudness move. Whether it sounds good is for the person's ears. Edits that haven't landed yet are in it, once edit has replied.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -187,11 +187,11 @@
             "items": {
               "type": "string"
             },
-            "description": "Tracks, heard together. Without it, the whole mix. Without `bars` also a row or clips of the grid, once round, or one sample, slice by slice: [\"Scene 1\"]"
+            "description": "Tracks, heard together, or with \"main\" the whole mix with only these listed. Without it, all. Without `bars` also a row or clips of the grid, once round, or one sample, slice by slice: [\"Scene 1\"]"
           },
           "bars": {
             "type": "string",
-            "description": "Bars of the song as written, such as \"17-24\". Without it, the next four of what's playing now"
+            "description": "Bars as written, such as \"17-24\". Without it, the next four of what's playing now"
           },
           "aim": {
             "type": "string",
@@ -203,21 +203,21 @@
           },
           "note": {
             "type": "string",
-            "description": "One note through one track, played alone and without automation: pitch, length in beats, velocity, such as \"C2 2 v100\""
+            "description": "One note through one track, alone and without automation: pitch, length in beats, velocity, such as \"C2 2 v100\""
           },
           "steps": {
             "type": "array",
             "items": {
               "type": "object"
             },
-            "description": "As in edit. Measures the song as if they had been made, and changes nothing"
+            "description": "As in edit: measured as if made, and nothing changes"
           }
         }
       }
     },
     {
       "name": "project",
-      "description": "The songs in dawai, and exporting this one as sound files. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`.\nexport: a WAV file of this song, or of `bars`, in the folder Exports in the songs folder.\nstems: the same, but a folder with a file for each track that goes to Master\ncancel: stop an export of yours, by its name in the list\n\n`open`, `new` and `copy` open that song for everyone, and the one before is saved. So use them only if the person asked for it or agreed. Refused while the person listens.\n\nAn export is what the timeline plays, with every edit up to now.",
+      "description": "The songs in dawai. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`.\nversion: keeps how this song is now, for the person to go back to. `name` or none\nexport: a WAV file of this song, or of `bars`\nstems: the same, but a folder with a file for each track that goes to Master\ncancel: stop an export of yours, by its name in the list\nsave rack: a rack of this song, to the browser, for every song. `name` is the rack, such as \"bass/growl\"\n\n`open`, `new` and `copy` open that song for everyone, and the one before is saved. Refused while the song plays. Use these and `save rack` only if the person asked for it or agreed.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -237,9 +237,11 @@
               "open",
               "new",
               "copy",
+              "version",
               "export",
               "stems",
-              "cancel"
+              "cancel",
+              "save rack"
             ],
             "description": "What to do"
           },
@@ -249,15 +251,15 @@
           },
           "bars": {
             "type": "string",
-            "description": "For `export` and `stems`, such as \"17-24\": cut exactly, so they loop. Without it, the whole song until its last echo is gone"
+            "description": "For `export` and `stems`, such as \"17-24\": cut exactly, so they loop. Without it, the whole song, to its end"
           },
           "as": {
             "type": "string",
-            "description": "For `export` and `stems`: \"24-bit\" (what you get without it), \"16-bit\" or \"32-bit float\". It's at 48 kHz unless \"44.1 kHz\" comes after: \"16-bit 44.1 kHz\""
+            "description": "For `export` and `stems`: \"24-bit\" (the default), \"16-bit\" or \"32-bit float\". At 48 kHz, or add \"44.1 kHz\": \"16-bit 44.1 kHz\""
           },
           "anyway": {
             "type": "boolean",
-            "description": "true opens it although others are here. Only if the person asked for this or agreed"
+            "description": "true opens it although others are here, only if the person agreed"
           }
         }
       }

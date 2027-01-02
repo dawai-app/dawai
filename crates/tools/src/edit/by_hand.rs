@@ -1,7 +1,7 @@
 //! "Turn into a sample" and "Cut into slices": what a person asks that takes a while. Each is the step an agent sends, done
 //! as the person's own edit, so nothing here knows how a recording is made or where its hits are.
 use super::from_file::name_from;
-use super::{Found, Put, Wanted, hits, in_song, put_together, record, slices};
+use super::{Found, Put, Shelf, Wanted, hits, in_song, put_together, record, slices};
 use crate::about::few;
 use crate::hear::written;
 use crate::names::Names;
@@ -127,11 +127,11 @@ fn turn(
     let at = call.dawai.playback().at;
     let bar = call.dawai.stage().time_map().bar_beat(at).bar;
     let ask = Ask::person(By::new(call.by, date, bar));
-    let ready = call.dawai.stage().ready_sounds().clone();
+    let shelf = Shelf::of(call);
     let steps = std::slice::from_ref(&step);
     let by = call.name.to_string();
     let put = in_song(call, |song| {
-        put_together(song, steps, &found, &ready, (&by, false))
+        put_together(song, steps, &found, &shelf, (&by, false))
     });
     let whole = match put? {
         Put::Whole(whole) => whole,
@@ -141,7 +141,9 @@ fn turn(
         Put::Wants(Wanted::Hits(wanted)) => {
             return hits::look_for(call, found, wanted, 1, &ask).map(Turn::Waits);
         }
-        Put::Wants(Wanted::Files(_)) => unreachable!("the step brings no file in"),
+        Put::Wants(Wanted::Files(_) | Wanted::Rack(_) | Wanted::Old(_)) => {
+            unreachable!("the step brings nothing in")
+        }
     };
     let new: Vec<&BroughtIn> = found.iter().flat_map(Found::new).collect();
     let made = whole.steps.iter().find_map(|step| match step {

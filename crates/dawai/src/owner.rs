@@ -14,10 +14,10 @@ use tools::Bell;
 const GONE: &str = "the song can't be changed any more, because of a fault in dawai";
 const FAULT: Fault = Fault {
     wrong: GONE,
-    fix: "Any music goes on until you silence it or quit dawai. Then open dawai again",
+    fix: "Any music goes on until you stop it or quit dawai. Then open dawai again",
     quiet: false,
 };
-/// And once a person has silenced it.
+/// And once a person has stopped it.
 const QUIET: Fault = Fault {
     wrong: GONE,
     fix: "It's quiet now. Quit dawai and open it again",
@@ -25,7 +25,7 @@ const QUIET: Fault = Fault {
 };
 /// The answer if that went wrong too.
 const STILL: Fault = Fault {
-    wrong: "dawai couldn't silence it, because of another fault",
+    wrong: "dawai couldn't stop it, because of another fault",
     fix: "Quit dawai to stop it",
     quiet: false,
 };
@@ -141,6 +141,11 @@ impl Owner {
         ask(&self.ask, job)
     }
 
+    /// To ask the same, without keeping the song open.
+    pub(crate) fn back(&self) -> Back {
+        Back(Arc::downgrade(&self.ask))
+    }
+
     /// It rings for each new change in the song.
     pub fn bell(&self) -> Bell {
         self.bell.clone()
@@ -150,14 +155,8 @@ impl Owner {
         self.cut.get()?.as_ref()
     }
 
-    /// Passes on what a window says, and doesn't wait. The emergency stop is heard at once, even if the song's thread is busy or
-    /// hangs. That thread still gets it, so the song stands still too.
+    /// Passes on what a window says, and doesn't wait.
     pub fn window(&self, heard: Heard) {
-        if heard.is_emergency()
-            && let Some(cut) = self.cut()
-        {
-            cut.now();
-        }
         let _ = self.ask.send(Work::Window(heard)); // without the thread, dawai is stopping
     }
 
@@ -210,6 +209,12 @@ fn ask<T: Send + 'static>(
 pub(crate) struct Back(Weak<Sender<Work>>);
 
 impl Back {
+    /// Nobody has a song.
+    #[cfg(test)]
+    pub(crate) fn to_nobody() -> Back {
+        Back(Weak::new())
+    }
+
     /// As [`Owner::ask`].
     pub fn ask<T: Send + 'static>(
         &self,
@@ -234,7 +239,8 @@ fn keep(
     back: &Back,
 ) {
     let mut more = true;
-    let mut saving = (song.saving(), song.troubles());
+    let how = |song: &OpenSong| (song.saving(), song.troubles(), song.versions_edition());
+    let mut saving = how(song);
     let mut told_where = Instant::now();
     let mut looked_who = Instant::now();
     let long = |song: &OpenSong, windows: &Windows| {
@@ -243,9 +249,11 @@ fn keep(
             || song.is_drawing()
             || windows.may_ring()
             || windows.owes_places()
-            || windows.wait_for_the_disk();
+            || windows.wait_for_the_disk()
+            || (windows.is_anyone_there() && song.versions_are_behind());
         match wakes {
             true => WAKES,
+            false if windows.may_swing() => Windows::EVERY,
             // None of these needs anything of the song. Only the windows want to know how far it is.
             false if windows.watch_far() || windows.owes_loading() => Windows::WATCHES,
             false => LOOKS,
@@ -259,11 +267,7 @@ fn keep(
             None => {}
             Some(Work::Job(job)) => job(song),
             Some(Work::Window(heard)) => {
-                let was_cut = heard.is_emergency();
                 windows.heard(heard, song);
-                if was_cut {
-                    song.follows_a_cut();
-                }
                 song.has_window(windows.is_anyone_there());
                 for asked in windows.wants_songs() {
                     for_a_person::begin(asked, song, back.clone());
@@ -276,6 +280,7 @@ fn keep(
         news |= song.writes_what_is_recorded();
         news |= song.looks_how_busy(Instant::now());
         news |= song.looks_what_failed();
+        news |= windows.does_what_was_measured(song);
         if looked_who.elapsed() >= LOOKS {
             looked_who = Instant::now();
             news |= song.looks_who_is_here(looked_who);
@@ -285,7 +290,7 @@ fn keep(
         // for the windows: with many edits waiting, that takes a while.
         song.save_soon();
         song.read_soon();
-        let before = std::mem::replace(&mut saving, (song.saving(), song.troubles()));
+        let before = std::mem::replace(&mut saving, how(song));
         news |= saving != before;
         if news {
             windows.look(song);
@@ -301,6 +306,7 @@ fn keep(
             || told_where.elapsed() >= Windows::EVERY;
         // After a pause something can still ring, and a jump or an edit can put a setting elsewhere.
         let changes = song.stage().is_playing() || windows.may_ring() || windows.owes_places();
+        let changes = changes || windows.may_swing();
         if is_time && windows.want_places() && changes {
             windows.tell_place(song);
             told_where = Instant::now();
@@ -337,8 +343,7 @@ fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), Str
 }
 
 /// Nobody is left waiting for an answer. A job that's dropped tells whoever asked for it. Nothing is saved here any more,
-/// and nobody looks at the song. A person can still stop what plays, with Pause too, because that's what they press first.
-/// `cut` does it. The first fault can have come from there, so another is caught.
+/// and nobody looks at the song. A person can still stop what plays and rings: nothing can be turned down any more. `cut` does it. The first fault can have come from there, so another is caught.
 fn after_a_fault(
     song: &mut OpenSong,
     windows: &mut Windows,
@@ -417,10 +422,10 @@ mod tests {
         assert_eq!(window.hears("fault"), example);
         let ask = window.asks(json!({"is": "play"}));
         assert_eq!(window.hears("refused")["ask"], ask);
-        // Silencing is all that's still done, and from then on everyone hears that it's quiet.
+        // Pausing is all that's still done, and from then on everyone hears that it's quiet.
         let example = include_str!("../../link/messages/dawai-fault-quiet.json");
         let example: serde_json::Value = serde_json::from_str(example).unwrap();
-        let ask = window.asks(json!({"is": "silence"}));
+        let ask = window.asks(json!({"is": "pause"}));
         assert_eq!(window.hears("answer")["ask"], ask);
         assert_eq!(window.hears("fault"), example);
         let ask = window.asks(json!({"is": "pause"}));
@@ -436,7 +441,7 @@ mod tests {
     }
 
     #[test]
-    fn a_second_fault_while_silencing_is_said_and_everyone_is_still_answered() {
+    fn a_second_fault_while_stopping_is_said_and_everyone_is_still_answered() {
         let (ask, asked) = channel::<Work>();
         let thread = thread::spawn(move || {
             let mut song = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
@@ -455,8 +460,8 @@ mod tests {
         window.say(&json!({"is": "hello", "version": 1, "secret": "secret"}));
         window.hears("hello");
         window.hears("fault");
-        for is in ["silence", "pause", "silence"] {
-            let ask = window.asks(json!({ "is": is }));
+        for _ in 0..3 {
+            let ask = window.asks(json!({"is": "pause"}));
             let refused = window.hears("refused");
             assert_eq!(refused["ask"], ask);
             assert_eq!(refused["fix"], STILL.fix);

@@ -14,10 +14,11 @@ import { Imports } from "./imports.ts";
 import { REAL, type Dawai, type Known } from "./dawai.ts";
 import { Folders } from "./folders.ts";
 import { attend } from "./here.ts";
+import { watching } from "./watching.ts";
 import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, SOMEONE, peopleOf, Shapes, handsOf, movedTempoOf, songOf, rowNames, type More } from "./now.ts";
 import { rampsOf } from "./ramps.ts";
-import { useRinging } from "./ringing.ts";
-import { exportsOf } from "./exports.ts";
+import type { PickFor } from "./messages.ts";
+import { ExportFolder, exportsOf } from "./exports.ts";
 import { measurementsOf } from "./measuring.ts";
 import { RackAdds, savedRacksOf, savesRacks } from "./saved-racks.ts";
 import { launchedAt } from "./plays.ts";
@@ -36,26 +37,26 @@ const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, 
 
 /** `stuck`: dawai ended before it had a song, and why, or it ended by itself later. `onAgain` starts it again, and `onFirst` with First song.
  *  All three are for whoever hands out this window to know. */
-export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick, as: Shown = Window }: { pick?: () => Promise<Picking>; // the Mac's own dialog, in the Mac app only
+export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick, as: Shown = Window }: { pick?: (what: PickFor) => Promise<Picking>; // the Mac's own dialog, in the Mac app only
  as?: typeof Window; dawai: Dawai; quit?: string; stuck?: Stuck | Ended; onAgain?: () => void; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known, stuck = ended === "ended" ? undefined : ended;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const [more, setMore] = useState<ReadonlyMap<string, More>>(new Map()); // what a refused Cancel or Undo is about
-  // The newest is last, but what rings goes above "stopped the music".
-  const say = useCallback((m: Said) => setSaid((all) => {
-    const rest = all.filter((o) => o.id !== m.id), at = m.id === "ringing" ? rest.findIndex((o) => o.id === "stopped") : -1;
-    return at < 0 ? [...rest, m] : rest.toSpliced(at, 0, m);
-  }), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
+  // The newest is last.
+  const say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
   // A notice about one change goes once that's undone, however it was. It watches dawai itself, so no change is missed.
   useEffect(() => dawai.watch(() => {
     const undone = dawai.known().last?.undoes;
     if (undone?.length) setSaid((all) => (all.some((m) => undone.includes(m.change!)) ? all.filter((m) => !undone.includes(m.change!)) : all));
   }), [dawai]);
   useEffect(() => attend(dawai), [dawai]);
+  useEffect(() => watching(dawai), [dawai]);
   const gesture = useGesture(dawai);
   const copied = useRef<Copying>(undefined), copies = useCallback((copy?: Copying) => { copied.current = copy; }, []);
+  const [saveIn] = useState(() => pick && new ExportFolder(dawai, () => pick("exports")));
+  useEffect(() => saveIn?.attend(), [saveIn]);
   const act = useMemo(() => acting(dawai, {
-    say, unsay, quit, startAgain: onAgain, ready, copies, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
+    saveIn, say, unsay, quit, startAgain: onAgain, ready, copies, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     panelOpen: () => !!document.querySelector(".times-panel:popover-open, :popover-open > .times-panel"),
     refuse: (row, why, about) => {
       setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; });
@@ -73,18 +74,17 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
   const allButPeople = useMemo(() => {
-    const all = { ...songOf(known, coming, refused, who, loop, more, marks, rowNames(dawai)), hands, exports: exportsOf(known), measuring: measurementsOf(known), savedRacks: savedRacksOf(known.takes, known.racks), ...(known.louder && { limiter: { box: known.louder.set, push: known.louder.field.replace(/^set\./, "") } }), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running, music?.macros) }) };
+    const all = { ...songOf(known, coming, refused, who, loop, more, marks, rowNames(dawai)), playMarker: known.playMarker?.at, endComing: known.endWaits, hands, exports: exportsOf(known), measuring: measurementsOf(known), savedRacks: savedRacksOf(known.takes, known.racks), ...(known.louder && { limiter: { box: known.louder.set, push: known.louder.field.replace(/^set\./, "") } }), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running, music?.macros) }) };
     const by = aboutBy(known.happened), person = by && who.get(by);
     if (person) Object.assign(all, { aboutBy: person });
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
-  }, [music, coming, refused, more, who, marks, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, known.measuring, known.louder, known.racks, known.songs, known.run, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players, !known.recording]);
-  const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet }), [allButPeople, here, justSet]); // each call of an agent's changes only `people`
-  const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
+  }, [music, coming, refused, more, who, marks, known.happened, known.history, known.looped, known.turnedOn, known.beside, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, known.measuring, known.louder, known.racks, known.songs, known.run, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players, !known.recording, known.endWaits, known.playMarker]);
+  const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet, yourName: known.yourName }), [allButPeople, here, justSet, known.yourName]); // each call of an agent's changes only `people`
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
   newest.current = known;
   const now = useMemo<Now>(() => ({
-    playing: playback.playing, silent, agentsHeard: !!playback.would_be_heard, beat: dawai.beat,
+    playing: playback.playing, beat: dawai.beat,
     clipAt: (t, c) => {
       if (typeof t.launched === "number" && clipIn(t, t.launched) === c) return launchedAt(newest.current.plays, t.id, c, dawai);
       const p = placedAt(t, dawai.beat());
@@ -96,7 +96,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
     peaks: (track) => known.peaks[track],
     loudness: dawai.loudness,
     tempo: dawai.tempo,
-  }), [dawai, playback.playing, playback.would_be_heard, silent, level, known.peaks]);
+  }), [dawai, playback.playing, level, known.peaks]);
 
   const names = useCallback((m: Mover) => {
     const { bars, music } = newest.current, by = m.by === undefined ? undefined : who.get(m.by);
@@ -142,11 +142,10 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   useBusy(known, setSaid);
   const failedClosed = useFailed(dawai, act, setSaid);
   useHeardLater(known, who, say, unsay);
-  useSilent(known, silent, say, unsay);
-  useStopped(known, who, act, say, unsay);
-  useRinging(dawai, known, act, say, unsay);
+  useMusic(known, say, unsay);
+  const aloud = useEnded(known);
   const over = known.state === "on" || known.state === "stopped" || !!known.fault?.quiet;
-  useEffect(() => { if (over) unsay("not silenced"); }, [over]); // it is quiet, or it can be asked again
+  useEffect(() => { if (over) unsay("not stopped"); }, [over]); // it is quiet, or it can be asked again
   useArrivals(known, say);
   useLostSolo(dawai, known, say, unsay);
   useLooped(known, who, act, say, unsay);
@@ -164,7 +163,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   if (ended && known.state === "opening") return <><NoDrops /><Stopped again={onAgain} /></>;
   if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Arrivals value={arrives}><Shown key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={(id) => { failedClosed(id); unsay(id); }} importing={importing} folders={folders} rackAdds={rackAdds} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Arrivals></Movers>;
+  return <><p className="unseen" role="status">{aloud}</p><Movers value={names}><Arrivals value={arrives}><Shown key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={(id) => { failedClosed(id); unsay(id); }} importing={importing} folders={folders} rackAdds={rackAdds} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Arrivals></Movers></>;
 }
 
 /** Who last changed the text about the song, or took such a change back, of what this window saw happen. */
@@ -216,10 +215,10 @@ function useRackAdds(dawai: Dawai, known: Known, act: Act) {
 }
 
 /** The folders of sounds that were picked, if dawai has them. */
-function useFolders(dawai: Dawai, known: Known, act: Act, say: (m: Said) => void, unsay: (id: string) => void, pick?: () => Promise<Picking>): FoldersHere | undefined {
+function useFolders(dawai: Dawai, known: Known, act: Act, say: (m: Said) => void, unsay: (id: string) => void, pick?: (what: PickFor) => Promise<Picking>): FoldersHere | undefined {
   const land = useRef(act.addSound);
   land.current = act.addSound;
-  const [folders] = useState(() => new Folders(dawai, REAL, { pick, land: (what, to, instead, row) => land.current(what, to, instead, undefined, row), say: (id, text) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say, unsay })(id, text) }));
+  const [folders] = useState(() => new Folders(dawai, REAL, { pick: pick && (() => pick("browse")), land: (what, to, instead, row) => land.current(what, to, instead, undefined, row), say: (id, text) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say, unsay })(id, text) }));
   const state = useSyncExternalStore(folders.watch, folders.state), takes = known.takes.has("folders");
   useEffect(() => { if (known.songs) folders.moved(); }, [known.songs]);
   return useMemo(() => (takes ? { ...folders.acts(), ...state } : undefined), [folders, state, takes]);
@@ -321,11 +320,11 @@ function useComing(dawai: Dawai, { waiting, music, bars, taken, tempoTaken }: Kn
     const beat = dawai.beat();
     // Where a ramp goes comes with the place, and so does whether it's there.
     const heading = taken.map((t) => (t.does === "ramp" ? `${t.ends > dawai.running()} ${(dawai.mover(t.set, t.field.slice(4)) as { to?: number } | undefined)?.to}` : "")).join();
-    const now = [waiting, who, music?.time, music && barAt(music, beat), bars, begun(bars, dawai.running()), taken, tempoTaken, heading];
+    const now = [waiting, who, music?.time, music && barAt(music, beat), bars, begun(bars ?? [], dawai.running()), taken, tempoTaken, heading];
     if (now.every((x, i) => x === last.current[i])) return;
     last.current = now;
     const file = (name: string) => dawai.song.all("sample").find((s) => s.file === name)?.name ?? name;
-    set(music ? [...rampsOf(dawai, { taken, tempoTaken }, who, music, beat, dawai.running(), bars), ...comingOf(waiting, who, music, beat, dawai.running(), bars, file)] : []);
+    set(music ? [...rampsOf(dawai, { taken, tempoTaken }, who, music, beat, dawai.running(), bars ?? []), ...comingOf(waiting, who, music, beat, dawai.running(), bars, file)] : []);
   });
   return coming;
 }
@@ -342,23 +341,30 @@ function useJustChanged(read: () => ReadonlyMap<string, Lately>, { lately }: Kno
   return just;
 }
 
-/** Says so once each time an agent's Play begins with the sound off. `who`: the agent, while it's so. */
-function useSilent({ state }: Known, who: string | undefined, say: (m: Said) => void, unsay: (id: string) => void) {
-  const name = useRef(who);
-  name.current = who;
-  const on = who !== undefined, there = state === "on";
-  useEffect(() => { if (on) say({ id: "silent", text: `${name.current} pressed Play. You won’t hear it until you press “Unmute”.` }); else unsay("silent"); }, [on]);
-  useEffect(() => { if (!there) unsay("silent"); }, [there]); // there's no button to press then
+/** Says which agent started or stopped the music, when that has just happened to this song. How it is when the song opens, or the
+ *  connection is back, is only where it begins from. */
+function useMusic({ state, songs, playback, people, you }: Known, say: (m: Said) => void, unsay: (id: string) => void) {
+  const { playing, by, stopped_by } = playback, there = state === "on", last = useRef<{ songs: number; playing: boolean }>(undefined);
+  useEffect(() => {
+    const before = last.current;
+    last.current = there ? { songs, playing } : undefined;
+    if (before && there && before.songs === songs && before.playing === playing) return;
+    const id = playing ? by : stopped_by, who = people.find((p) => p.id === id);
+    if (!before || !there || before.songs !== songs || !id || id === you || who?.person) return unsay("music");
+    say({ id: "music", text: `${who?.name ?? "An agent"} ${playing ? "started" : "stopped"} the music.` });
+  }, [there, songs, playing]);
 }
 
-/** Says so while nothing plays and an agent can start it again with sound. It stays until that's over, or it's answered. */
-function useStopped({ state, playback }: Known, who: ReadonlyMap<string, Person>, act: Act, say: (m: Said) => void, unsay: (id: string) => void) {
-  const on = !!playback.would_be_heard, there = state === "on", by = useRef<string>(undefined);
-  by.current = who.get(playback.stopped_by ?? "")?.name;
+/** What's read aloud when the song has just come to its end. Nobody is shown anything: that's what they expect. */
+function useEnded({ state, songs, playback }: Known) {
+  const { playing, stopped } = playback, there = state === "on", last = useRef<{ songs: number; playing: boolean }>(undefined), [aloud, setAloud] = useState("");
   useEffect(() => {
-    if (!on || !there) return unsay("stopped"); // while the connection is broken nobody would hear of "Stay quiet"
-    say({ id: "stopped", stays: true, text: `${by.current ?? "An agent"} stopped the music. If an agent starts it again, you’ll hear it.`, actions: [{ name: "Stay quiet", onPress: () => { unsay("stopped"); act.stayQuiet(); } }] });
-  }, [on, there]);
+    const before = last.current;
+    if (!there) return void (last.current = undefined);
+    last.current = { songs, playing };
+    setAloud(before?.songs === songs && before.playing && stopped ? "The song has ended." : "");
+  }, [there, songs, playing]);
+  return aloud;
 }
 
 /** The first change after each press of Play says that it's heard later. The rest only have the button in the top bar. */
@@ -371,6 +377,6 @@ function useHeardLater({ state, playback, last }: Known, who: ReadonlyMap<string
     if (!owed.current || !playing || !unheard || !last || last.edit === heard.current) return;
     owed.current = false;
     const by = who.get(last.who), whose = !by || by.shape === 0 ? "this" : `${by.name}’s change`;
-    say({ id: "heard later", text: `You’ll hear ${whose} after you pause and press Play again.` });
+    say({ id: "heard later", text: `You’ll hear ${whose} after you stop and press Play again.` });
   }, [playing, unheard, last]);
 }

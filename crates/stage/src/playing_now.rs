@@ -4,7 +4,7 @@
 //! **It counts as a player does that begins with the run-in:** its ticks are running ones, and the first is 0. So what's launched
 //! stays in step, and some bars that go round come as often as they do.
 use crate::Stage;
-use song::{Id, Records};
+use song::{Id, Records, Who};
 use time::{Course, Line, Ticks, TimeMap};
 use translator::{IsSet, Performed};
 
@@ -110,6 +110,16 @@ impl Stage {
     /// What's playing now, for its next four bars, from the next bar line on or from this one. If nothing plays it's what Play would
     /// give. `song` is the copy that's to be played: it can have edits that don't sound yet, but no cue that still waits counts.
     pub fn playing_now(&self, song: &Records) -> PlayingNow {
+        if !self.is_playing() {
+            let mut plays = self.clone();
+            plays.clock.goes_to(self.play_begins_at());
+            plays.begins_clips_anew(&Who::new(Who::ANY_PERSON));
+            return plays.plays_next(song);
+        }
+        self.plays_next(song)
+    }
+
+    fn plays_next(&self, song: &Records) -> PlayingNow {
         let map = crate::time_map(song);
         let mut clock = self.clock.clone();
         if *clock.map() != map {

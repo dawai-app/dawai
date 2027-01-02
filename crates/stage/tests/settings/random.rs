@@ -242,7 +242,7 @@ impl Session {
             if self
                 .stage
                 .course()
-                .round()
+                .goes_round()
                 .is_some_and(|round| landed.at.song == round.0)
             {
                 *self.counts.entry("landing as bars come round").or_default() += 1;
@@ -439,7 +439,7 @@ fn session(seed: u64, counts: &mut BTreeMap<&'static str, usize>) {
         session.does_something();
         let samples = session.dice.whole(1, 200_000);
         session.goes_on(samples);
-        if session.stage.course().round().is_some() && session.way.is_some() {
+        if session.stage.course().goes_round().is_some() && session.way.is_some() {
             *session
                 .counts
                 .entry("a line while bars go round")

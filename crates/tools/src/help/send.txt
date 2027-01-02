@@ -6,6 +6,8 @@ also: several tracks one through bus parallel shared route
 {"connect": "bass", "to": "space", "by": "-12 dB"}
 {"connect": "drums", "to": "space", "by": "-20 dB"}
 
+The shared track can be made first, with only its effects, and sent to in later edits.
+
 How much is sent is then a level of its own:
 
 {"set": {"bass/space.level": "-18 dB"}}

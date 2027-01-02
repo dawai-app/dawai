@@ -73,7 +73,7 @@ export function LoudnessPanel({ at, from, to, children }: { at: RefObject<HTMLDi
 /** What the panel says while Master is marked. "Clear" takes the mark here and on Master's level. */
 export function ClippedNote({ onSeen }: { onSeen?: () => void }) {
   return (<div className="over-said">
-    <p>Master has been over 0 dB, so the loudest moments may crackle. Turn down Master, or the loudest tracks, in Clips.</p>
+    <p>Master has been over 0 dB, so the loudest moments may crackle. Turn down Master, or the loudest tracks.</p>
     <span><Button onPress={() => {
       document.querySelector<HTMLElement>(".loudness-panel select")?.focus(); // the button goes, so the keyboard goes on
       onSeen?.();

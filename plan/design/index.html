@@ -192,11 +192,16 @@ input { user-select: text; -webkit-user-select: text; }
 .bt { display: flex; gap: 6px; padding: 10px 10px 6px; }
 .find { flex: 1; min-width: 0; min-height: 28px; padding: 0 9px; background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); }
 .find::placeholder { color: var(--dim); opacity: 1; }
-.cats { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 8px 6px; }
-.cats button { min-height: 24px; padding: 0 7px; font-size: 12px; color: var(--dim); background: var(--well); }
+.cats { display: flex; gap: 2px; padding: 0 8px 6px; }
+.cats button { flex: 1; min-height: 28px; color: var(--dim); }
 .cats button[aria-pressed="true"] { background: var(--lifted); color: var(--ink); }
 .its { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 8px; }
 .its h3 { display: flex; justify-content: space-between; align-items: center; padding: 8px 2px 3px; }
+.fh button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; text-align: left; font: inherit; }
+.fh .icon { width: 15px; height: 15px; color: var(--dim); }
+.fh .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fh .ab { margin-left: auto; color: var(--dim); font-size: 12px; font-weight: 400; }
+.adds { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 2px; }
 .its li { display: flex; flex-wrap: wrap; align-items: center; }
 .its li ul { width: 100%; padding-left: 14px; }
 .it { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 5px; text-align: left; }
@@ -205,7 +210,7 @@ input { user-select: text; -webkit-user-select: text; }
 .it.on { background: var(--lifted); }
 .it .icon { width: 15px; height: 15px; color: var(--dim); }
 .it .nm { flex: 0 1 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; }
-.it .ab { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: 12px; }
+.it .ab { margin-left: auto; flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: 12px; }
 .its .b.s { margin-left: 4px; }
 .pl { border-top: 1px solid var(--line); padding: 8px 10px; display: grid; gap: 4px; font-size: 12px; }
 .plt { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -389,7 +394,6 @@ input { user-select: text; -webkit-user-select: text; }
 .foot .kn { grid-template-columns: 38px 1fr; align-items: center; justify-items: start; text-align: left; gap: 12px; width: 132px; } .foot .kn .fc { width: 38px; height: 38px; } .small .foot .kn { width: 124px; }
 .gmain::after, .gmain::before { content: ""; position: absolute; z-index: 3; pointer-events: none; opacity: 0; } .gmain::after { right: 0; top: 44px; bottom: 0; width: 34px; background: linear-gradient(90deg, transparent, #050b0a); } .gmain::before { left: 0; right: 0; bottom: 0; height: 30px; background: linear-gradient(transparent, #050b0a); } .gmain.more-r::after, .gmain.more-b::before { opacity: 1; }
 .morec { position: sticky; bottom: 0; z-index: 3; flex: none; min-height: 24px; width: 100%; background: var(--lifted); font-size: 12px; font-weight: 620; text-align: center; }
-.low1 .gk .kn { width: 55px; } .low1 .rkk .gk { flex-basis: 56px; } .low1 .gk .nm { font-stretch: 80%; }
 #body { display: flex; flex-direction: column; }
 .pan2 { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--line); }
 .mrowtop { display: flex; align-items: center; height: 54px; padding: 0 12px; gap: 2px; border-bottom: 1px solid var(--line); overflow: hidden; flex: none; }
@@ -576,7 +580,7 @@ const rackFrom = (name) => {
   const [devs, knobs, note = 0] = RACKS[name], boxes = chain(devs); return { id: "x" + ++made, name, rack: true, open: false, note, boxes, knobs: knobs.map(([n, v, ...to]) => ({ n, v, t: Math.round(v * 100) + " %", to: to.map(([b, k]) => [boxes[b].id, k]) })) };
 };
 // What all the drawings share: state, controls, dragging, the keyboard, tooltips and panels.
-const S = { kind: "busy", size: "large", view: "clips", sel: "", tab: "Sound", browser: true, agents: true, cat: "All", find: "", pre: null, play: true, open: null, unfold: {}, folders: { "Drum hits": true }, macro: -1, volume: 0.5, bank: 0, side: "browser", low: "mixer", drawer: true };
+const S = { kind: "busy", size: "large", view: "clips", sel: "", tab: "Sound", browser: true, agents: true, half: "Devices", shut: {}, find: "", pre: null, play: true, open: null, unfold: {}, folders: { "Drum hits": true }, macro: -1, volume: 0.5, bank: 0, side: "browser", low: "mixer", drawer: true };
 let song = busy(), past = [];
 const $ = (q, at = document) => at.querySelector(q), $$ = (q, at = document) => [...at.querySelectorAll(q)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -681,14 +685,19 @@ const next8 = () => `<div class="n8" role="group" aria-label="The next 8 bars">$
 // ——— the browser ———
 const KIND = { sound: ["keys", "instrument"], effect: ["fx", "effect"], chain: ["chain", "effect chain"], sample: ["wave", "recording"] };
 const item = ([n, about, kind, whose]) => `<li><button type="button" class="it${S.pre === n ? " on" : ""}" data-item data-drag="${kind}:${esc(n)}:${esc(n)}" data-do="pre:${esc(n)}" data-f="it:${esc(n)}" aria-label="${esc(n)}, ${KIND[kind][1]}, ${esc(about)}">${icon(KIND[kind][0])}<span class="nm">${esc(n)}</span><span class="ab">${whose ? "Yours · " : ""}${esc(about === "Yours" ? "saved in June" : about)}</span></button>${S.pre === n ? btn("Add", `put:${esc(n)}`, "s", `Add to ${selected().name}|Or drag it to a track.`) : ""}</li>`;
-const CATS = ["All", "Instruments", "Effects", "Racks", "This song", "Folders"];
+const HALVES = ["Devices", "Files"];
 const browser = () => {
-  const q = S.find.trim().toLowerCase(), fits = (i) => !q || i[0].toLowerCase().includes(q) || i[1].toLowerCase().includes(q), group = (n, items) => { const l = items.filter(fits); return l.length ? `<h3>${n}</h3><ul>${l.map(item).join("")}</ul>` : ""; };
-  const lib = LIBRARY.filter(([n]) => S.cat === "All" || S.cat === n).map(([n, l]) => group(n, S.kind === "busy" || n !== "This song" ? l : [])).join("");
-  const own = S.cat === "All" || S.cat === "Folders" ? FOLDERS.map(([n, l]) => { const f = l.filter(fits), open = q ? f.length > 0 : S.folders[n]; return q && !f.length ? "" : `<li class="fo"><button type="button" class="it" data-item data-do="folder:${n}" data-f="folder:${n}" aria-expanded="${!!open}">${icon(open ? "down" : "right")}<span class="nm">${n}</span><span class="ab">${l.length} sounds</span></button>${open ? `<ul>${f.map(item).join("")}</ul>` : ""}</li>`; }).join("") : "";
-  return `<aside class="browser" aria-label="Browser"><div class="bt"><input type="search" class="find" data-f="find" placeholder="Search sounds" aria-label="Search sounds" value="${esc(S.find)}">${LAYOUT.browserExtra ?? ""}</div><div class="cats" role="group" aria-label="Show">${CATS.map((c) => `<button type="button" data-do="cat:${c}" data-f="cat:${c}" aria-pressed="${S.cat === c}">${c}</button>`).join("")}</div><div class="its" data-scroll="its">${lib}${own ? `<h3>Folders ${btn("+ Folder", "pop:folder", "s")}</h3><ul>${own}</ul>` : ""}${lib || own ? "" : `<p class="dim">No matches</p>`}</div>${player()}</aside>`;
+  const q = S.find.trim().toLowerCase(), fits = (i) => !q || i[0].toLowerCase().includes(q) || i[1].toLowerCase().includes(q);
+  // A heading that folds, and under it what it holds. A search shows what fits, whatever is folded.
+  const fold = (id, n, count, body, says = "") => { const open = q || !S.shut[id]; return `<h3 class="fh"><button type="button" data-item data-do="fold:${id}" data-f="fold:${id}" aria-expanded="${!!open}">${q ? "" : icon(open ? "down" : "right")}<span class="nm">${n}</span><span class="ab">${says || (open ? "" : count)}</span></button></h3>${open ? body : ""}`; };
+  const group = (n, items) => { const l = items.filter(fits); return q && !l.length ? "" : fold(n, n, l.length, `<ul>${l.map(item).join("")}</ul>`); };
+  const own = () => { const l = (LIBRARY.find(([n]) => n === "This song")[1]).filter(fits), has = S.kind === "busy" ? l : []; if (q) return has.length ? `<h3>${esc(song.name)}</h3><ul>${has.map(item).join("")}</ul>` : ""; return fold("song", esc(song.name), "", fold("sounds", "Sounds", has.length, `<ul>${has.map(item).join("") || `<li class="dim">No samples in this song yet.</li>`}</ul>`, S.shut.sounds ? "" : "Now"), "Open now"); };
+  const folders = () => { const rows = FOLDERS.map(([n, l]) => { const f = l.filter(fits), open = q ? f.length > 0 : S.folders[n]; return q && !f.length ? "" : `<li class="fo"><button type="button" class="it" data-item data-do="folder:${n}" data-f="folder:${n}" aria-expanded="${!!open}">${icon(open ? "down" : "right")}<span class="nm">${n}</span><span class="ab">${l.length} sounds</span></button>${open ? `<ul>${f.map(item).join("")}</ul>` : ""}</li>`; }).join(""); return q && !rows ? "" : fold("folders", "Folders", FOLDERS.length, `<ul>${rows}</ul>`); };
+  const devices = () => LIBRARY.filter(([n]) => n !== "This song").map(([n, l]) => group(n, l)).join("");
+  const shown = q ? devices() + own() + folders() : S.half === "Devices" ? devices() : own() + folders() + `<p class="adds">${btn("+ Folder…", "pop:folder", "s")} ${btn("Import…", "none", "s", "Import a file|Or drop one from Finder.")}</p>`;
+  return `<aside class="browser" aria-label="Browser"><div class="bt"><input type="search" class="find" data-f="find" placeholder="Search everything" aria-label="Search everything" value="${esc(S.find)}">${LAYOUT.browserExtra ?? ""}</div>${q ? "" : `<div class="cats" role="group" aria-label="Show">${HALVES.map((c) => `<button type="button" data-do="half:${c}" data-f="half:${c}" aria-pressed="${S.half === c}">${c}</button>`).join("")}</div>`}<div class="its" data-scroll="its">${shown || `<p class="dim">No matches</p>`}</div>${player()}</aside>`;
 };
-const player = () => { if (!S.pre) return `<div class="pl dim">Click to preview. Drag to a track.${btn("Import…", "none", "s", "Import a file|Or drop one from Finder.")}</div>`; let s = S.pre.length * 91 + 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; return `<div class="pl" role="group" aria-label="Preview"><div class="plt">${ibtn(S.preplay ? "halt" : "play", S.preplay ? "Stop preview" : "Preview", "preplay")}<b>${esc(S.pre)}</b></div><svg class="wv" viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true">${Array.from({ length: 60 }, (_, i) => { const h = 3 + r() * 21 * (1 - i / 80); return `<rect x="${i * 2}" y="${13 - h / 2}" width="1.2" height="${h}" data-w="${i / 60}"/>`; }).join("")}</svg></div>`; };
+const player = () => { if (!S.pre) return `<div class="pl dim">Click to preview. Drag to a track.</div>`; let s = S.pre.length * 91 + 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; return `<div class="pl" role="group" aria-label="Preview"><div class="plt">${ibtn(S.preplay ? "halt" : "play", S.preplay ? "Stop preview" : "Preview", "preplay")}<b>${esc(S.pre)}</b></div><svg class="wv" viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true">${Array.from({ length: 60 }, (_, i) => { const h = 3 + r() * 21 * (1 - i / 80); return `<rect x="${i * 2}" y="${13 - h / 2}" width="1.2" height="${h}" data-w="${i / 60}"/>`; }).join("")}</svg></div>`; };
 
 // ——— agents, macros and the top bar ———
 const flags = () => S.state === "live" ? `<span class="flags">${btn("Loop 17–20", "none", "s on", "Loop|Bars 17–20.")}${btn("Back to Song", "none", "s", "Back to Song|Launched clips are playing instead of Song.")}${btn("Clear solo", "none", "s", "Clear solo|")}</span>` : S.state === "unsaved" ? `<span class="flags"><button type="button" class="b s bad" data-do="pop:unsaved" data-f="pop:unsaved">Not saved</button></span>` : "";
@@ -770,13 +779,13 @@ const kindOf = (n) => { for (const [, l] of [...LIBRARY, ...FOLDERS]) for (const
 const DO = {
   boxgone(id) { const { t, i, b } = boxOf(id); keepPast(); take(t, i); S.open = null; notice(`${b.name} removed from ${t.name}`); },
   none() { S.open = null; notice("Not part of this drawing. ", false); },
-  play() { S.play = !S.play; }, rec() { S.rec = !S.rec; S.notice = null; }, view(v) { S.view = v; }, sel(id) { S.sel = id; S.box = null; if (LAYOUT.onSel) LAYOUT.onSel(id); }, tab(t) { S.tab = t; }, cat(c) { S.cat = c; },
+  play() { S.play = !S.play; }, rec() { S.rec = !S.rec; S.notice = null; }, view(v) { S.view = v; }, sel(id) { S.sel = id; S.box = null; if (LAYOUT.onSel) LAYOUT.onSel(id); }, tab(t) { S.tab = t; }, half(c) { S.half = c; }, fold(g) { S.shut[g] = !S.shut[g]; },
   openbox(t, b) { S.sel = t; S.box = b; S.tab = "Sound"; if (LAYOUT.onSel) LAYOUT.onSel(t, true); }, folder(n) { S.folders[n] = !S.folders[n]; }, unfold(id) { S.unfold[id] = !S.unfold[id]; },
   pre(n) { S.pre = n; S.preplay = kindOf(n) !== "effect" && kindOf(n) !== "chain"; S.preat = performance.now(); }, preplay() { S.preplay = !S.preplay; S.preat = performance.now(); },
   put(n) { const k = kindOf(n); if (k === "effect" || k === "chain") putOn(k, n, selected().id); else newTrack(k, n); }, puton(id) { S.open = null; const k = kindOf(S.pre); if (id === "main" && k !== "effect" && k !== "chain") notice("Only effects can go on Master.", false); else putOn(k, S.pre, id); },
   go(id) { DO.sel(id); S.goto = id; }, low(n) { S.low = n; S.drawer = true; },
   mapshow(id) { S.open = null; S.sel = rootOf(id).id; S.view = "sound"; S.whole = false; boxOf(id).b.open = true; S.pick = [id]; },
-  add(id) { if (LAYOUT.onAdd) LAYOUT.onAdd(); S.sel = id; S.cat = "Effects"; S.browser = true; S.side = "browser"; S.focus = "find"; }, newtrack() { newTrack(); },
+  add(id) { if (LAYOUT.onAdd) LAYOUT.onAdd(); S.sel = id; S.half = "Devices"; S.browser = true; S.side = "browser"; S.focus = "find"; }, newtrack() { newTrack(); },
   mute(id) { const t = track(id); t.mute = !t.mute; }, solo(id) { const t = track(id); t.solo = !t.solo; }, launch(id, r) { const t = track(id); t.playing = t.playing === +r ? -1 : +r; }, newclip(id, r) { keepPast(); track(id).clips[r] = "New clip"; },
   boxoff(id) { const { b } = boxOf(id); b.off = !b.off; }, pop(id) { S.open = S.open === id ? null : id; }, bars(b) { S.bars = b; }, out(t, to) { track(t).out = to; S.open = null; },
   cancel(i) { const [w] = song.waiting.splice(i, 1); const t = song.tracks.find((t) => t.name === w.track); if (t) t.waits = false; S.open = null; notice(`Cancelled: ${w.track}, ${w.text}.`, false); },
@@ -923,8 +932,8 @@ function start() {
 // its own: it can stand anywhere, folds up to those knobs, and holds devices as a track does.
 S.z = 1; S.pos = {}; S.pick = []; S.map = null;
 let GAP = 22, HEAD = 28, PIC = 42, ROW = 72, COL = 63, low = false;
-/** A low graph: knobs in one row and no pictures, for where there's little height. */
-const measure = () => { low = !!LAYOUT.low?.() && S.z >= 1; GAP = low ? 14 : 22; PIC = low ? 0 : 42; COL = low ? 56 : 63; };
+/** A low graph: less room between devices, for where there's little height. The devices themselves are the same. */
+const measure = () => { low = !!LAYOUT.low?.() && S.z >= 1; GAP = low ? 14 : 22; PIC = 42; COL = 63; };
 
 // ——— the small picture on each device, drawn from its knobs ———
 const PW = 100, PH = 36;
@@ -944,7 +953,7 @@ const PICTURE = {
 const picture = (b) => `<svg class="pic" viewBox="0 0 ${PW} ${PH}" preserveAspectRatio="none" aria-hidden="true"><path d="${(PICTURE[b.name] ?? PICTURE.Drive)(b.knobs.map((k) => k.v).concat(0.5, 0.5, 0.5))}"/></svg>`;
 
 // ——— where everything stands ———
-const colsOf = (b) => Math.min(low ? 4 : 2, Math.max(1, b.knobs.length));
+const colsOf = (b) => Math.min(3, Math.max(1, b.knobs.length));
 const far = (b) => S.z < 1 && !(LAYOUT.peek && S.pick.includes(b.id));
 const sizeOf = (b) => { if (far(b)) return { w: 118, h: 78 }; const c = colsOf(b), rows = Math.ceil(b.knobs.length / c); return { w: b.rack ? 176 : Math.max(134, c * COL + 12), h: HEAD + (b.rack ? 22 : PIC) + rows * ROW + 8 }; };
 /** Lays out a row of devices with what moves them below. Gives back the things to draw and how much room they take. */
@@ -1002,7 +1011,7 @@ function graph(t) {
 }
 const kn3 = (b) => `<div class="kns g" style="grid-template-columns:repeat(${colsOf(b)},1fr)">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}</div>`;
 const gknob = (b, k, i) => `<span class="gk${k.moved ? " mv" : ""}"${k.moved ? ` data-mod="${k.moved}"` : ""}>${knob(`knob:${b.id}:${i}`, k.n, k.v, k.t, "", k.off ? OFFMARK : k.moved ? `<i class="wavem">${icon("wavy")}</i>` : "")}${b.rack ? `<button type="button" class="port dn" data-port="rk:${b.id}:${i}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</span>`;
-const node = (a, t) => { const b = a.b, wait = b.waits ? " waits" : ""; return `<section class="gn dv${b.off ? " dead" : ""}${a.mod ? " mod" : ""}${b.rack ? " rk" : ""}${S.pick.includes(b.id) ? " pick" : ""}${wait}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" ${a.mod ? `data-modbox="${b.id}"` : `data-box="${b.id}"`} aria-label="${esc(b.name)}"><header data-drag="${a.mod ? "mod" : "box"}:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${a.mod ? "" : b.id}">${b.rack ? icon("rack") : ""}${esc(b.name)}</button>${b.rack ? ibtn("right", `Open ${b.name}`, `rack:${b.id}`, "", "tiny") : ""}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${b.rack ? `<p class="inrk">${esc(b.boxes.map((x) => x.name).join(", ") || "Empty")}</p>` : low && !far(b) ? "" : picture(b)}${far(b) ? "" : kn3(b)}${a.mod ? `<button type="button" class="port up" data-port="mod:${b.id}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</section>`; };
+const node = (a, t) => { const b = a.b, wait = b.waits ? " waits" : ""; return `<section class="gn dv${b.off ? " dead" : ""}${a.mod ? " mod" : ""}${b.rack ? " rk" : ""}${S.pick.includes(b.id) ? " pick" : ""}${wait}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" ${a.mod ? `data-modbox="${b.id}"` : `data-box="${b.id}"`} aria-label="${esc(b.name)}"><header data-drag="${a.mod ? "mod" : "box"}:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${a.mod ? "" : b.id}">${b.rack ? icon("rack") : ""}${esc(b.name)}</button>${b.rack ? ibtn("right", `Open ${b.name}`, `rack:${b.id}`, "", "tiny") : ""}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${b.rack ? `<p class="inrk">${esc(b.boxes.map((x) => x.name).join(", ") || "Empty")}</p>` : picture(b)}${far(b) ? "" : kn3(b)}${a.mod ? `<button type="button" class="port up" data-port="mod:${b.id}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</section>`; };
 const rackFrame = (a) => { const b = a.b; return `<section class="gn rkf${S.pick.includes(b.id) ? " pick" : ""}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" data-box="${b.id}" aria-label="Rack ${esc(b.name)}"><header data-drag="box:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${b.id}">${icon("rack")}${esc(b.name)}</button><span class="sp"></span>${ibtn("down", `Fold ${b.name}`, `rack:${b.id}`, "", "tiny")}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${S.z < 1 ? "" : `<div class="rkk">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}${btn("+ Knob", `rackknob:${b.id}`, "s", "Add a knob to this rack|")}</div>`}${b.boxes.length ? "" : `<p class="inrk">Empty. Drop a device here.</p>`}</section>`; };
 
 // ——— the whole song: every track, where it goes, and what feeds what ———
@@ -1067,7 +1076,7 @@ Object.assign(DO, {
   },
   cut(what, id, a, b) { keepPast(); if (what === "cut") modOf(id).to.splice(+a, 1); else boxOf(id).b.knobs[a].to.splice(+b, 1); S.open = null; notice("Disconnected"); },
   uncable(id, i) { keepPast(); const drop1 = (l) => { const j = l.findIndex(([a, b]) => a === id && b === +i); if (j >= 0) l.splice(j, 1); }; for (const t of all()) for (const h of [t, ...t.boxes.filter((b) => b.rack)]) { (h.mods ?? []).forEach((m) => drop1(m.to)); if (h.rack) h.knobs.forEach((k) => k.to && drop1(k.to)); } S.open = null; notice("Disconnected"); },
-  saverack(id) { const { b } = boxOf(id), l = LIBRARY.find(([n]) => n === "Racks")[1], src = b.boxes.some((x) => SOURCES.includes(x.name)); if (!l.some((x) => x[0] === b.name)) l.unshift([b.name, b.boxes.map((x) => x.name).join(", "), src ? "irack" : "chain", "yours"]); SAVED[b.name] = JSON.stringify(b); S.cat = "Racks"; S.browser = true; S.open = null; notice(`${b.name} saved to Racks`, false); },
+  saverack(id) { const { b } = boxOf(id), l = LIBRARY.find(([n]) => n === "Racks")[1], src = b.boxes.some((x) => SOURCES.includes(x.name)); if (!l.some((x) => x[0] === b.name)) l.unshift([b.name, b.boxes.map((x) => x.name).join(", "), src ? "irack" : "chain", "yours"]); SAVED[b.name] = JSON.stringify(b); S.half = "Devices"; delete S.shut.Racks; S.browser = true; S.open = null; notice(`${b.name} saved to Racks`, false); },
   pin(id, i) { const pin = id + ":" + i; keepPast(); S.open = null; if (song.macros.some((m) => m.pin === pin)) { song.macros = song.macros.filter((m) => m.pin !== pin); return notice("Unpinned"); } song.macros.push({ n: "", v: 0, t: "", moves: `${boxOf(id).b.name} on ${rootOf(id).name}`, pin }); notice("Pinned"); },
   sidec(id, to) { keepPast(); const { b } = boxOf(id); if (to) b.side = to; else delete b.side; S.open = null; },
 });

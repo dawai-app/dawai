@@ -7,10 +7,12 @@ import { GotoButtons, type Goto } from "./goto.tsx";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import type { Sides } from "./layout.ts";
 import { aloud, inNumbers, inWords, pressLoop } from "./loop.ts";
+import { awayFrom } from "./marker.ts";
 import { drawn, notYet, type Act, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Songs } from "./songs.tsx";
 import { Shorter, Times } from "./times.tsx";
 import { Volume } from "./volume.tsx";
+import { YourName } from "./yourname.tsx";
 
 /** Where it is, in bars and beats, and the time from the song's start to there by its own tempos. */
 function Position({ song, now }: { song: Song; now: Now }) {
@@ -24,7 +26,7 @@ function Position({ song, now }: { song: Song; now: Now }) {
   });
   return (
     <span className="place" role="timer" aria-label="Position">
-      <span ref={bars} className={"position" + (now.silent === undefined ? "" : " silent")} />
+      <span ref={bars} className="position" />
       <span ref={clock} className="clock" aria-hidden />
       <span ref={said} className="unseen" />
     </span>
@@ -46,7 +48,7 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
   useSteps(bar);
   return (<>
     <header className="topbar" ref={bar}>
-      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Unmute. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Shift Space also silences what rings." })}>{now.silent !== undefined ? "Unmute" : now.playing ? "Pause" : "Play"}</Button>
+      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(!now.playing && awayFrom(song.playMarker, now.beat()) && { title: "Shift Space goes on from where it stopped." })}>{now.playing ? "Stop" : "Play"}</Button>
       {!none && goto && <GotoButtons song={song} now={now} act={act} trouble={trouble} goto={goto} />}
       {!none && <Position song={song} now={now} />}
       {!none && !notYet(act, "record") && <Recording on={!!song.recording} playing={now.playing} off={off} onPress={() => act.record(!song.recording)} />}
@@ -61,11 +63,11 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
       <span className="spacer" />
       {!none && volume && <span className="listening" {...switchedOff(off)}><Volume volume={volume} act={act} /></span>}
-      <Names people={song.people} about={(who) => <About who={who} onConnect={act.connect && song.people.some((p) => p.oldKey && p.name === who.name) ? () => onConnecting(true) : undefined} />} />
+      <Names people={song.people} says={(who) => (who.shape === 0 ? "Your name in songs" : undefined)} about={(who) => <About who={who} name={song.yourName} off={off} save={act.yourName} onConnect={act.connect && song.people.some((p) => p.oldKey && p.name === who.name) ? () => onConnecting(true) : undefined} />} />
       <span className="agent-icons">
         {act.connect && <Connect act={act} people={song.people} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />}
         {!none && <span className="autoback" {...switchedOff(off)}><AllBack off={song.off ?? []} onPress={act.allBack} /></span>}
-        <span className="stop-agents" {...switchedOff(off)}><StopAgents song={song} now={now} act={act} /></span>
+        <span className="stop-agents" {...switchedOff(off)}><StopAgents song={song} act={act} /></span>
       </span>
       {!none && <span className="sides">
         <span className="pins-button"><IconButton icon="macros" label="Pinned" word="Pinned" hint="Pinned: the macros (K)" count={song.macros.length} counted={song.macros.length ? `${song.macros.length} pinned` : undefined} pressed={pinned} onPress={() => onPinned(!pinned)} /></span>
@@ -84,8 +86,8 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
  *  may be fewer, 4 the other words beside icons, 5 the loop's bars, an agent's name beside a solo and some of the song's name;
  *  6 things move closer, 7 the button to the next section, 8 the song's name, 9 the button to the start (their keys still
  *  work), 10 the tempo, unless it's moved. Then, when all sorts of things stand there at once: 11 the solo's words ("Clear
- *  solo" stays), 12 "bpm", 13 "Restart", 14 "To Song" and "To 122", 15 the volume's level, which the speaker then opens,
- *  16 closer still, and the number on Pinned, 17 "3 here" for all the names, 18 less room for a moved tempo, 19 "3". */
+ *  solo" stays), 12 "bpm", with the room a moved tempo kept for it, 13 "Restart", 14 "To Song" and "To 122", 15 the volume's level, which
+ *  the speaker then opens, 16 closer still, and the number on Pinned, 17 "3 here" for all the names, 18 "3", 19 "Ready" for "Ready to record". */
 const STEPS = 19;
 function useSteps(bar: RefObject<HTMLElement | null>) {
   const fit = () => {
@@ -113,12 +115,14 @@ function useSteps(bar: RefObject<HTMLElement | null>) {
   }, []);
 }
 
-/** "Record automation", there only when dawai can. Red means recording, so then the word stays beside the dot. */
+/** "Record automation", there only when dawai can. Red ground means recording: while it's on and the song is stopped it only
+ *  has a red edge. Either way the word stays beside the dot. */
 function Recording({ on, playing, off, onPress }: { on: boolean; playing: boolean; off: boolean; onPress: () => void }) {
   const hint = on ? (playing ? "Press again to stop." : "Press Play to record.") : "Records the knobs you turn.";
+  const words = !on ? "Record automation" : playing ? "Recording" : "Ready to record";
   return (
-    <span className={"record" + (on ? " on" : "")} {...switchedOff(off)}>
-      <IconButton icon="record" tone="record" label={on ? "Recording" : "Record automation"} word={on ? "Recording" : "Record automation"} hint={hint} pressed={on} onPress={onPress} />
+    <span className={"record" + (!on ? "" : playing ? " on" : " on ready")} {...switchedOff(off)}>
+      <IconButton icon="record" tone="record" label={words} word={on && !playing ? <Shorter whole={words} short="Ready" /> : words} hint={hint} pressed={on} onPress={onPress} />
       <span className="unseen" role="status">{on && !playing ? "Press Play to record." : ""}</span>
     </span>
   );
@@ -134,9 +138,9 @@ function AllBack({ off, onPress }: { off: readonly string[]; onPress: () => void
 
 /** Dim while nothing of an agent's is waiting or running. It can still be pressed, and then says that: should something run
  *  that isn't seen here, it's stopped all the same. */
-function StopAgents({ song, now, act }: { song: Song; now: Now; act: Act }) {
+function StopAgents({ song, act }: { song: Song; act: Act }) {
   const agent = (who?: { shape: number }) => !!who && who.shape !== 0;
-  const busy = now.silent !== undefined || !!song.playerWaits?.length || song.coming.some((c) => !c.undone && agent(c.who)) || song.players.some((p) => agent(p.who)) || (!!song.tempoMoved?.ramp && agent(song.tempoMoved.who));
+  const busy = !!song.playerWaits?.length || song.coming.some((c) => !c.undone && agent(c.who)) || song.players.some((p) => agent(p.who)) || (!!song.tempoMoved?.ramp && agent(song.tempoMoved.who));
   return <IconButton icon="stop" label="Stop agents" tone={busy ? undefined : "rest"} hint={busy ? "(⌘.)" : "Nothing is waiting or running (⌘.)"} cannot={notYet(act, "stopAgents")} onPress={act.stopAgents} />;
 }
 /** How many bars Capture begins with. */
@@ -226,14 +230,14 @@ function NotSaved({ saved, quit, asked, onOpen }: { saved: Exclude<Saved, "yes" 
 /** Until changes are heard while the song plays. The notice after the first one has said it aloud. */
 const NotHeard = ({ playing }: { playing: boolean }) => (
   <Popover kind="quiet" button={<Shorter whole="Restart to hear" short="Restart" />} hint="Restart to hear" label="Restart to hear">
-    <p className="says">{playing ? "Some changes were made while the song was playing. You’ll hear them after you pause and press Play again." : "Some changes were made while the song was playing. You’ll hear them when you press Play."}</p>
+    <p className="says">{playing ? "Some changes were made while the song was playing. You’ll hear them after you stop and press Play again." : "Some changes were made while the song was playing. You’ll hear them when you press Play."}</p>
   </Popover>
 );
 
-/** What a name in the top bar opens. */
-/** `onConnect`: it can't reach dawai since you made a new key. */
-function About({ who, onConnect }: { who: Person; onConnect?: () => void }) {
+/** What a name in the top bar opens. `name`: the one that goes with your songs. `onConnect`: it can't reach dawai since you made a new key. */
+function About({ who, name, off, save, onConnect }: { who: Person; name?: string; off: boolean; save: Act["yourName"]; onConnect?: () => void }) {
   if (onConnect) return <><Who who={who} /><span>Can’t reach dawai since you made a new key.</span><Button small onPress={onConnect}>Connect again</Button></>;
-  const now = who.shape === 0 ? "This is you, at this Mac." : { working: "Working now.", here: "Here. It used dawai in the last ten minutes, or has something waiting or running.", quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
+  if (who.shape === 0) return <><Who who={who} />{name !== undefined && <YourName name={name} off={off} save={save} />}</>;
+  const now = { working: "Working now.", here: "Here. It used dawai in the last ten minutes, or has something waiting or running.", quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
   return <><Who who={who} /><span>{now}</span></>;
 }

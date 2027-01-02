@@ -113,21 +113,18 @@ test("the newest bars are offered by name, say what they cost, and are asked for
 test("Hear it asks to go back to the song, then to the bar, then to play, and leaves out what isn't needed", async () => {
   const { pretend, act, said, bass } = await start();
   const asked = () => pretend.heard.splice(0).filter((m) => m.is === "back" || m.is === "jump" || m.is === "play").map(({ ask: _, ...m }) => m);
-  const playing = (is: boolean, silent?: boolean) => { pretend.playback = { ...pretend.playback, playing: is, turn: pretend.playback.turn + 1, ...(silent && { silent }) }; pretend.say({ is: "playback", playback: pretend.playback }); };
+  const playing = (is: boolean) => { pretend.playback = { ...pretend.playback, playing: is, turn: pretend.playback.turn + 1 }; pretend.say({ is: "playback", playback: pretend.playback }); };
   const launched = () => pretend.say({ is: "plays", plays: (pretend.plays = [{ track: bass.track, by: "p1", at: 0, nothing: true }]) });
 
   asked();
   launched();
   assert.equal(await act.hearIt!(56), true);
-  assert.deepEqual(asked(), [{ is: "back", all: true }, { is: "jump", at: 56 }, { is: "play" }]);
+  assert.deepEqual(asked(), [{ is: "back", all: true }, { is: "jump", at: 56 }, { is: "play", going_on: true }]);
 
-  // It plays by now, and every track follows the song: only the jump. With the sound off, Play turns it on.
+  // It plays by now, and every track follows the song: only the jump.
   pretend.say({ is: "plays", plays: (pretend.plays = []) });
   await act.hearIt!(56);
   assert.deepEqual(asked(), [{ is: "jump", at: 56 }]);
-  playing(true, true);
-  await act.hearIt!(56);
-  assert.deepEqual(asked(), [{ is: "jump", at: 56 }, { is: "play" }]);
 
   // Refused, it stops there and says so.
   launched();

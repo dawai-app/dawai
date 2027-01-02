@@ -13,6 +13,8 @@ use crate::{Call, Refusal, Seen, Shown};
 use song::{Change, Id, Kind, Song, Step};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+mod taken_out;
+
 /// A field of a record.
 pub type Read = (Id, String);
 
@@ -29,6 +31,23 @@ const ONE_CHANGE: usize = 150;
 /// The most for the notes of all of them.
 const FOR_THE_NOTES: usize = 1_800;
 
+/// Asked before an edit's steps are read: an agent that hasn't looked can't get the song's names right, so that's said
+/// first.
+pub fn has_looked(call: &mut Call) -> Result<(), Refusal> {
+    let seen = call.dawai.take_seen(call.by).ok_or_else(not_looked)?;
+    call.dawai.keep_seen(call.by, seen);
+    Ok(())
+}
+
+/// An agent gets its name from a look, or makes the song. So one of which nothing is known was here before, or came with
+/// another song.
+fn not_looked() -> Refusal {
+    Refusal::new(
+        "dawai doesn't know what you've seen of this song",
+        "Look at what you want to change, then send this again",
+    )
+}
+
 /// `numbers` are the slices it names by their number: someone may have cut the sample again, and then that's another slice.
 /// `moves` are set only because what has them moves along. `reads` aren't written, but the edit hangs on them.
 pub fn check(
@@ -38,13 +57,7 @@ pub fn check(
     moves: &Moves,
     reads: &[Read],
 ) -> Result<(), Refusal> {
-    // An agent gets its name from a look. So one that hasn't looked was here before, and what it had seen is lost.
-    let mut seen = call.dawai.take_seen(call.by).ok_or_else(|| {
-        Refusal::new(
-            "dawai doesn't know what you've seen of this song",
-            "Look at what you want to change, then send this again",
-        )
-    })?;
+    let mut seen = call.dawai.take_seen(call.by).ok_or_else(not_looked)?;
     let answer = check_with(call, steps, numbers, moves, reads, &mut seen);
     call.dawai.keep_seen(call.by, seen);
     answer
@@ -77,6 +90,7 @@ fn check_with(
     let mut all: Vec<((Id, String), &Change)> = vec![];
     for step in steps {
         match step {
+            // Below, all at once.
             Step::Make { .. } => {}
             Step::Set { id, field, to } => {
                 // Where it is, or nothing that changes at all, of what only moves.
@@ -102,6 +116,10 @@ fn check_with(
             all.extend(change.map(|change| ((sample, field.to_string()), change)));
         }
     }
+    // What it makes brings nothing back, unless someone took that very note or point away.
+    let taken_out = taken_out::find(song, call.by, seen, steps);
+    let gone = taken_out.iter();
+    all.extend(gone.map(|one| ((one.gone, String::new()), one.change)));
     let replaces = who(call, all.iter().map(|(_, change)| *change));
     let mut others: Vec<Numbered> = vec![];
     for one in numbers {
@@ -143,7 +161,9 @@ fn check_with(
         let mut for_notes = FOR_THE_NOTES;
         for (head, change) in heads.into_iter().zip(listed) {
             lines.push(head);
-            for notes in notes_changed::lines(song, &reading.names, change) {
+            let notes = notes_changed::lines(song, &reading.names, change);
+            let points = taken_out::points(reading, &taken_out, change);
+            for notes in notes.into_iter().chain(points) {
                 let length = notes.chars().count();
                 if length <= for_notes {
                     for_notes -= length;
@@ -156,8 +176,11 @@ fn check_with(
             lines.push(format!("  and {more}"));
         }
         let mut things: Vec<Thing> = vec![];
-        for ((id, field), _) in &all {
-            let thing = what_to_show(reading, *id, field);
+        // What's gone can't be shown, so what it was in is.
+        let holders = taken_out.iter().map(|one| (one.holder, ""));
+        let shown = all.iter().map(|((id, field), _)| (*id, field.as_str()));
+        for (id, field) in shown.chain(holders) {
+            let thing = what_to_show(reading, id, field);
             things.extend(thing.filter(|thing| !things.contains(thing)));
         }
         let blocks = things

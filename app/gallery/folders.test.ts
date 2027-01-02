@@ -1,45 +1,55 @@
-// The browser's "Folders", on the window with a program that stands in for dawai.
+// The browser's "Folders", a tree of them, on the window with a program that stands in for dawai.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
-import { answered, pretend, says, type Its } from "./pretending.ts";
+import { answered, half, pretend, says, type Its } from "./pretending.ts";
 import type { PickedFolder } from "../link/messages.ts";
 
 const gallery = theGallery();
 const panel = (page: Page) => page.getByRole("complementary", { name: "Browser" });
-const category = (page: Page, name: string) => panel(page).getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name, exact: true });
-const field = (page: Page) => panel(page).getByRole("searchbox", { name: "Search sounds" });
+const field = (page: Page) => panel(page).getByRole("searchbox", { name: "Search everything" });
 const names = (page: Page) => panel(page).locator(".what .name").allInnerTexts();
+/** The rows of the folders' tree, from the top. */
+const tree = (page: Page) => panel(page).locator("li.tree .name, li[data-depth] .name").allInnerTexts();
+const opens = (page: Page, number: number) => folder(page, number).locator("[aria-expanded]");
+const inner = (page: Page, name: string) => panel(page).locator("li.tree:not(.picked)").filter({ has: page.locator(".name").getByText(name, { exact: true }) }).locator("[aria-expanded]");
+const focused = (page: Page, text: string) => page.waitForFunction((t) => document.activeElement?.querySelector(".name")?.textContent === t, text);
 const row = (page: Page, name: string) => panel(page).locator("li[id^='sound-']").filter({ has: page.locator(".name").getByText(name, { exact: true }) });
 const folder = (page: Page, number: number) => panel(page).locator(`#folder-${number}`);
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
-const added = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).filter((s) => "do" in s && (s.do === "add_sound" || s.do === "add_sample")));
 const ofFolders = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heardOfFolders);
 
-/** The window, with the browser open on "Folders". `mac`: it's the Mac app's. */
-async function open(more = "&mac", show = "Folders") {
+/** The window, with the browser open on "Files". `mac`: it's the Mac app's. */
+async function open(more = "&mac", show: "Devices" | "Files" = "Files") {
   const opened = await gallery.open(`view=Song&pretend=folders${more}`), { page } = opened;
   await page.getByRole("button", { name: "Browser", exact: true }).click();
-  await category(page, show).click();
-  if (show === "Folders") await folder(page, 1).or(panel(page).locator(".none")).first().waitFor();
+  await half(page, show).click();
+  if (show === "Files") await folder(page, 1).or(panel(page).locator(".none:not(.under)")).first().waitFor();
   return opened;
 }
 
 test("the folders have a row each, with what's wrong under the name, and only the Mac app can add one", async () => {
   const { page, faults } = await open();
-  assert.deepEqual(await names(page), ["Drum loops", "Field recordings", "Old disk"]);
-  assert.equal(await folder(page, 1).locator(".count").innerText(), "4 sounds");
-  assert.equal(await folder(page, 2).locator(".count").count(), 0, "not read: not even a number");
+  assert.deepEqual(await tree(page), ["Drum loops", "Field recordings", "Old disk"]);
+  assert.equal(await folder(page, 1).locator(".at-end").innerText(), "4 sounds");
+  assert.equal(await folder(page, 2).locator(".at-end").count(), 0, "not read: not even a number");
   assert.equal(await folder(page, 3).locator(".state").innerText(), "This folder isn’t there now.");
   await folder(page, 3).getByRole("button", { name: "Look again in Old disk" }).waitFor();
   await clean(page);
+  // In a narrow window the button goes under the words.
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await settled(page);
+  const words = (await folder(page, 3).locator(".state").boundingBox())!, again = (await folder(page, 3).getByRole("button", { name: "Look again in Old disk" }).boundingBox())!;
+  assert.ok(again.y >= words.y + words.height, "Look again is under the words");
+  await clean(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await panel(page).getByRole("button", { name: "Add a folder" }).click();
   await folder(page, 4).waitFor();
   assert.equal(await page.locator(".notice", { hasText: "dawai only reads" }).count(), 0, "not the first");
   // Removed by its menu, and said.
-  await folder(page, 4).click({ button: "right" });
+  await opens(page, 4).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove from browser" }).click();
   await says(page, "Removed “Snares” from the browser. Its files are untouched.");
   assert.equal(await folder(page, 4).count(), 0);
@@ -79,45 +89,84 @@ test("a window that isn't the Mac app has no button to add one", async () => {
   const { page, faults } = await open("");
   assert.equal(await panel(page).getByRole("button", { name: "Add a folder" }).count(), 0);
   await pretend(page, (p) => p.picks([]));
-  assert.equal(await panel(page).locator(".none").innerText(), "Folders can be added in the Mac app.");
+  assert.equal(await panel(page).locator(".none:not(.under)").innerText(), "Folders can be added in the Mac app.");
   await clean(page);
   assert.deepEqual(faults, []);
 });
 
-test("an open folder shows its sounds under the folders they lie in, with their lengths, and Esc goes back", async () => {
+test("a folder opens in its place, the folders in it first, and Right, Left and Enter open and fold", async () => {
   const { page, faults } = await open();
-  await folder(page, 1).press("Enter");
+  await opens(page, 1).press("Enter");
   await row(page, "Rain on tin.wav").waitFor();
   await answered(page);
-  assert.deepEqual(await panel(page).locator(".found-in .day").allInnerTexts(), ["Kicks"]);
+  assert.deepEqual(await tree(page), ["Drum loops", "Kicks", "Rain on tin.wav", "Cloud only.wav", "Field recordings", "Old disk"]);
+  assert.equal(await opens(page, 1).getAttribute("aria-expanded"), "true");
+  assert.equal(await inner(page, "Kicks").locator(".at-end").innerText(), "2 sounds");
   assert.equal(await row(page, "Rain on tin.wav").locator(".what .dim").innerText(), "0:04");
   assert.equal(await row(page, "Cloud only.wav").locator(".what .dim").innerText(), "Only online");
   assert.ok((await ofFolders(page)).some((m) => m.is === "open_folder" && m.folder === 1));
   await page.waitForFunction(() => (window as unknown as Its).pretend.heardOfFolders.some((m) => m.is === "on_screen" && m.sounds.includes(11)));
   await clean(page);
-  // Pressing one plays it, by its number.
+  // The one in it opens in turn, and the keyboard goes through it all.
+  await opens(page, 1).focus();
+  await page.keyboard.press("ArrowDown");
+  await focused(page, "Kicks");
+  await page.keyboard.press("ArrowRight");
+  await row(page, "Kick dry.wav").waitFor();
+  await answered(page);
+  assert.equal(await inner(page, "Kicks").locator(".at-end").count(), 0, "open, it says nothing");
+  await page.keyboard.press("ArrowDown");
+  await focused(page, "Kick dry.wav");
+  // Left on a sound goes to its folder, there it folds, and then goes to the folder round it.
+  await page.keyboard.press("ArrowLeft");
+  await focused(page, "Kicks");
+  await page.keyboard.press("ArrowLeft");
+  await row(page, "Kick dry.wav").waitFor({ state: "detached" });
+  await page.keyboard.press("ArrowLeft");
+  await focused(page, "Drum loops");
+  await page.keyboard.press("ArrowLeft");
+  await row(page, "Rain on tin.wav").waitFor({ state: "detached" });
+  assert.deepEqual(await tree(page), ["Drum loops", "Field recordings", "Old disk"]);
+  assert.equal(await opens(page, 1).locator(".at-end").innerText(), "4 sounds");
+  // Pressing one plays it, by its number. One that's only online can't be played or added.
+  await page.keyboard.press("ArrowRight");
   await row(page, "Rain on tin.wav").click();
   await row(page, "Rain on tin.wav").getByText("Playing").waitFor();
   assert.ok(await page.evaluate(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "try_sound" && m.in_folder === 11)));
-  // One that's only online can't be played or added.
   await row(page, "Cloud only.wav").click();
   assert.equal(await row(page, "Cloud only.wav").getByRole("button", { name: "Add Cloud only.wav" }).getAttribute("aria-disabled"), "true");
   assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "try_sound").length), 1);
-  await row(page, "Rain on tin.wav").focus();
-  await page.keyboard.press("Escape");
-  await folder(page, 1).waitFor();
-  await page.waitForFunction(() => document.activeElement?.id === "folder-1");
+  await clean(page);
+  assert.deepEqual(faults, []);
+});
+
+test("what stood open is open again next time, also a folder that wasn't read since dawai started", async () => {
+  const { page, faults } = await open();
+  await opens(page, 2).click();
+  await row(page, "Gulls.wav").waitFor();
+  await page.reload();
+  await page.locator("main").waitFor();
+  if (!(await page.locator(".sounds").count())) await page.getByRole("button", { name: "Browser", exact: true }).click();
+  // The reloaded stand-in says "not read" again, and the browser has it read.
+  await row(page, "Gulls.wav").waitFor();
+  assert.equal(await opens(page, 2).getAttribute("aria-expanded"), "true");
+  assert.equal(await opens(page, 1).getAttribute("aria-expanded"), "false");
   assert.deepEqual(faults, []);
 });
 
 test("Add brings a sound from a folder into the song, and Use puts it on the chosen track", async () => {
   const { page, faults } = await open();
-  await folder(page, 1).click();
+  await opens(page, 1).click();
+  await inner(page, "Kicks").click();
   await row(page, "Kick dry.wav").click();
   await row(page, "Kick dry.wav").getByRole("button", { name: "Add Kick dry.wav" }).click();
   await says(page, "Added the track");
   await answered(page);
-  assert.deepEqual((await added(page)).map((s) => "do" in s && s.do), ["add_sample", "add_sound"]);
+  // One edit: the new track with its name, the sound on it, and then its sample's name.
+  const sent = await page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps] : [])).at(-1));
+  assert.deepEqual(sent!.map((s) => ("do" in s ? s.do : "set")), ["add_track", "add_sample", "add_sound", "set"]);
+  assert.deepEqual([sent![0], sent![3]], [{ do: "add_track", as: "?new", name: "Kick dry" }, { set: "?sample", field: "name", now: "Kick dry sample" }]);
+  await says(page, "Added the track Kick dry.");
   await clean(page);
   await row(page, "Rain on tin.wav").click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Use on / }).click();
@@ -131,11 +180,11 @@ test("Add brings a sound from a folder into the song, and Use puts it on the cho
 });
 
 test("a search finds sounds in the folders that were read, and reads the others when asked", async () => {
-  const { page, faults } = await open("&mac", "All");
+  const { page, faults } = await open("&mac", "Devices");
   await field(page).fill("kick");
   await panel(page).getByText("1 folder isn’t read yet.").waitFor();
   await answered(page);
-  const found = panel(page).getByRole("list", { name: "In your folders" });
+  const found = panel(page).getByRole("list", { name: "Results" }).locator("li[id^='sound-file-']");
   assert.deepEqual(await found.locator(".what .name").allInnerTexts(), ["Kick dry.wav", "Kick with a very long name, played in the kitchen on a biscuit tin.aif"]);
   assert.equal(await found.locator(".what .dim").first().innerText(), "Kicks");
   await clean(page);
@@ -144,23 +193,33 @@ test("a search finds sounds in the folders that were read, and reads the others 
   await panel(page).getByRole("button", { name: "Read it" }).click();
   await row(page, "Gulls.wav").waitFor();
   assert.equal(await panel(page).getByText(/read yet/).count(), 0);
-  await category(page, "Folders").click();
   assert.deepEqual(await names(page), ["Gulls.wav"]);
   await clean(page);
   assert.deepEqual(faults, []);
 });
 
-test("more than 200 come as you scroll, and a search says how many there are", async () => {
+test("of thousands of sounds only the rows in sight are drawn and asked for, and a search says how many there are", async () => {
   const { page, faults } = await open();
-  await pretend(page, (p) => { p.inFolders = Array.from({ length: 450 }, (_, i) => ({ sound: i + 1, folder: 1, name: `Take ${i + 1}.wav` })); });
-  await folder(page, 1).click();
+  await pretend(page, (p) => { p.inFolders = Array.from({ length: 5000 }, (_, i) => ({ sound: i + 1, folder: 1, name: `Take ${i + 1}.wav` })); });
+  await opens(page, 1).click();
   await row(page, "Take 1.wav").waitFor();
   await answered(page);
-  assert.equal(await panel(page).locator("li[id^='sound-']").count(), 200);
-  await row(page, "Take 200.wav").scrollIntoViewIfNeeded();
-  await row(page, "Take 400.wav").waitFor();
+  const drawn = () => panel(page).locator("li[id^='sound-']").count();
+  assert.ok((await drawn()) < 150, `${await drawn()} drawn`);
+  // To the end: the room of those between is there, so the last rows are where they'd be, and only their page is asked for.
+  await page.locator(".browser > .scrolls").evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await row(page, "Take 5000.wav").waitFor();
+  await answered(page);
+  assert.ok((await drawn()) < 150, `${await drawn()} drawn`);
+  const asked = (await ofFolders(page)).flatMap((m) => (m.is === "rows" ? [m.from ?? 0] : []));
+  assert.ok(asked.includes(4800) && asked.every((from) => from === 0 || from >= 4600), `${asked}`);
+  // A search from here starts at the top of its results, and loads no more than is scrolled to.
   await field(page).fill("take");
-  await panel(page).getByText("450 found").waitFor();
+  await panel(page).getByText("5,000 found").waitFor();
+  await answered(page);
+  assert.equal(await drawn(), 200);
+  assert.deepEqual((await ofFolders(page)).flatMap((m) => (m.is === "sounds" ? [m.from] : [])), [undefined], "only its first page");
+  assert.equal(await page.locator(".browser > .scrolls").evaluate((e) => e.scrollTop), 0);
   await clean(page);
   assert.deepEqual(faults, []);
 });

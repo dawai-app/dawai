@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cannotYet } from "./basic.tsx";
 import { hinted } from "../hinted.ts";
 
@@ -17,6 +18,7 @@ const ICONS = {
   instrument: <path d="M2.5 3h11v10h-11zM6.2 3v6M9.8 3v6" />,
   effect: <path d="M2.5 5h11v6h-11z" />,
   folder: <path d="M2 3.8h4l1.5 1.7H14v6.7H2z" />,
+  song: <><path d="M6 12V3.5L13 2v8.5" /><circle cx="4.5" cy="12" r="1.5" /><circle cx="11.5" cy="10.5" r="1.5" /></>,
   sample: <path d="M2 8h1.5M5 5v6M7.5 3v10M10 6v4M12.5 7v2" />,
   rack: <><path d="M2.5 3h11v10h-11zM2.5 6.5h11" /><path d="M5 9.8h1M7.5 9.8h1M10 9.8h1" /></>,
   down: <path d="M4 6l4 4 4-4" />,
@@ -31,7 +33,7 @@ export const Icon = ({ name }: { name: IconName }) => <svg className="icon" view
  *  `word`: beside the icon while there's room. `count`: a number beside it, and `counted`: what a screen reader says of it.
  *  `pressed`: makes it an on/off button, which looks pressed rather than bright. `tone`: `lit` asks to be pressed, `rest` has
  *  nothing to do just now but still answers, and `record` is red while it's on. */
-export function IconButton({ icon, label, hint, word, count, counted, pressed, tone, cannot, onPress }: { icon: IconName; label: string; hint: string; word?: string; count?: number; counted?: string; pressed?: boolean; tone?: "lit" | "rest" | "record"; cannot?: string; onPress: () => void }) {
+export function IconButton({ icon, label, hint, word, count, counted, pressed, tone, cannot, onPress }: { icon: IconName; label: string; hint: string; word?: ReactNode; count?: number; counted?: string; pressed?: boolean; tone?: "lit" | "rest" | "record"; cannot?: string; onPress: () => void }) {
   return (
     <button type="button" className={"button icon-button" + (tone ? ` ${tone}` : "")} aria-label={label} aria-pressed={pressed} {...hinted(hint, label)} {...(counted && { "aria-description": counted })} {...cannotYet(cannot, onPress)}>
       <Icon name={icon} />

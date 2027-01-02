@@ -7,6 +7,7 @@ import type {
   Trouble,
   AboutFile,
   AskOfFolders,
+  Asks,
   HelloFolders,
   HelloSound,
   HelloRack,
@@ -23,6 +24,7 @@ import type {
   NotLoaded,
   Taken,
   TurnedOn,
+  Beside,
   Exporting,
   Failed,
   Fault,
@@ -41,9 +43,11 @@ import type {
   NextBar,
   NodeInfo,
   NoteTool,
+  Older,
   Place,
   PlaceNow,
   Playback,
+  PlayMarker,
   Refused,
   Solo,
   Someone,
@@ -72,8 +76,8 @@ const TAKES = [
   "cancel",
   "stop_agents",
   "play",
+  "play_marker",
   "pause",
-  "silence",
   "jump",
   "save",
   "address",
@@ -106,14 +110,20 @@ const TAKES = [
   "measure",
   "cancel_measure",
   "find",
+  "older",
   "would_keep",
   "keep",
   "keep_notes",
   "file",
   "folders",
+  "folder_rows",
   "racks",
+  "change_racks",
   "chosen",
   "here",
+  "your_name",
+  "swings",
+  "readings",
 ];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
@@ -121,11 +131,15 @@ export class Pretend {
   readonly heard: FromWindow[] = []; // on the first connection
   here = 0; // how often it was told that the person is there, which needs no answer
   readonly chosen: Chose[] = []; // what the person has chosen, which needs no answer
+  watched: readonly string[] = []; // the devices the window has in sight, which needs no answer
   readonly again: HelloAgain[] = []; // on the second
   song: Map<string, Thing>;
   version = 1;
   run = "run 1";
   takes = TAKES;
+  yourName = "Ana";
+  /** Why the name can't be written, if it can't. */
+  nameUnwritten: string | undefined;
   /** It can't be reached. */
   down = false;
   secret = "secret";
@@ -159,7 +173,7 @@ export class Pretend {
   /** What it adds to its answer to `would_keep` and `keep`, such as what was kept. */
   keeping: ((m: Ask) => object) | undefined;
   /** What it answers `stop_agents` with. It ends nothing by itself. */
-  stopping: Stopped = { cancelled: 0, ramps: 0, players: 0, song: false, stays: [] };
+  stopping: Stopped = { cancelled: 0, ramps: 0, players: 0, stays: [] };
   /** Why nobody hears a note that's tried, if so. */
   unheard: Silent | undefined;
   /** After a fault: what it says once it's silenced. */
@@ -170,11 +184,20 @@ export class Pretend {
   waiting: Whole["waiting"] = [];
   plays: Whole["plays"] = [];
   loop: Looping = {};
-  bars: NextBar[] = [];
+  playMarker: PlayMarker = { at: 0 };
+  bars: NextBar[] | undefined;
   /** Also the soloed tracks that have been removed, which don't count until they're back. */
   soloed: Solo["tracks"] = [];
   #soloTold = JSON.stringify({ tracks: [], unheard: [] } satisfies Solo);
   exports: Exporting[] = [];
+  /** The names of the folders that were picked for exports, the first one's number 1. */
+  exportFolders: string[] = [];
+  /** What the dialog for exports does next: a folder of this name is chosen, or it's refused, or cancelled. */
+  dialog: { name: string } | { wrong: string; fix?: string } | { name?: never; wrong?: never } = { name: "Bounces" };
+  pickExports() {
+    const d = this.dialog;
+    return "name" in d && d.name !== undefined ? { folder: this.exportFolders.push(d.name), name: d.name } : (d as { wrong?: string; fix?: string });
+  }
   measured: Measuring | FindingPush | null = null;
   louder: Louder | null = null;
   /** The racks that are saved for every song. */
@@ -182,6 +205,8 @@ export class Pretend {
   /** What the next one that's saved is saved without. */
   savedWithout: SavedWithout[] = [];
   #removedRacks: SavedRack[] = [];
+  /** By the number of each that was replaced: who has its name now, and what that one was called. */
+  #replaced = new Map<number, { saved: number; was: string }>();
   saving: Whole["saving"] = { saving: "never" };
   troubles: Trouble[] = [];
   busy: Busy | null = null;
@@ -198,8 +223,10 @@ export class Pretend {
   notLoaded: NotLoaded[] = []; // the samples that can't be heard. Say a new list as `not_loaded`
   tempoTaken: TempoTaken | null = null;
   turnedOn: TurnedOn[] = [];
+  beside: Beside[] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
   gone: Whole["gone"]; // and of the tracks that are gone, the same
+  older: Older = { happened: [], gone: {}, beside: [] }; // every line that `older` can give, oldest first. Only what a test gives it
   noteTools: readonly NoteTool[] = NOTE_TOOLS;
   sounds = SOUNDS;
   #nodes: readonly NodeInfo[];
@@ -265,6 +292,8 @@ export class Pretend {
   picked: PickedFolder[] = [];
   /** What's in them, in the order it's shown. */
   inFolders: SoundInFolder[] = [];
+  /** For a folder in them that lies in another: that one, by the inner one's number. The others are right in a picked one. */
+  folderIn: Record<number, { id: number; name: string }> = {};
   readonly heardOfFolders: (HelloFolders | AskOfFolders | OnScreen)[] = [];
   #ofFolders: Hears | undefined;
   /** The connection for folders. */
@@ -276,8 +305,19 @@ export class Pretend {
     this.heardOfFolders.push(m);
     if (m.is === "hello") return this.picks(this.picked);
     if (m.is === "on_screen") return;
+    if (m.is === "find_songs" || m.is === "rename_song") return; // it has no songs in folders: the window's part of #2262 brings them
     const at = m.folder === undefined ? undefined : this.picked.find((f) => f.folder === m.folder);
     if (m.folder !== undefined && !at) return this.sayOfFolders({ is: "refused", ask: m.ask, wrong: "That folder isn't in the list any more", fix: "Add it again", why: "not_there" });
+    if (m.is === "rows") {
+      // The folders a sound lies in, the outermost first.
+      const way = (s: SoundInFolder) => { const all = s.in ? [s.in] : []; while (all.length && this.folderIn[all[0]!.id]) all.unshift(this.folderIn[all[0]!.id]!); return all; };
+      const its = this.inFolders.filter((s) => s.folder === m.folder && at!.sounds !== undefined).map((s) => ({ s, way: way(s) }));
+      const below = its.flatMap(({ way }) => (m.in === undefined ? [way[0]] : [way[way.findIndex((f) => f.id === m.in) + 1]].filter(() => way.some((f) => f.id === m.in)))).filter((f) => f !== undefined);
+      if (m.in !== undefined && !its.some(({ way }) => way.some((f) => f.id === m.in))) return this.sayOfFolders({ is: "refused", ask: m.ask, wrong: "That folder isn't there now", fix: "Look again", why: "not_there" });
+      const folders = [...new Map(below.map((f) => [f.id, f])).values()].sort((a, b) => a.name.localeCompare(b.name)).map((f) => ({ inner: f.id, name: f.name, sounds: its.filter(({ way }) => way.some((w) => w.id === f.id)).length }));
+      const all = [...folders, ...its.filter(({ s }) => s.in?.id === m.in).map(({ s }) => s)], from = m.from ?? 0;
+      return this.sayOfFolders({ is: "rows", ask: m.ask, rows: all.slice(from, from + 200), all: all.length });
+    }
     if (m.is === "sounds") {
       const words = (m.for ?? "").toLowerCase().split(/\s+/), asked = at ? [at] : this.picked, read = asked.filter((f) => f.sounds !== undefined).map((f) => f.folder);
       const all = this.inFolders.filter((s) => read.includes(s.folder) && words.every((w) => `${s.name} ${s.in?.name ?? ""}`.toLowerCase().includes(w)));
@@ -323,7 +363,7 @@ export class Pretend {
   /** The mix's loudness, for the next `place`. */
   loud?: number;
   /** On the second connection. */
-  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}, waits?: PlaceNow["waits"]) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running, ...(this.playback.place.tempo !== undefined && { tempo: this.playback.place.tempo }) }, levels, clipped: this.clipped, ...(this.loud !== undefined && { loud: this.loud }), moving, movers, ...(waits && { waits }) } satisfies PlaceNow)); }
+  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}, waits?: PlaceNow["waits"], swings?: PlaceNow["swings"], readings?: PlaceNow["readings"]) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running, ...(this.playback.place.tempo !== undefined && { tempo: this.playback.place.tempo }) }, levels, clipped: this.clipped, ...(this.loud !== undefined && { loud: this.loud }), moving, movers, ...(waits && { waits }), ...(swings && { swings }), ...(readings && { readings }) } satisfies PlaceNow)); }
 
   /** What has the tempo, and what's heard of it. */
   #tempo(taken: TempoTaken | null, heard?: number) {
@@ -338,6 +378,13 @@ export class Pretend {
     const one = { id: this.turnedOn.length + 1, after: this.number, ...what };
     this.turnedOn = [...this.turnedOn, one];
     this.say({ is: "turned_on", turned_on: [one] });
+  }
+
+  /** An agent saved a rack to the browser. The line stays with the song, so it's still there after `restart`. */
+  savesRack(by: string, saved_rack: string, name?: string) {
+    const one = { id: this.beside.length + 1, by, ...(name && { name }), after: this.number, date: Date.now(), saved_rack };
+    this.beside = [...this.beside, one];
+    this.say({ is: "beside", beside: [one] });
   }
 
   /** Which nodes failed and are off now. */
@@ -385,6 +432,7 @@ export class Pretend {
   #hear(m: FromWindow) {
     if (m.is === "here") return void this.here++;
     if (m.is === "chosen") return void this.chosen.push(m);
+    if (m.is === "watches") return void (this.watched = m.nodes); // it says where cables swing only when `place` is given it
     this.heard.push(m);
     if (m.is === "hello") return this.#greet(m);
     this.#until = m.ask;
@@ -410,6 +458,7 @@ export class Pretend {
       waiting,
       plays,
       loop,
+      playMarker,
       solo,
       bars,
       saving,
@@ -428,11 +477,13 @@ export class Pretend {
       is: "whole",
       number,
       recording: this.recording,
+      your_name: this.yourName,
       song: [...this.song.values()],
       people,
       waiting,
       plays,
       loop,
+      play_marker: playMarker,
       solo,
       bars,
       playback,
@@ -445,6 +496,7 @@ export class Pretend {
       taken,
       tempo_taken: tempoTaken,
       turned_on: this.turnedOn,
+      beside: this.beside,
       players: this.players,
       not_loaded: this.notLoaded,
       failed: this.failed,
@@ -471,8 +523,10 @@ export class Pretend {
     if (m.is === "save" && this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
     if (m.is === "songs") return this.say(done({ is: "answer", ask: m.ask, songs: [...this.others, this.called].sort().map((name) => ({ name, ...(name === this.called && { open: true as const }) })) }));
     if (m.is === "export") { // it's taken on, and waits until the test says how it goes
+      const folder = m.folder === undefined ? undefined : this.exportFolders[m.folder - 1];
+      if (m.folder !== undefined && folder === undefined) return this.say(done({ is: "refused", ask: m.ask, wrong: "That folder isn't known any more", fix: "Choose it again", why: "not_there", field: "folder" }));
       const id = 1 + Math.max(0, ...this.exports.map((e) => e.export)), name = m.name ?? this.called;
-      this.exporting([...this.exports, { export: id, name: m.stems ? `${name} stems` : `${name}.wav`, by: "p1", ...(m.bars && { bars: m.bars }), how: "waiting" }]);
+      this.exporting([...this.exports, { export: id, name: m.stems ? `${name} stems` : `${name}.wav`, by: "p1", ...(m.bars && { bars: m.bars }), ...(folder !== undefined && { folder }), how: "waiting" }]);
       return this.say(done({ is: "answer", ask: m.ask, export: id }));
     }
     if (m.is === "cut") { // it finds no hits: these are two made-up places and the start
@@ -531,16 +585,47 @@ export class Pretend {
       if (m.is === "remove_rack") {
         this.#removedRacks.push(...all.filter((r) => r.saved === m.saved));
         this.racksSaved(all.filter((r) => r.saved !== m.saved));
-      } else this.racksSaved([...all, ...this.#removedRacks.filter((r) => r.saved === m.saved)]);
+      } else {
+        const by = this.#replaced.get(m.saved);
+        this.racksSaved([...all.map((r) => (r.saved === by?.saved ? { ...r, name: by.was } : r)), ...this.#removedRacks.filter((r) => r.saved === m.saved)]);
+      }
+      return this.say(done({ is: "answer", ask: m.ask }));
+    }
+    if (m.is === "rename_rack" || m.is === "replace_rack") {
+      const all = this.savedRacks?.how === "read" ? this.savedRacks.racks : [];
+      if (m.is === "rename_rack") {
+        const beside = all.find((r) => r.saved !== m.saved && r.name.toLowerCase() === m.name.toLowerCase());
+        if (beside) return this.say(done({ is: "refused", ask: m.ask, wrong: `“${beside.name}” is taken already`, fix: "Choose another name", field: "name", beside: beside.saved }));
+        this.racksSaved(all.map((r) => (r.saved === m.saved ? { ...r, name: m.name } : r)));
+      } else {
+        const old = all.find((r) => r.saved === m.beside)!;
+        this.#replaced.set(m.beside, { saved: m.saved, was: all.find((r) => r.saved === m.saved)!.name });
+        this.#removedRacks.push(old);
+        this.racksSaved(all.filter((r) => r !== old).map((r) => (r.saved === m.saved ? { ...r, name: old.name } : r)));
+      }
       return this.say(done({ is: "answer", ask: m.ask }));
     }
     if (m.is === "record") {
       this.records(m.set === "on" ? { by: "p1", writing: [] } : null);
       return this.say(done({ is: "answer", ask: m.ask, ...(m.set === "off" && { recorded: [], ...this.wrote }) }));
     }
+    if (m.is === "your_name") {
+      if (this.nameUnwritten) return this.say(done({ is: "refused", ask: m.ask, wrong: this.nameUnwritten }));
+      if (m.name.trim() !== this.yourName) this.say({ is: "your_name", your_name: (this.yourName = m.name.trim()) });
+      return this.say(done({ is: "answer", ask: m.ask }));
+    }
+    if (m.is === "older") return this.say(done({ is: "answer", ask: m.ask, older: this.#older(m) }));
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
     if ((m.is === "new_song" || m.is === "copy_song") && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
+    if (m.is === "open_song" && "song" in m) return this.say(done({ is: "refused", ask: m.ask, wrong: "That song can't be found.", why: "not_there" })); // it has no numbers yet
     if (m.is === "new_song" || m.is === "copy_song" || m.is === "open_song") return this.opens(m.name);
+    // A new name for the song is checked as dawai does. The one it has already is no change.
+    const named = m.is === "edit" ? m.steps.find((s) => "set" in s && s.set === "song" && s.field === "name") as { now: string } | undefined : undefined;
+    if (named) {
+      const to = named.now.trim(), no = !to ? "Give it a name" : this.others.some((o) => o.toLowerCase() === to.toLowerCase()) ? `There's already a song called “${to}” in this folder` : undefined;
+      if (no) return this.say(done({ is: "refused", ask: m.ask, wrong: no, ...(to && { fix: "Give another name" }) }));
+      if (to === this.called) return this.say(done({ is: "answer", ask: m.ask }));
+    }
     // As dawai does, it says nothing of where a hand has what's gone from the song.
     if (m.is === "turn" && m.all.some((to) => this.song.has(to.set))) {
       for (const { set, field, now } of m.all) if (this.song.has(set)) this.moved = [...this.moved.filter((x) => x.set !== set || x.field !== field), { set, field, now, by: "p1", does: "hand", on: true, back: "song" }];
@@ -553,7 +638,9 @@ export class Pretend {
     const back = m.is === "edit" && m.again ? this.#takenBack(m.group) : [];
     const sound = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sound");
     const brought = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sample");
-    if (brought) this.#sample((brought as { file: string }).file, sound as unknown as { sample?: string; to?: string } | undefined);
+    const track = m.is === "edit" ? m.steps.find((s) => "do" in s && s.do === "add_track") as { name?: string } | undefined : undefined;
+    // A sound that goes on a track of the same edit: that's a new track, with the name it's given.
+    if (brought) this.#sample((brought as { file: string }).file, sound ? { ...(sound as unknown as { sample?: string; to?: string }), ...(track && { to: undefined, called: track.name }) } : undefined);
     else if (sound && !("saved" in sound)) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string; instead?: true });
     const clip = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "put_clip");
     if (clip && !this.acts) this.#clip(clip as unknown as { name: string; loop: number; from: number; to: { in: Id; row: string }; notes: { at: number; pitch: number; len: number; vel: number }[] });
@@ -562,7 +649,7 @@ export class Pretend {
     if (sound && "saved" in sound && !this.acts) return this.say(done({ is: "answer", ask: m.ask }));
     // What racks come to is dawai's to work out: unless a test says, it's answered and nothing changes.
     if (m.is === "edit" && !this.acts && m.steps.some((s) => "do" in s && RACKS.includes(s.do))) return this.say(done({ is: "answer", ask: m.ask }));
-    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
+    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back, this.#called(m.steps));
     if (m.is === "edit" || (m.is === "let_go" && !("back" in m))) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : off, ids, m.group, back);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });
@@ -575,10 +662,12 @@ export class Pretend {
       if (change === "already") return this.say(done({ is: "refused", ask: m.ask, wrong: "It's already undone", why: "already_undone" }));
       if (change) { done({ is: "answer", ask: m.ask, number: change.edit }); return this.say({ is: "change", change, answer: { ask: m.ask } }); }
     }
-    if (this.quiet && (m.is === "pause" || m.is === "silence")) return this.say(done({ is: "answer", ask: m.ask }), this.quiet);
-    if (m.is === "play" || m.is === "pause" || m.is === "silence" || m.is === "jump") {
-      const { place, unheard, silent, by, would_be_heard, stopped_by } = this.playback;
-      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by, would_be_heard, stopped_by }) };
+    if (this.quiet && m.is === "pause") return this.say(done({ is: "answer", ask: m.ask }), this.quiet);
+    if (m.is === "play" || m.is === "pause" || m.is === "jump") {
+      const { place, unheard, by, stopped_by, stopped } = this.playback;
+      // Play begins at the play marker, unless it's to go on from where the song stands. What plays goes on as it was.
+      const from = m.is === "jump" ? m.at : m.is === "play" && !m.going_on && !this.playback.playing ? this.playMarker.at : undefined;
+      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: from !== undefined ? { ...place, at: from } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { by, stopped_by, stopped }) };
       this.say({ is: "playback", playback: this.playback });
     }
     // A player: at once, whether it starts or stops.
@@ -616,8 +705,10 @@ export class Pretend {
       this.soloed = m.is === "solo" ? [...rest, { track: m.track, by: "p1" }] : rest;
       this.#tellSolo();
     }
+    if (m.is === "play_marker") this.say({ is: "play_marker", play_marker: (this.playMarker = { at: m.at }) });
     if (m.is === "loop") { // at once, wherever the song is
       const { now } = this.loop, on = "set" in m ? m.set === "on" : true;
+      if ("from" in m) this.say({ is: "play_marker", play_marker: (this.playMarker = { at: m.from }) }); // as dawai does
       this.looping("from" in m ? { now: { from: m.from, to: m.to, on, by: "p1", switched_by: "p1" } } : m.set === "remove" || !now ? {} : { now: { ...now, on, switched_by: "p1" } });
     }
     if (m.is === "cancel" && this.loop.waiting?.number === m.number) this.looping({ now: this.loop.now });
@@ -638,6 +729,12 @@ export class Pretend {
     this.say(done({ is: "answer", ask: m.ask, ...((m.is === "address" || m.is === "new_key") && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, instructions: INSTRUCTIONS, ...(this.newKey && { new_key: true }), ...(this.made !== undefined && { made: this.made }) }), ...((m.is === "would_keep" || m.is === "keep") && this.keeping?.(m)), ...(m.is === "stop_agents" && { stopped: this.stopping }) }));
   }
 
+  /** 200 of those a test gave it. */
+  #older({ before = Infinity, who }: Asks["older"]): Older {
+    const all = this.older.happened.filter(({ change }) => change.edit < before && (who === undefined || change.who === who)), happened = all.slice(-200), more = all.length > 200;
+    const beside = this.older.beside.filter((b) => b.after < before && (!more || b.after >= happened[0]!.change.edit) && (who === undefined || b.by === who));
+    return { happened, gone: this.older.gone, beside, ...(more && { more }) };
+  }
   /** By name only. */
   #find(text: string, kind?: FoundKind): Found[] {
     const named = (is: FoundKind, { id, name }: { id: string; name?: unknown }) => ({ is, id, name: String(name) });
@@ -728,7 +825,7 @@ export class Pretend {
   by(who: string, ...steps: Step[]) { this.say({ is: "change", change: this.#edit(who, steps, {}), tracks: this.about }); }
 
   /** The one action it knows: a track with a box, or a box on the track. */
-  #sound({ sound, sample, to, instead }: { sound?: string; sample?: string; to?: string; instead?: true }) {
+  #sound({ sound, sample, to, instead, called }: { sound?: string; sample?: string; to?: string; instead?: true; called?: string }) {
     const all = [...this.song.values()], name = this.sounds.find((s) => s.id === sound)?.name ?? all.flatMap((t) => (t.id === sample && t.kind === "sample" ? [t.name] : []))[0] ?? "Sound";
     const track = (to ?? `t${this.#ids++}`) as Id, box = `n${this.#ids++}` as Id, mute = all.find((t) => t.kind === "node" && t.in === track && t.is === "mute");
     const wire = (from: Id, into: Id): Thing => ({ id: `w${this.#ids++}` as Id, kind: "cable", from, to: into, into: "sound" });
@@ -740,7 +837,7 @@ export class Pretend {
       return;
     }
     const tracks = all.filter((t) => t.kind === "track"), taken = tracks.filter((t) => t.name === name || t.name.startsWith(`${name} `)).length;
-    const new_: Thing[] = to ? [] : [{ id: track, kind: "track", name: taken ? `${name} ${taken + 1}` : name, colour: 1 + (tracks.length % 12), order: tracks.length + 1 }];
+    const new_: Thing[] = to ? [] : [{ id: track, kind: "track", name: called ?? (taken ? `${name} ${taken + 1}` : name), colour: 1 + (tracks.length % 12), order: tracks.length + 1 }];
     // In place of what makes sound there, with all that's in it or on it, and into what that went into.
     const makes = (is: string) => { const i = this.#nodes.find((n) => n.id === is); return !!i && (i.holds || (i.gives === "sound" && !i.inputs.includes("sound"))); };
     const old = new Set<string>(instead ? all.flatMap((t) => (t.kind === "node" && t.in === track && !t.own && makes(t.is) ? [t.id] : [])) : []);
@@ -795,7 +892,7 @@ export class Pretend {
   records(recording: Whole["recording"]) { this.say({ is: "recording", recording: (this.recording = recording ?? null) as Recording | null }); }
 
   /** A recording of a file that was brought, and with `sound` the track it's put on. */
-  #sample(file: string, sound?: { sample?: string; to?: string }) {
+  #sample(file: string, sound?: { sample?: string; to?: string; called?: string }) {
     const id = `s${this.#ids++}` as Id;
     const made = { id, kind: "sample", name: this.#named, file, rate: 48000, frames: 48000, channels: 2 } as Thing;
     this.#apply({ made });
@@ -808,12 +905,16 @@ export class Pretend {
   says?: string[];
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
   acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
-  #act(ask: number, group?: string, back: Fact[] = []) {
+  /** dawai's own title for an action, where counting what it did would say something else. Looked at before it's done. */
+  #called([step, ...more]: readonly Step[]) {
+    return step && !more.length && "do" in step && step.do === "ungroup" ? `ungrouped ${(this.song.get(step.id as Id) as { name?: string } | undefined)?.name}` : undefined;
+  }
+  #act(ask: number, group?: string, back: Fact[] = [], title?: string) {
     if (!this.acts) throw new Error("the test has to say in `acts` what this action comes to");
     const { did, ids, outcome } = this.acts;
     this.acts = undefined;
     for (const fact of did) this.#apply(fact);
-    const change = this.#log("p1", [...back, ...did], `changed ${did.length} things`, [], this.#group("p1", group)), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
+    const change = this.#log("p1", [...back, ...did], title ?? `changed ${did.length} things`, [], this.#group("p1", group)), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
     this.#sent.push({ is: "answer", number: change.edit, ...answer });
     this.say({ is: "change", change, answer });
   }

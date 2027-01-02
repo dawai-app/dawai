@@ -158,6 +158,24 @@ mod tests {
         }
     }
 
+    /// What agents got wrong by not being told (#2183, #2126, #2156).
+    #[test]
+    fn the_words_say_what_agents_stumbled_on() {
+        let says = |name: &str, words: &str| {
+            let mut all = tools().as_array().unwrap().iter();
+            let tool = all.find(|tool| tool["name"] == name).unwrap();
+            let long = tool["description"].as_str().unwrap();
+            assert!(long.contains(words), "{long}");
+        };
+        says("edit", "Must be the first step\n");
+        let loops = r#"Also "off", "on" again and "remove"."#;
+        says("cue", loops);
+        let mut pages = crate::help::pages();
+        let sections = pages.find(|page| page.name == "add section").unwrap();
+        let taken = r#"It can't be called "Main": that's the final mix."#;
+        assert!(sections.text.contains(taken), "{}", sections.text);
+    }
+
     fn refused(mut fields: Value) -> String {
         let words = json!({"type": "object", "additionalProperties": false, "required": ["say"], "properties": {
             "say": {"type": "string", "description": "Why you do this."},

@@ -88,7 +88,7 @@ fn while_the_song_is_stopped_the_note_is_heard_and_nothing_else_happens() {
     assert!(!open.sounding().is_playing);
     assert_eq!((kept(&open), open.sounding().at), (before, at));
     // The song plays from where it stood.
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     assert!(loudest(&plays(&mut open, SECOND)) > 0.01);
     assert!(open.sounding().at > at);
 }
@@ -97,7 +97,7 @@ fn while_the_song_is_stopped_the_note_is_heard_and_nothing_else_happens() {
 fn while_the_song_plays_it_goes_on_as_it_would_have() {
     let [mut with, mut without] = [open(), open()];
     for each in [&mut with, &mut without] {
-        each.play_aloud().unwrap();
+        each.play().unwrap();
         plays(each, 10_000);
     }
     assert_eq!(presses(&mut with, 1), Ok(None));
@@ -126,7 +126,6 @@ fn a_note_ends_with_its_key_its_window_or_a_pause() {
     for ends in [
         |open: &mut OpenSong| Dawai::lets_go_of_notes(open, 1),
         |open: &mut OpenSong| open.pause().unwrap(),
-        |open: &mut OpenSong| open.silence(),
     ] {
         presses(&mut open, 1).unwrap();
         presses(&mut open, 2).unwrap();
@@ -136,7 +135,7 @@ fn a_note_ends_with_its_key_its_window_or_a_pause() {
     }
 }
 
-/// While stopped, an agent's edit is heard with the next key, though what rings doesn't hear it before that.
+/// While stopped, an agent's edit is heard on a key that's down, and with the next one.
 #[test]
 fn it_goes_through_the_track_as_it_is_now() {
     let mut open = open();
@@ -150,23 +149,14 @@ fn it_goes_through_the_track_as_it_is_now() {
     let down = Step::set(level(&open), "set.level", -40.0);
     open.edit(vec![down], Ask::agent(agent()).at(When::Now))
         .unwrap();
-    assert!(loudest(&plays(&mut open, SECOND)) > before / 2.0);
+    plays(&mut open, SECOND / 20);
+    let same = loudest(&plays(&mut open, SECOND));
+    assert!(same > 0.0 && same < before / 20.0, "{same} and {before}");
     Dawai::let_go_note(&mut open, (1, 1));
     plays(&mut open, ENDS);
     presses(&mut open, 2).unwrap();
     let after = loudest(&plays(&mut open, SECOND));
     assert!(after > 0.0 && after < before / 20.0, "{after} and {before}");
-}
-
-/// The final mix is one, so nobody could hear the note without what the agent plays.
-#[test]
-fn while_the_song_plays_with_its_sound_off_its_refused() {
-    let mut open = open();
-    open.play().unwrap();
-    let why = presses(&mut open, 1).unwrap_err();
-    assert!(why.contains("Unmute"), "{why}");
-    open.play_aloud().unwrap();
-    assert_eq!(presses(&mut open, 1), Ok(None));
 }
 
 #[test]

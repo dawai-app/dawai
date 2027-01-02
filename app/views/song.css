@@ -17,6 +17,10 @@
 .corner-tools > .button:first-child { min-width: 100px; } /* room for "Grid: 1/32 T", so "Whole song" doesn't move when the Grid follows the zoom */
 .ruler-place { position: relative; min-width: 0; }
 .ruler-strip { position: relative; z-index: 1; height: 48px; cursor: pointer; }
+/* The play marker's flag: down to the line under the bar numbers, so that it stands on it and joins its line in the tracks. */
+.ruler-flag { position: absolute; left: 0; right: 0; top: 0; height: 52px; z-index: 2; pointer-events: none; }
+.ruler-flag canvas { position: absolute; inset: 0; }
+.ruler-place:has(.marks-row) .ruler-flag { height: 48px; } /* the changes of tempo and signature are below */
 .sections-drawn, .sections-row { position: absolute; left: 0; right: 0; top: 0; height: 24px; } /* drawn under the ruler's canvas, and taken over it */
 .sections-drawn canvas { position: absolute; inset: 0; }
 .sections-row { z-index: 2; }
@@ -42,6 +46,12 @@
 /* Not on the head itself: a check then can't tell whether the small "A" inside it is readable. */
 .song-track.selected .head .launches::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 24px auto; align-content: center; align-items: center; gap: 2px 8px; }
+.head > :first-child { grid-area: 1 / 1; }
+.head > .more-button { grid-area: 1 / 2; }
+.head > .launches { grid-area: 1 / 3; }
+/* While the ⋯ and the clips' buttons are out of sight (quiet.css), a long name has their room too. It's only as wide as its
+   words, so a click in its middle isn't on the hidden ⋯, which is there once it's pointed at. 78: the least a name ever has. */
+.song-track:not(.selected, :hover, :focus-within) .head:not(:has(.more-button :popover-open, .launches > :is(.playing, .unheard, .waiting))) > .track-name:not([data-selected]) { grid-column: 1 / 4; justify-self: start; min-width: 78px; max-width: 100%; }
 .head .track-name { min-height: 24px; padding: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head .launches { display: flex; gap: 3px; }
 .head .launches .button { min-width: 24px; padding: 0 4px; } /* "…", as small as the clips' buttons */
@@ -82,6 +92,8 @@
 .along-song h3 { font-size: var(--text-body); padding: 4px 0 6px; }
 .row-head { padding-left: 18px; }
 .row-head h3, .row-head .tools { padding-left: 0; }
+/* Below Song only a lane that shows a setting stands in from the edge: "+ Lane" and "Stutter" begin at it, as in Clips. */
+.along-song .row-head:not(:has(.lane-name)) { padding-left: 0; }
 .along-song .lane.auto { height: 96px; }
 .along-song > .pair-row:has(> .fills) { flex: 1; min-height: 80px; } /* all the height there is */
 .point-under { position: fixed; width: 1px; height: 8px; margin-top: -4px; pointer-events: none; }

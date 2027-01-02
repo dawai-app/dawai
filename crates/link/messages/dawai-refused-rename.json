@@ -1,1 +1,1 @@
-{"is": "refused", "ask": 33, "wrong": "There's a Growl already", "fix": "Choose another name", "field": "name", "beside": 3}
+{"is": "refused", "ask": 33, "wrong": "“Growl” is taken already", "fix": "Choose another name", "field": "name", "beside": 3}

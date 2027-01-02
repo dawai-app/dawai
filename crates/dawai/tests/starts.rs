@@ -53,7 +53,7 @@ fn all(place: &Place) -> Vec<PathBuf> {
 
 #[test]
 fn two_run_side_by_side_and_one_stops_and_starts_again() {
-    // Between stopping and starting again, any program on this computer could be given the port that's just been let go.
+    // Between stopping and starting again, any program on this computer could be given a port that's just been let go.
     // That's rare, so three times in a row is a fault of ours.
     let went = (0..3).any(|_| {
         let place = Place::new();
@@ -75,6 +75,10 @@ fn two_run_side_by_side_and_one_stops_and_starts_again() {
         let Ok(mut again) = Dawai::try_start(&place, &again) else {
             return false;
         };
+        // Without the agents' port it starts all the same, and says 0.
+        if again.agents == 0 {
+            return false;
+        }
         assert_eq!((again.agents, again.window), (one.agents, one.window));
         assert!(!others_can_reach(again.agents) && !others_can_reach(again.window));
         assert!(two.is_running());

@@ -16,6 +16,8 @@ pub struct Export {
     pub by_name: String,
     /// The first bar and the last, if only some were asked for.
     pub bars: Option<(i64, i64)>,
+    /// What the folder is called that the person picked for it, never where it is. None if it's `Exports`.
+    pub folder: Option<String>,
     pub apart: Apart,
     pub how: ExportIs,
 }
@@ -86,7 +88,6 @@ pub enum ExportIs {
         silent: Vec<(i64, i64)>,
         /// How many a folder of stems got.
         files: Option<usize>,
-        still_sounding: bool,
         /// What broke on the way.
         broke: Vec<String>,
     },
@@ -108,6 +109,9 @@ fn line(one: &Export, you: &Who) -> Json {
     }
     if let Some(some) = &one.bars {
         line["bars"] = bars(some);
+    }
+    if let Some(folder) = &one.folder {
+        line["folder"] = folder.as_str().into();
     }
     let Apart {
         off,
@@ -131,7 +135,6 @@ fn line(one: &Export, you: &Who) -> Json {
             over,
             silent,
             files,
-            still_sounding,
             broke,
         } => {
             line["seconds"] = (*seconds).into();
@@ -141,9 +144,6 @@ fn line(one: &Export, you: &Who) -> Json {
             }
             if let Some(files) = files {
                 line["files"] = (*files).into();
-            }
-            if *still_sounding {
-                line["still_sounding"] = true.into();
             }
             if !broke.is_empty() {
                 line["broke"] = broke.clone().into();

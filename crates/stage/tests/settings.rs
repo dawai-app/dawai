@@ -208,7 +208,7 @@ fn a_number_for_a_node_that_isnt_heard_yet_never_goes_to_the_one_that_is() {
             assert!(!stage.settings()[0].is_in_the_songs_unit);
         }
         // Letting go is an edit, and so is a typed value.
-        does(&mut stage, Step::set(node, "set.amount", 90.0));
+        let ninety = does(&mut stage, Step::set(node, "set.amount", 90.0));
         let (is, set) = amount(&stage);
         assert!(is == "multiply" || set.is_empty(), "{is} {set:?}");
         stage.play_to(SAMPLES + 100);
@@ -216,8 +216,12 @@ fn a_number_for_a_node_that_isnt_heard_yet_never_goes_to_the_one_that_is() {
         assert!(stage.turns(node, "amount", 80.0.into(), &hand()));
         stage.gives_up(node, "amount");
         // And nothing of it is left for the drive.
-        does(&mut stage, Step::set(node, "set.amount", 8.0));
-        stage.undo(swap.number, Ask::person(by("p1"))).unwrap();
+        let eight = does(&mut stage, Step::set(node, "set.amount", 8.0));
+        let undo = |stage: &mut Stage, n| stage.undo(n, Ask::person(by("p1")));
+        assert!(undo(&mut stage, swap.number).is_err(), "8 % would be 8 dB");
+        for number in [eight, ninety, swap.number] {
+            undo(&mut stage, number).unwrap();
+        }
         stage.play_to(2 * SAMPLES + 100);
         assert_eq!(list(&stage), []);
     }
@@ -1674,6 +1678,50 @@ fn a_file_differs_from_what_is_heard_where_it_has_another_number_or_a_curve() {
     let value = 100.0.into();
     stage.takes(filter, "cutoff", Taker::Left { value }, &hand());
     assert_eq!(in_a_file(&stage), Some(InAFile::Curve));
+}
+
+/// It holds the setting because a ramp had it. Its own edit is in the file, and an agent's after that is too, but isn't heard.
+#[test]
+fn a_file_differs_from_what_a_hand_left_once_an_agent_sets_another_number() {
+    let agent = |stage: &mut Stage, x: f64| {
+        let steps = vec![Step::set(filter_of(stage), "set.cutoff", x)];
+        let asked = stage.edit(steps, Ask::agent(by("a1")).at(When::Now));
+        asked.unwrap().expect("it changes the song").number
+    };
+    let undo = |stage: &mut Stage, edit| stage.undo(edit, Ask::person(by("p1"))).unwrap().number;
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(100);
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 1)]);
+    stage.play_to(3 * SAMPLES + 100);
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+
+    // On the knob, and off it. The song keeps six digits of what the hand did.
+    stage.turns(filter, "cutoff", 300.000_123.into(), &hand());
+    assert_eq!(in_a_file(&stage), None);
+    let turned = does(&mut stage, Step::set(filter, "set.cutoff", 300.000_123));
+    assert_eq!(in_a_file(&stage), None);
+    // Without that turn, it's where the ramp left it.
+    let undone = undo(&mut stage, turned);
+    assert_eq!(is(&stage, filter), 4_000.0);
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+    undo(&mut stage, undone);
+    assert_eq!(in_a_file(&stage), None);
+
+    let set = agent(&mut stage, 700.0);
+    assert_eq!(is(&stage, filter), 300.0);
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+    // The same again, by undo and by another edit.
+    let undone = undo(&mut stage, set);
+    assert_eq!(in_a_file(&stage), None);
+    undo(&mut stage, undone);
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+    // The hand comes back, and gives up.
+    stage.turns(filter, "cutoff", 310.0.into(), &hand());
+    assert_eq!(in_a_file(&stage), None);
+    stage.gives_up(filter, "cutoff");
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+    agent(&mut stage, 300.0);
+    assert_eq!(in_a_file(&stage), None);
 }
 
 #[test]

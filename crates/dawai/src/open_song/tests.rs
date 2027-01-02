@@ -66,7 +66,19 @@ fn session(seed: u64, counts: &mut Counts) {
     for _ in 0..80 {
         let (way, landed) = match dice.whole(1, 20) {
             1..=8 => {
-                let steps = open.make_steps(|song| allowed(song, &mut dice));
+                let mut steps = open.make_steps(|song| allowed(song, &mut dice));
+                for step in &mut steps {
+                    // A song's name has rules of dawai's own, which these don't know.
+                    if let Step::Set {
+                        id: Id::SONG,
+                        field,
+                        to,
+                    } = step
+                        && field == "name"
+                    {
+                        *to = Some("Rain".into());
+                    }
+                }
                 let asked = open.edit(steps, ask(&mut dice)).unwrap();
                 ("an edit", asked.and_then(|asked| asked.landed))
             }
@@ -562,6 +574,28 @@ fn an_agent_is_told_what_the_player_refused() {
     assert!(!look(&mut open, "a1").contains("heard yet"));
     open.play().unwrap();
     assert!(!look(&mut open, "a1").contains("heard yet"));
+}
+
+/// An agent stops it, a person plays it again, and then dawai stops it because the player can't go on. That's nobody's stop.
+#[test]
+fn a_stop_by_itself_is_not_laid_on_who_stopped_it_before() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let person = || By::new(&Who::new("p1"), 0, 1);
+    let agent = Who::new("a1");
+    link::Dawai::play(&mut open, true, person()).unwrap();
+    open.go_on(48_000, |_| {}).unwrap();
+    let stop = Ask::agent(By::new(&agent, 0, 1)).at(When::Now);
+    open.cue("stop", vec![Act::Stop], stop).unwrap();
+    assert_eq!(link::Dawai::playback(&open).stopped_by, Some(agent));
+    link::Dawai::play(&mut open, true, person()).unwrap();
+    open.go_on(48_000, |_| {}).unwrap();
+    open.refuses = Some("too much");
+    assert!(open.jump(Ticks(960)).is_err());
+    let now = link::Dawai::playback(&open);
+    assert_eq!(
+        (now.is_playing, now.by, now.stopped_by),
+        (false, None, None)
+    );
 }
 
 /// As when a knob is dragged: far more edits than the player can take.
@@ -1229,16 +1263,16 @@ fn a_clip_that_nobody_has_looked_at_yet_is_counted_when_the_player_goes() {
         saws.map(|(saw, _)| Step::set(saw, "set.level", 6.0))
             .collect()
     };
-    for way in ["plays on", "is cut", "another"] {
+    for way in ["plays on", "is let go", "another"] {
         let (mut open, level) = with_a_level(false, loud);
         plays(&mut open, 9_600);
         let quiet = vec![Step::set(level, "set.level", -40.0)];
         open.edit(quiet, Ask::agent(by()).at(When::Now)).unwrap();
         plays(&mut open, 9_600);
         assert_eq!(open.clipped(), 0, "nobody has looked");
-        match way {
-            "is cut" => open.silence(),
-            _ => open.pause().unwrap(),
+        open.pause().unwrap();
+        if way == "is let go" {
+            open.drops_its_player();
         }
         open.jump(Ticks(0)).unwrap();
         if way == "another" {
@@ -1260,4 +1294,46 @@ fn a_clip_that_nobody_has_looked_at_yet_is_counted_when_the_player_goes() {
         open.levels();
         assert_eq!(open.clipped(), 2, "nothing was played since");
     }
+}
+
+/// An agent's saved rack has a line in History, which is no change: undo passes over it. It's there again with the song.
+#[test]
+fn a_saved_rack_has_a_line_that_undo_passes_over() {
+    let folder = std::env::temp_dir().join(format!("dawai-beside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let song = folder.join("Song.dawai");
+    let made = song::saving::make(&song, translator::nodes()).unwrap();
+    let mut open = OpenSong::opened(made, Moves::Steps, You::nobody());
+    let moss = Who::new("a7");
+    open.joins(&moss, "Moss");
+    let you = open.you.who.clone();
+    let person = || Ask::person(By::new(&you, 0, 1));
+    let named = vec![Step::set(Id::SONG, "name", "One")];
+    let number = open.edit(named, person()).unwrap().unwrap().number;
+    open.a_rack_was_saved(&moss, "Growl 2");
+    let song_is = |open: &OpenSong| open.stage.song().since(0).count();
+    assert_eq!((open.newest(), song_is(&open)), (number, 1));
+    assert_eq!(open.stage.song().next_undo(&you).0, Some(number));
+    open.undo(number, person()).unwrap();
+    assert_eq!(song_is(&open), 2);
+
+    let line = |open: &OpenSong| {
+        let lines: Vec<_> = open.beside.lines().map(|(_, line)| line.clone()).collect();
+        let [line] = &lines[..] else {
+            panic!("it's one: {lines:?}");
+        };
+        line.clone()
+    };
+    let before = line(&open);
+    assert_eq!(
+        (before.after, before.name.as_deref()),
+        (number, Some("Moss"))
+    );
+    assert_eq!(before.did, Did::SavedRack("Growl 2".into()));
+    open.close().unwrap();
+    let opened = song::saving::open(&song, translator::nodes()).unwrap();
+    let mut open = OpenSong::opened(opened, Moves::Steps, You::nobody());
+    assert_eq!(line(&open), before);
+    open.close().unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
 }

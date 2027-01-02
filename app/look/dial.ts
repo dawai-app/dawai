@@ -1,7 +1,12 @@
 // What every knob, level and amount does with the mouse and the keyboard. Values go from 0 to 1: whoever owns the
 // setting turns them into Hz, dB or semitones, and gives back the words to show.
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { SeveralIn } from "./several.ts";
 import type { Person } from "./who.tsx";
+
+/** What's typed, and `stands`, what stood in the field. It returns what's wrong, if anything. `opens`: what the field starts
+ *  with, where `text` is rounded. */
+export type Typed = ((text: string, stands: string) => string | undefined | void) & { opens?: string };
 
 export interface Setting {
   name: string;
@@ -15,15 +20,27 @@ export interface Setting {
   mover?: () => Mover | undefined; // what has it where `at` says. Nothing when that isn't known: then nobody guesses
   coming?: () => Coming | undefined; // what a change that waits will set it to. It's marked, and what's heard stays as it is
   start?: number; // where Delete and double-click put it back
+  round?: Round; // its round values, which Shift goes to. One that only has steps has none
   notches?: number; // on a choice or a switch, the steps from one end to the other: an arrow or Page key moves one of them
+  steps?: number; // the same for a knob that counts over a short range, for the keys alone
   movedBy?: string; // "Energy", or "3 things"
+  cabled?: Cabled; // a cable goes into it
   mapped?: boolean; // `movedBy` is a macro, so it's said as "Mapped: Energy"
   disabled?: boolean;
   back?: Back; // a hand, a ramp or a player moved it, and there's a way back. Only ever what's told: never worked out here
   onTurn: (value: number) => void; // while it moves
   onDone?: (value: number) => void; // once, at the end of a drag or when the key comes up: one step to undo
-  onType?: (text: string, stands: string) => string | undefined | void; // typed after Enter. `stands`: what stood in the field. Return what's wrong, if anything
+  onType?: Typed; // typed after Enter
 }
+
+/** The round value nearest to `at`, or with `way` the next one up (1) or down (-1). All from 0 to 1. */
+export type Round = (at: number, way?: 1 | -1) => number;
+/** A setting that a cable moves, from a macro, an LFO or such. The cable adds to what's set, so this is only drawn, on every
+ *  frame: a hand never begins here, and the number stays. `of`: the device, which is asked for while its control is in sight
+ *  (`data-watch`). `by`: what moves it, such as "Mapped: Energy", for where it isn't said beside it. `at`: the least and the most it swings to, 0 to 1 as `value`, or nothing while it's where it's set. */
+export interface Cabled { of: string; by?: string; at: () => readonly [number, number] | undefined }
+/** Where the hand of one that swings stands: in the middle, and a choice on the nearest of its steps. */
+export const middle = ([least, most]: readonly [number, number], notches?: number) => (notches ? Math.round(((least + most) / 2) * notches) / notches : (least + most) / 2);
 
 /** `to`: 0 to 1, as `value`, and `text` how that reads. `change`: by its number in About to land. */
 export interface Coming { change: number; to: number; text: string }
@@ -49,6 +66,16 @@ export const offWords = (b: Back) => (b.again ? `automation back ${b.again}` : `
 /** What a person reads and hears of it: "1.6 kHz, automation off since Moss’s ramp". */
 export const reads = (s: Pick<Setting, "text" | "peaks" | "movedBy" | "mapped" | "back">) => s.text + (s.peaks ? `, ${s.peaks}` : "") + (s.movedBy ? `, ${s.mapped ? "mapped:" : "moved by"} ${s.movedBy}` : "") + (isOff(s) ? `, ${offWords(s.back!)}` : "");
 
+/** Without end zeros: "1.20 kHz" is "1.2 kHz", and "1.00 beats" is "1 beat". */
+export const settled = (words: string) => words.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "").replace(/^1 beats$/, "1 beat");
+
+/** What pointing at one that a cable moves adds: "now 2.1 kHz", or "now 800 Hz to 2.1 kHz". */
+export function nowWords(s: Pick<Setting, "says" | "notches">, swing: readonly [number, number]) {
+  if (!s.says) return undefined;
+  const says = (at: number) => settled(s.says!(at)), least = says(swing[0]), most = says(swing[1]);
+  return !s.notches && most !== least ? `now ${least} to ${most}` : `now ${says(middle(swing, s.notches))}`;
+}
+
 /** What a screen reader is told of it. */
 export const aloud = <T extends Setting>(s: T): T => (s.peaksUnsaid ? { ...s, peaks: undefined } : s);
 
@@ -61,7 +88,7 @@ const whose = ({ who, does }: Named) => (!who ? `a ${said(does)}` : who.shape ==
 const first = (words: string) => words[0]!.toUpperCase() + words.slice(1);
 /** What has it, in a line of its own: "Moss: to 2 kHz, 3 bars left", or "Moss’s player". The line never breaks between a number and its unit. */
 export const moverLine = (m: Named) => (m.does === "curve" ? "Automation" : !m.on ? (m.curved ? "Automation off" : "Overridden") : m.does === "player" ? first(whose(m)) : `${m.who?.name ?? "Fade"}: to ${m.to?.replaceAll(" ", "\u00a0")}${m.left ? `, ${m.left}` : ""}`);
-/** Who has a setting that a macro moves, while something else has it, for "moved by …" under it. */
+/** Who has a setting that a macro moves, while something else has it, for "Moved by …" under it. */
 export const movedNow = (m: Named | undefined) => (!m?.on ? undefined : m.does === "curve" ? "automation" : !m.who ? "a fade" : m.who.shape === 0 ? "you" : m.who.name);
 /** What has it, after where it was left. `left`: with how long it still takes, which is never read aloud, because it changes. */
 const moves = (m: Named | undefined, left: boolean) => (!m ? "Something else is moving it."
@@ -96,6 +123,12 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
   const keying = useRef<number | null>(null); // the value before a key went down
   const last = useRef(s.value);
   last.current = s.value;
+  const several = useContext(SeveralIn);
+  /** Back to where it started. `last` is left alone, because this may be refused, and then a key mustn't step from there. */
+  const putBack = () => {
+    const turns = () => { s.onTurn(s.start!); s.onDone?.(s.start!); };
+    several ? several.resetting(turns) : turns();
+  };
 
   // When boxes change places, the browser takes the pointer from what was moved. The hand is still on it, so it's taken back.
   useLayoutEffect(() => {
@@ -145,27 +178,26 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       const d = drag.current;
       if (!d) return;
       const at = along === "right" ? e.clientX : e.clientY;
-      const moved = ((along === "right" ? at - d.at : d.at - at) / d.long) * (e.shiftKey ? 0.1 : 1);
+      // Cmd is the fine turn, and with Shift too it wins.
+      const moved = ((along === "right" ? at - d.at : d.at - at) / d.long) * (e.metaKey ? 0.1 : 1);
       d.at = at;
       // Only now, because it moves on while the button is down and the hand still.
       if (d.begins) d.value = d.from = s.at?.() ?? d.value;
       d.begins = false;
       d.value += moved; // kept unclamped, so the hand and the knob stay together past the ends
-      turn(d.value);
+      turn(e.shiftKey && !e.metaKey && s.round ? s.round(clamp(d.value)) : d.value);
     },
     onPointerUp: letGo,
     onPointerCancel: letGo, // the Mac took the mouse away
     onLostPointerCapture: (e: PointerEvent<HTMLElement>) => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) letGo(); },
     onDoubleClick() {
-      const from = last.current;
-      if (s.disabled || s.start === undefined) return;
-      turn(s.start);
-      finish(from);
+      if (!s.disabled && s.start !== undefined) putBack();
     },
     onKeyUp: keyUp,
     onBlur: keyUp,
     onKeyDown(e: KeyboardEvent<HTMLElement>) {
-      if (s.disabled || e.metaKey || e.ctrlKey || e.altKey) return;
+      keepsBack(e); // also one that's switched off
+      if (s.disabled || (e.metaKey && !e.key.startsWith("Arrow")) || e.ctrlKey || e.altKey) return;
       const d = drag.current;
       if (e.key === "Escape" && d) {
         e.preventDefault(); // nothing round it takes it too
@@ -173,12 +205,15 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
         setTurning(false);
         if (!d.begins) turn(d.from); // nothing was turned yet, and what's stored can be far from what's heard
       } else if (e.key === "Enter" && s.onType) setTyping(true);
+      else if ((e.key === "Delete" || e.key === "Backspace") && s.start !== undefined) {
+        if (!e.repeat) putBack();
+      }
       else {
         const from = keying.current === null ? s.at?.() ?? last.current : last.current;
-        const v = keyed(e.key, e.shiftKey, from, s.start, s.notches);
+        const notches = s.notches ?? s.steps, v = keyed(e.key, e.metaKey ? "fine" : e.shiftKey ? "round" : undefined, from, notches, s.round);
         if (v === undefined) return;
         // At its end a choice has nowhere to go. Asking for what's heard would take back a change that waits.
-        if (!s.notches || v !== from || !STEPS.test(e.key)) {
+        if (!notches || v !== from || !STEPS.test(e.key)) {
           keying.current ??= from;
           turn(v);
         }
@@ -190,17 +225,23 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
   return { props, typing, turning, startTyping: () => setTyping(true), stopTyping: () => setTyping(false) };
 }
 
+/** Cmd with Left or Right is Back and Forward in Chrome. On a control with a value it's a fine step, and never leaves it. */
+export function keepsBack(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "preventDefault">) {
+  if (e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) e.preventDefault();
+}
+
 /** The keys that move it from where it is. */
 const STEPS = /^(Arrow|Page)/;
 
 /** Where a key moves a value to, or undefined when it isn't one of a dial's keys. */
-export function keyed(key: string, fine: boolean, value: number, start?: number, notches?: number) {
-  const step = fine ? 0.001 : 0.01;
+export function keyed(key: string, how: "round" | "fine" | undefined, value: number, notches?: number, round?: Round) {
+  if (how === "round" && !notches && round && key.startsWith("Arrow")) return round(value, key === "ArrowUp" || key === "ArrowRight" ? 1 : -1);
+  const step = how === "fine" ? 0.001 : 0.01;
   // Where `by` steps of this size from here are, or on a choice the next one that way.
   const on = (by: number) => (notches ? (Math.round(value * notches) + Math.sign(by)) / notches : value + by);
   const to = ({
     ArrowUp: on(step), ArrowRight: on(step), ArrowDown: on(-step), ArrowLeft: on(-step),
-    PageUp: on(0.1), PageDown: on(-0.1), Home: 0, End: 1, Delete: start, Backspace: start,
+    PageUp: on(0.1), PageDown: on(-0.1), Home: 0, End: 1,
   } as Record<string, number | undefined>)[key];
   return to === undefined ? undefined : clamp(to);
 }

@@ -5,10 +5,12 @@
 .strip > .top > .goes-words { justify-self: start; }
 .strip > .stands > .stands > .level .slot, .strip > .still > .stands > .level .slot { height: 102px; }
 .strip > .rest { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
-.strip .two { display: flex; gap: 4px; }
+.strip .two { display: flex; gap: 3px; }
+.strip .two .button { padding: 0 5px; } /* "Muted" keeps off the edges */
 .strip .amount { width: 100%; }
 .strip .where { min-width: 0; max-width: 100%; }
 .strip .where > .button.quiet { min-height: 24px; justify-content: start; padding: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
+.strip .where > .button.quiet { display: block; line-height: 24px; text-align: left; } /* a flex box is cut without “…” */
 .strip .where > .popover { font-size: var(--text-body); line-height: normal; }
 /* Where a track goes, and what comes in. */
 .goes { display: grid; gap: 10px; width: 244px; }
@@ -23,3 +25,5 @@
 .goes .place > .off { display: flex; align-items: center; gap: 8px; }
 .strip > div > .button.quiet, .strip .turn-back > .button, .strip .by { justify-content: start; padding: 0; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
 .strip .by { white-space: normal; } /* “Moved: 3 things” takes two lines, and there's room for them */
+/* A pan's value, and where one is typed, stand under it: above are Mute and Solo. */
+.strip .amount .bubble, .strip .amount > .slot:has(.bubble) ~ .typing { position-area: block-end span-all; }

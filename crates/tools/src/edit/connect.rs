@@ -141,6 +141,16 @@ fn such_as(setting: &Setting) -> &'static str {
     }
 }
 
+/// The `by` that the refusal would ask for, if it isn't in the unit the setting is in. `find` says it beside the setting, so
+/// that an agent is right the first time.
+pub fn by_in_another_unit(setting: &Setting) -> Option<&'static str> {
+    setting.amount.as_ref()?;
+    let by = such_as(setting);
+    let own = setting.written.write(1.0);
+    let another = by.starts_with('x') || (by.ends_with("st") && !own.ends_with("st"));
+    another.then_some(by)
+}
+
 /// Something that moves a setting: a control, or a sound if the setting is fast.
 fn control(
     reading: &Reading,

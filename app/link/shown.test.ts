@@ -7,7 +7,7 @@ import { NODES, Writing, large, mastered, recordings, sampled, unjoined } from "
 import { Held } from "./held.ts";
 import type { NodeList, Taken, Whole } from "./messages.ts";
 import type { Fact, Id, Kinds, Thing } from "./records.ts";
-import { Shown } from "./shown.ts";
+import { Shown, inSentence } from "./shown.ts";
 
 function shown(song: readonly Thing[], nodes = NODES) {
   const held = new Held();
@@ -15,6 +15,10 @@ function shown(song: readonly Thing[], nodes = NODES) {
   const views = new Shown(held, nodes);
   return { held, now: () => views.music(), did: (...did: Fact[]) => { held.change({ did }); return views.music(); } };
 }
+
+test("a setting's name starts small in a sentence, unless it starts with an abbreviation", () => {
+  assert.deepEqual(["Cutoff", "Pre-delay", "FM amount", "set"].map(inSentence), ["cutoff", "pre-delay", "FM amount", "set"]);
+});
 
 test("the example song, as the views get it", () => {
   const { now } = shown(example<Whole>("dawai-whole").song, example<NodeList>("dawai-nodes").nodes), song = now(), bass = song.tracks[0]!;
@@ -443,4 +447,21 @@ test("on Master an effect steps past the level, and not where two sounds join be
   did({ made: { id: "n950" as Id, kind: "node", in: "main", is: "filter", name: "Filter", on: true, x: 0, y: 0 } as Thing }, { made: { id: "w950" as Id, kind: "cable", from: "n950" as Id, to: own("mute"), into: "sound" } as Thing });
   did({ made: { id: "w951" as Id, kind: "cable", from: inside as Id, to: "n950" as Id, into: "sound" } as Thing });
   assert.deepEqual([order("n950").later, order(limiter).earlier], [null, null]);
+});
+
+test("a send's device says where it goes, unless a person named it", () => {
+  const w = new Writing(), bass = w.track("Bass", 1), room = w.track("Room", 2);
+  const sends = ["Feed", "Room", "Room 2", "Wash"].map((name) => { const n = w.node(bass.track, "feed", { name }); w.cable(n, room.track); return n; });
+  const { now } = shown(w.song, [...NODES, { ...NODES.find((n) => n.id === "level")!, id: "feed", name: "Feed" }]);
+  const names = now().tracks[0]!.nodes.filter((n) => sends.includes(n.id as Id)).map((n) => [n.name, n.short]);
+  assert.deepEqual(names.sort(), [["Send to Room", "Send"], ["Send to Room", "Send"], ["Send to Room", "Send"], ["Wash", undefined]]);
+});
+
+test("a knob that counts over a short range moves one for each arrow key", () => {
+  const w = new Writing(), lead = w.track("Lead", 1), box = w.node(lead.track, "notes");
+  const { now } = shown(w.song), voices = now().tracks[0]!.nodes.find((n) => n.id === box)!.settings[0]!;
+  assert.deepEqual([voices.name, voices.steps, voices.notches], ["Voices", undefined, undefined], "1 to 64: a hundredth is nearly one");
+  const short = NODES.map((n) => ({ ...n, settings: n.settings.map((s) => (s.id === "voices" ? { ...s, low: 1, high: 7 } : s)) }));
+  const copies = shown(w.song, short).now().tracks[0]!.nodes[0]!.settings[0]!;
+  assert.deepEqual([copies.steps, copies.notches], [6, undefined]);
 });

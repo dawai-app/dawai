@@ -45,65 +45,109 @@ test("a drag is one group, each drag another, and Cmd Z takes back the last", as
   assert.deepEqual(faults, []);
 });
 
-test("an agent plays with the sound off: the button says Unmute, nothing lights up or moves, and one press turns it on", async () => {
-  const { page, faults } = await open(), main = page.locator(".topbar .button.main"), place = page.locator(".position"), after = page.locator(".topbar .facts").first();
-  const looks = async () => ({ wide: (await main.boundingBox())!.width, next: (await after.boundingBox())!.x, colour: await place.evaluate((e) => getComputedStyle(e).color) });
-  const paused = await looks();
-  await pretend(page, (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); });
-  const hear = page.getByRole("button", { name: "Unmute. Moss is playing with the sound off.", exact: true });
-  await hear.waitFor();
-  assert.equal(await hear.innerText(), "Unmute");
-  await says(page, "Moss pressed Play. You won’t hear it until you press “Unmute”.");
-  const silent = await looks();
-  assert.deepEqual([silent.wide, silent.next], [paused.wide, paused.next]);
-  assert.notEqual(silent.colour, paused.colour, "the place is dim");
+/** The music starts or stops, and this is who did it. The window has shown how it was before that, and shows this after it: of
+ *  two that come while it draws, only the last would be news. */
+const music = async (page: Page, playing: boolean, who?: string) => {
+  const main = page.locator(".topbar .button.main:enabled");
+  await main.waitFor();
+  await page.evaluate(([playing, who]) => {
+    const { pretend: p } = window as unknown as Its;
+    p.playback = { ...p.playback, playing, turn: p.playback.turn + 1, by: playing ? who : undefined, stopped_by: playing ? undefined : who };
+    p.say({ is: "playback", playback: p.playback });
+  }, [playing, who] as const);
+  await main.filter({ hasText: playing ? "Stop" : "Play" }).waitFor();
+};
+
+test("an agent starts the music: the button says Stop, all is lit as for your own Play, and one press stops it", async () => {
+  const { page, faults } = await open(), main = page.locator(".topbar .button.main"), pause = page.getByRole("button", { name: "Stop", exact: true });
+  const looks = () => main.evaluate((e) => [e.textContent, e.getBoundingClientRect().width, e.getAttribute("data-hint"), getComputedStyle(document.querySelector(".position")!).color]);
   await page.keyboard.press("3");
   await wholeSong(page);
-  assert.equal(await page.locator(".song-head > .track-name.playing").count(), 0);
+  const lit = page.locator(".song-head > .track-name.playing");
   await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
-  assert.deepEqual(await looks(), paused);
-  assert.deepEqual(await asked(page), [{ is: "play" }]);
-  await page.locator(".notice", { hasText: "Unmute" }).waitFor({ state: "detached" });
+  await pause.waitFor();
+  await lit.first().waitFor();
+  const mine = await looks();
+  await page.keyboard.press("Space");
+  await lit.first().waitFor({ state: "detached" });
+  await music(page, true, "a2");
+  await says(page, "Moss started the music.");
+  await pause.waitFor();
+  await lit.first().waitFor();
+  assert.deepEqual(await looks(), mine);
+  await page.keyboard.press("Space");
+  await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+  await page.locator(".notice", { hasText: "the music" }).waitFor({ state: "detached" });
+  assert.deepEqual((await asked(page)).map((a) => a.is), ["play", "pause", "pause"]);
   assert.deepEqual(faults, []);
 });
 
-test("an agent stopped the music, and can start it again with sound: a notice says so until you stay quiet, close it or music plays", async () => {
-  const { page, faults } = await open(), notice = page.locator(".notice", { hasText: "stopped the music" }), quiet = notice.getByRole("button", { name: "Stay quiet" }), play = page.getByRole("button", { name: "Play", exact: true });
-  const stops = (by?: string) => page.evaluate((by) => { const { pretend: p } = window as unknown as Its; p.playback = { ...p.playback, playing: false, turn: p.playback.turn + 1, would_be_heard: true, stopped_by: by }; p.say({ is: "playback", playback: p.playback }); }, by);
-  assert.equal(await notice.count(), 0, "not when dawai opens");
-  assert.equal(await play.getAttribute("data-hint"), null);
-  await stops("a2");
-  await says(page, "Moss stopped the music. If an agent starts it again, you’ll hear it.");
-  assert.equal(await play.getAttribute("data-hint"), "Agents can start it too, and you’ll hear it.");
-  await notice.getByRole("button", { name: "Close" }).click();
-  await notice.waitFor({ state: "detached" });
-  assert.notEqual(await play.getAttribute("data-hint"), null, "it's still so");
+test("a notice says which agent started or stopped the music: one at a time, with no button, and none for a person, a jump or a connection that's back", async () => {
+  const { page, faults } = await open(), notice = page.locator(".notice", { hasText: "the music" }), gone = () => notice.waitFor({ state: "detached" });
+  await music(page, true, "a2");
+  await says(page, "Moss started the music.");
+  await music(page, false, "a2");
+  await says(page, "Moss stopped the music.");
+  assert.equal(await notice.count(), 1);
+  assert.equal(await notice.getByRole("button").count(), 0);
+  // Your own Play takes it away, and is no news.
   await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
-  await stops();
+  await gone();
+  await answered(page); // or its answer comes after the stop, and it plays again
+  await music(page, false, "a9");
   await says(page, "An agent stopped the music.");
-  await page.keyboard.press("Space");
-  await notice.waitFor({ state: "detached" });
-  await stops("a2");
-  await quiet.focus();
-  await page.keyboard.press("Enter");
-  await notice.waitFor({ state: "detached" });
-  await page.waitForFunction(() => !document.querySelector(".topbar .button.main")!.hasAttribute("data-hint"));
-  assert.deepEqual((await asked(page)).map((a) => a.is), ["play", "play", "pause"]);
+  await music(page, true, "p1");
+  await gone();
+  await music(page, false);
+  await music(page, true, "a2");
+  await says(page, "Moss started the music.");
+  // While the connection is broken nobody knows, and after it only what's new is said.
+  await pretend(page, (p) => p.cut(true));
+  await gone();
+  await pretend(page, (p) => { p.down = false; });
+  await page.getByRole("button", { name: "Stop", exact: true }).and(page.locator(":enabled")).waitFor();
+  await answered(page);
+  await pretend(page, (p) => { p.playback = { ...p.playback, turn: p.playback.turn + 1, place: { ...p.playback.place, at: 0 } }; p.say({ is: "playback", playback: p.playback }); }); // a jump
+  await answered(page);
+  assert.equal(await notice.count(), 0);
+  // What nobody saw is no news either, and the button is right: a stop and a start within one drawing, and a stop while the
+  // connection was broken.
+  const main = page.locator(".topbar .button.main:enabled");
+  await page.evaluate(() => {
+    const { pretend: p } = window as unknown as Its;
+    for (const its of [{ playing: false, stopped_by: "a2" }, { playing: true, by: "a2" }]) {
+      p.playback = { ...p.playback, by: undefined, stopped_by: undefined, ...its, turn: p.playback.turn + 1 };
+      p.say({ is: "playback", playback: p.playback });
+    }
+  });
+  await answered(page);
+  await main.filter({ hasText: "Stop" }).waitFor();
+  await pretend(page, (p) => p.cut(true));
+  await main.waitFor({ state: "detached" });
+  await pretend(page, (p) => { p.playback = { ...p.playback, playing: false, turn: p.playback.turn + 1, by: undefined, stopped_by: "a2" }; p.down = false; });
+  await main.filter({ hasText: "Play" }).waitFor();
+  await answered(page);
+  assert.equal(await notice.count(), 0);
   assert.deepEqual(faults, []);
 });
 
-test("the notice that an agent can start the music again is back after a break in the connection", async () => {
-  const { page, faults } = await open("quiet"), notice = page.locator(".notice", { hasText: "stopped the music" });
-  await notice.waitFor();
-  await pretend(page, (p) => p.cut(true));
-  await notice.waitFor({ state: "detached" });
-  await pretend(page, (p) => { p.down = false; });
-  await notice.waitFor();
-  await notice.getByRole("button", { name: "Stay quiet" }).click();
-  await notice.waitFor({ state: "detached" });
-  assert.deepEqual(await asked(page), [{ is: "pause" }]);
+test("the song comes to its end: the playhead stays there and Play is offered again, and it's only read aloud", async () => {
+  const { page, faults } = await open(), notice = page.locator(".notice"), aloud = page.getByRole("status").filter({ hasText: "The song has ended." });
+  await music(page, true, "p1");
+  await answered(page);
+  await page.evaluate(() => {
+    const { pretend: p } = window as unknown as Its;
+    p.playback = { ...p.playback, playing: false, turn: p.playback.turn + 1, by: undefined, stopped_by: undefined, stopped: "ended", place: { ...p.playback.place, at: 128 } };
+    p.say({ is: "playback", playback: p.playback });
+  });
+  await page.locator(".topbar .button.main:enabled").filter({ hasText: "Play" }).waitFor();
+  await aloud.waitFor({ state: "attached" });
+  await page.waitForFunction(() => document.querySelector(".position")!.textContent === "33.1");
+  await answered(page);
+  assert.equal(await notice.count(), 0);
+  assert.deepEqual(await problems(page), []);
+  await music(page, true, "p1");
+  await aloud.waitFor({ state: "detached" });
   assert.deepEqual(faults, []);
 });
 
@@ -111,13 +155,13 @@ test("play and pause, the place in the bar, and the ruler", async () => {
   const { page } = await open(), place = page.locator(".position");
   assert.equal(await place.innerText(), "11.1");
   await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelector(".position")!.textContent !== "11.1");
   await page.keyboard.press("Space");
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
   await page.locator(".ruler-strip").first().click({ position: { x: 3, y: 30 } });
   await page.waitForFunction(() => document.querySelector(".position")!.textContent === "1.1");
-  assert.deepEqual((await asked(page)).map((a) => a.is), ["play", "pause", "jump"]);
+  assert.deepEqual((await asked(page)).map((a) => a.is), ["play", "pause", "play_marker", "jump"]);
 });
 
 test("a refused turn goes back and says why, once, until it's closed", async () => {
@@ -241,11 +285,11 @@ test("solo is asked for, shows once dawai says so, and a soloed track that's rem
 test("Stop agents works from its button and from Cmd . while typing, and says what it ended", async () => {
   const { page, faults } = await open();
   await knob(page).waitFor();
-  await pretend(page, (p) => { p.stopping = { cancelled: 3, ramps: 1, players: 2, song: false, stays: [] }; });
+  await pretend(page, (p) => { p.stopping = { cancelled: 3, ramps: 1, players: 2, stays: [] }; });
   await page.getByRole("button", { name: "Stop agents" }).click();
   await says(page, "Stopped 2 players and 1 fade, and cancelled 3 changes.");
   // In a field, which keeps the other keys for itself.
-  await pretend(page, (p) => { p.stopping = { cancelled: 0, ramps: 0, players: 0, song: false, stays: [] }; });
+  await pretend(page, (p) => { p.stopping = { cancelled: 0, ramps: 0, players: 0, stays: [] }; });
   await knob(page).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Rename" }).click();
   const field = page.getByRole("textbox", { name: "Name of Energy" });
@@ -294,9 +338,9 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     assert.deepEqual(await notice.allInnerTexts(), ["dawai can’t stop agents yet."]);
     assert.deepEqual(await asked(page), []);
     await pretend(page, (p) => { p.playback = { ...p.playback, playing: true }; p.say({ is: "playback", playback: p.playback }); });
-    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
     await page.keyboard.press("Meta+.");
-    await says(page, "dawai can’t stop agents yet. To stop the sound, press Pause.");
+    await says(page, "dawai can’t stop agents yet. To stop the music, press Stop.");
     await gallery.done(page);
   }
 });
@@ -412,16 +456,16 @@ test("a knob and a level show where they are while something moves them, and a h
 
 test("a change made while it plays: said once after each Play, whose it is, and a button from then on", async () => {
   const { page } = await open("later"), button = page.getByRole("button", { name: "Restart to hear" });
-  await says(page, "You’ll hear Moss’s change after you pause and press Play again.");
+  await says(page, "You’ll hear Moss’s change after you stop and press Play again.");
   await button.click();
-  await page.getByText("Some changes were made while the song was playing. You’ll hear them after you pause and press Play again.").waitFor();
+  await page.getByText("Some changes were made while the song was playing. You’ll hear them after you stop and press Play again.").waitFor();
   await page.keyboard.press("Escape");
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
   await answered(page);
   assert.equal((await asked(page)).length, 1, "the change was made");
   assert.deepEqual((await page.locator(".notice").allInnerTexts()).filter((text) => !text.startsWith("You’ll hear Moss’s change")), [], "nothing is said for the next change");
-  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await button.click();
   await page.getByText("You’ll hear them when you press Play.").waitFor();
   await page.keyboard.press("Escape");
@@ -432,7 +476,7 @@ test("a change made while it plays: said once after each Play, whose it is, and 
   await pretend(page, (p) => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); });
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
-  await says(page, "You’ll hear this after you pause and press Play again.");
+  await says(page, "You’ll hear this after you stop and press Play again.");
 });
 
 test("a level and Mute in Song's header change that track, open or closed, and Clips and Sound show the same", async () => {
@@ -475,7 +519,7 @@ test("S alone is still Solo", async () => {
 test("a track's level shows how loud it is, on the scale of its handle", async () => {
   const { page } = await open();
   await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   const bass = await pretend(page, (p) => {
     const bass = [...p.song.values()].find((x) => x.kind === "track" && x.name === "Bass")!.id;
     p.place(p.playback.place.at, p.playback.place.running, undefined, { [bass]: [0.25, 0.5] });
@@ -564,13 +608,13 @@ test("a Notes box shows only the knobs that something moves in the Sound tab, an
     await wholeSong(page);
     assert.equal(await row.getByRole("button", { name: /settings/ }).count(), 0, "not on the whole song's cards");
     await row.getByRole("button", { name: new RegExp(`^${box}`) }).click();
-    const node = patch.locator(".node", { has: page.getByRole("button", { name: box, exact: true }) }), more = node.getByRole("button", { name: `${says.replace("more", "more settings")} of ${box}`, exact: true });
+    const node = patch.locator(".node", { has: page.getByRole("button", { name: `${box}, Notes box`, exact: true }) }), more = node.getByRole("button", { name: `${says.replace("more", "more settings")} of ${box}`, exact: true });
     assert.deepEqual([await node.getByRole("slider").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label"))), await more.innerText()], [shown, says]);
     if (shown.length) await node.getByRole("slider", { name: "Decay" }).press("ArrowUp");
     await more.click();
     assert.deepEqual([await panel.getAttribute("aria-label"), await panel.getByRole("slider").count()], [box, 11]);
     await page.keyboard.press("Escape");
-    assert.equal(await patch.getByRole("button", { name: box, exact: true }).getAttribute("aria-pressed"), "true");
+    assert.equal(await patch.getByRole("button", { name: `${box}, Notes box`, exact: true }).getAttribute("aria-pressed"), "true");
   }
   await page.waitForFunction(() => (window as unknown as Its).pretend.changes.length > 0);
   assert.deepEqual(await steps(), [["Hats", "set.decay"]], "it turns its own setting, not the first");
@@ -597,10 +641,10 @@ test("a box that nobody has joined up isn't on its track's card, and stands afte
   const { page, faults } = await gallery.open("view=Sound&pretend=unjoined"), patch = page.locator(".patch"), row = page.getByRole("group", { name: "Bass: sound" });
   const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", mapped", "")));
   await wholeSong(page);
-  assert.deepEqual(await says(row), ["Bass synth", "Saw, No sample", "Filter", "Duck"]);
+  assert.deepEqual(await says(row), ["Bass synth, Notes box", "Saw, Sampler, No sample", "Filter, Filter", "Duck, Compressor"]);
   await row.getByRole("button", { name: /^Duck/ }).click();
   await settled(page);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "Duck", "New filter, Not connected", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(patch), ["Bass synth, Notes box", "Saw, Sampler, No sample, in Bass synth", "Filter, Filter, in Bass synth", "Inner filter, Filter, Not connected, in Bass synth", "Duck, Compressor", "New filter, Filter, Not connected", "Squash, Compressor, Off, not connected"]);
   assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");
   /** Which boxes a cable goes behind, or stops at an end of. */
   const touched = () => patch.locator(".cable.sound").evaluateAll((all) => {
@@ -608,11 +652,11 @@ test("a box that nobody has joined up isn't on its track's card, and stands afte
     return all.map((e) => { const p = e as SVGPathElement, home = p.ownerSVGElement!.getBoundingClientRect(), long = p.getTotalLength(); return boxes.filter(([, r]) => Array.from({ length: 101 }, (_, i) => p.getPointAtLength((long * i) / 100)).some((q) => q.x + home.left > r.left - 1 && q.x + home.left < r.right + 1 && q.y + home.top > r.top && q.y + home.top < r.bottom)).map(([name]) => name).join(" to "); });
   });
   assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to Duck", "Duck to Level"]);
-  assert.equal(await patch.getByRole("button", { name: /^New filter/ }).getAttribute("data-hint"), "Its sound doesn’t reach the mixer.");
+  assert.equal(await patch.getByRole("button", { name: /^New filter(?! on$)/ }).getAttribute("data-hint"), "Its sound doesn’t reach the mixer.");
   // Moss joins the new filter up while a hand is on the Duck, which then changes places with it.
   const id = (name: string) => page.evaluate((name) => [...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === name && (x as { in?: string }).in !== undefined)!.id, name);
-  const added = await id("New filter"), before = await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox();
-  const knob = patch.locator(".node", { has: page.getByRole("button", { name: "Duck", exact: true }) }).getByRole("slider", { name: "Threshold" }), b = (await knob.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+  const added = await id("New filter"), before = await patch.getByRole("button", { name: "Duck, Compressor", exact: true }).boundingBox();
+  const knob = patch.locator(".node", { has: page.getByRole("button", { name: "Duck, Compressor", exact: true }) }).getByRole("slider", { name: "Threshold" }), b = (await knob.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y - 10, { steps: 2 });
@@ -622,10 +666,10 @@ test("a box that nobody has joined up isn't on its track's card, and stands afte
     // From the synth into the new filter, and from there into the Duck.
     p.by("Moss", { set: out.id, field: "to", now: added } as never, { make: { id: "$1", kind: "cable", from: added, to: out.to, into: "sound" } } as never);
   }, added);
-  await patch.getByRole("button", { name: "New filter", exact: true }).waitFor();
+  await patch.getByRole("button", { name: "New filter, Filter", exact: true }).waitFor();
   await settled(page);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "New filter", "Duck", "Squash, Off, not connected"]);
-  assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
+  assert.deepEqual(await says(patch), ["Bass synth, Notes box", "Saw, Sampler, No sample, in Bass synth", "Filter, Filter, in Bass synth", "Inner filter, Filter, Not connected, in Bass synth", "New filter, Filter", "Duck, Compressor", "Squash, Compressor, Off, not connected"]);
+  assert.ok((await patch.getByRole("button", { name: "Duck, Compressor", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
   const halfway = await knob.getAttribute("aria-valuetext");
   await page.mouse.move(x, y - 40, { steps: 5 });
   await page.mouse.up();
@@ -784,14 +828,14 @@ test("Keep, then Play: Song shows, every track is back on the song, and it plays
   });
   await page.keyboard.press("2");
   await page.getByRole("button", { name: "Launch scene 1" }).click();
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   await page.keyboard.press("Space"); // paused, so "back" is at once
   await capture(page);
   await says(page, "Captured the last 8 bars as bars 15–22. You’re still hearing Clips.");
   await asked(page);
   await page.getByRole("button", { name: "Play what was captured" }).click();
   await page.locator(".song").waitFor();
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   await answered(page);
   // Clips isn't heard any more, so the notice stops saying so. The rest of it stays.
   const notice = page.locator(".notice", { hasText: "Captured the last" });

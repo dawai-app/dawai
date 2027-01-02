@@ -7,6 +7,7 @@
 /* Over the whole window, and nothing is pressed on it. */
 .pick-cable { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; z-index: 20; }
 .pick-cable path { fill: none; stroke-width: 2; }
+.pick-cable .nogo { fill: none; stroke: var(--alarm); stroke-width: 2; }
 
 /* It's dim, and can't be pressed meanwhile. A filter, so that the words keep their colours. */
 [data-dim] { filter: opacity(0.35); }
@@ -22,13 +23,26 @@
 [data-can] { cursor: pointer; }
 [data-can], [data-can] * { cursor: pointer !important; }
 .frame [data-can] { outline: 1.5px solid var(--ink); outline-offset: 1px; border-radius: var(--size-radius); }
-.frame [data-can]:is(:hover, :focus-visible) { outline-width: 4px; }
+/* On a knob that can be picked in a device that can, only the knob is what's pointed at. */
+.frame [data-can]:is(:hover, :focus-visible):not(:has([data-can]:hover)) { outline-width: 4px; }
 .frame [data-can].knob { outline: none; opacity: 1; }
 .frame [data-can].knob .face { opacity: 1; outline: 1.5px solid var(--ink); outline-offset: 0; border-radius: 50%; }
-.frame [data-can].knob:is(:hover, :focus-within) .face { outline-width: 4px; }
+/* Only what's pointed at, or the keyboard is on: not the one that has been given the keyboard after a press of the pointer. */
+.frame [data-can].knob:is(:hover, :has(:focus-visible)) .face { outline-width: 4px; }
+/* A list of names that scrolls would cut off what stands outside them. */
+.frame .graph-rail [data-can] { outline-offset: -2px; }
+.frame .graph-rail [data-can]:focus-visible { outline-offset: -4px; }
 /* The keyboard's ring stands off, so it isn't taken for the pointer's. */
 .frame [data-can]:focus-visible { outline-offset: 3px; }
 .frame [data-can].knob .face:focus-visible { outline-offset: 2px; }
+/* A track's name at the top of Clips stays where it is while the rest scrolls, so what stands outside it is cut off. */
+.frame .clips .names [data-can] { outline-offset: -2px; }
+.frame .clips .names [data-can]:is(:hover, :focus-visible) { outline-offset: -4px; }
+/* What the keyboard was on last, while the pointer is in use: outlined as the others are. Any key brings its ring back. */
+.frame[data-pointing] [data-can]:focus-visible:not(:hover) { outline-width: 1.5px; outline-offset: 1px; }
+.frame[data-pointing] :is(.graph-rail, .clips .names) [data-can]:focus-visible:not(:hover) { outline-offset: -2px; }
+.frame[data-pointing] [data-can].knob:not(:hover) .face { outline-width: 1.5px; outline-offset: 0; }
+.frame[data-pointing] [data-can] > [data-item]:focus-visible:not(:hover) { outline: none; }
 .frame [data-source] { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--size-radius); }
 .frame .face[data-source] { border-radius: 50%; }
 

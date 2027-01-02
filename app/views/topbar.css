@@ -8,17 +8,16 @@
 .topbar[data-step~="6"] .icon-button { min-width: 24px; padding: 0 4px; }
 .topbar[data-step~="6"] :is(.sides, .agent-icons) { gap: 2px; }
 .topbar { grid-area: top; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.topbar .button.main { min-width: 92px; margin-right: 6px; } /* as wide as "Unmute" */
+.topbar .button.main { min-width: 92px; margin-right: 6px; } /* as wide with either word */
 .topbar .goto { display: flex; gap: 2px; }
 .topbar .goto .button { min-width: 24px; padding: 0 5px; }
 .goto svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .place { display: grid; justify-items: start; min-width: 66px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .position { font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
-.position.silent { color: var(--dim); }
 .clock { font-size: var(--text-small); color: var(--dim); }
 .facts { display: flex; }
 .facts .bpm-part { display: flex; align-items: center; }
-.tempo.moved .bpm { min-width: 7ch; font-variant-numeric: tabular-nums; } /* so nothing beside it shifts as it changes */
+.tempo.moved .bpm { min-width: 7ch; text-align: left; font-variant-numeric: tabular-nums; } /* so nothing beside it shifts as it changes, and no gap after who moved it */
 .facts .bpm-part > :is(.mark, .wave) { flex: none; margin-right: 4px; }
 .facts .bpm-part > .mark { width: 12px; height: 12px; }
 .facts .bpm-part[data-pick="cannot"] { opacity: 1; color: var(--dim); } /* faded, and still readable */
@@ -47,6 +46,7 @@
 .songs-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; white-space: normal; }
 .songs-panel .rows { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -8px; }
 .songs-panel .names { max-height: 256px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.songs-panel hr { width: calc(100% - 16px); margin: 4px 8px; border: 0; border-top: 1px solid var(--line); } /* the songs end here */
 .songs-panel .one { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--size-radius); background: none; color: inherit; font: inherit; text-align: left; }
 .songs-panel button.one:not([aria-disabled]):hover { background: var(--lifted); }
 .songs-panel .one:focus-visible { outline-offset: -2px; }
@@ -106,6 +106,7 @@
 /* What gives way only when all sorts of things stand there at once. */
 .topbar[data-step~="11"] .solo-note > :is(b, .by) { display: none; }
 .topbar[data-step~="12"] .facts .unit { display: none; }
+.topbar[data-step~="12"] .tempo.moved .bpm { min-width: 3ch; }
 .topbar[data-step~="13"] .not-heard .whole { display: none; }
 .topbar[data-step~="14"] :is(.back-to-song, .tempo-back) .whole { display: none; }
 .topbar:not([data-step~="13"]) .not-heard .short, .topbar:not([data-step~="14"]) :is(.back-to-song, .tempo-back) .short { display: none; }
@@ -119,12 +120,17 @@
 .topbar[data-step~="16"] .pins-button .count { display: none; }
 .topbar[data-step~="17"] .people:has(> :nth-child(3)) { flex: none; min-width: 0; width: max-content !important; } /* all of them in "3 here" */
 .topbar[data-step~="17"] .people:has(> :nth-child(3)) > .name { position: absolute; visibility: hidden; }
-.topbar[data-step~="18"] .tempo.moved .bpm { min-width: 5ch; }
-.topbar[data-step~="19"] .people .here { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* still read aloud */
-.topbar[data-step~="19"] .people .widest > i { display: none; }
-.topbar[data-step~="19"] .people .more-names > .button { min-width: 24px; }
+.topbar[data-step~="18"] .people .here { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* still read aloud */
+.topbar[data-step~="18"] .people .widest > i { display: none; }
+.topbar[data-step~="18"] .people .more-names > .button { min-width: 24px; }
+.topbar[data-step~="19"] .record .whole, .topbar:not([data-step~="19"]) .record .short { display: none; }
 .topbar .volume .popover .bar { width: 120px; }
 .topbar :is(.back-to-song, .not-heard, .keeps, .record, .listening, .loops) { display: flex; align-items: center; }
+/* Record automation while paused: ready, so it has a red edge and no red ground. */
+.topbar .record.ready .button.icon-button.record[aria-pressed="true"] { color: inherit; box-shadow: inset 0 0 0 1.5px var(--alarm); }
+.topbar .record.ready .button.icon-button.record[aria-pressed="true"]:not(:hover) { background: none; }
+.topbar .record.ready .button.icon-button.record[aria-pressed="true"]:hover { background: var(--lifted); }
+.topbar .record.ready .button.icon-button.record[aria-pressed="true"] .icon { stroke: var(--alarm); fill: none; }
 .topbar .choices kbd { display: none; } /* the keys are on "Keyboard shortcuts" */
 .topbar [data-off] .button.button { background: none; color: var(--dim); box-shadow: none; outline: none; }
 

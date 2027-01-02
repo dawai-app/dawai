@@ -19,7 +19,7 @@ mod sways;
 mod write;
 use bars::Bars;
 pub use change::{First, Stays};
-use heard::{Placed, listen, timeline};
+use heard::{Placed, listen, on_the_timeline};
 use moves::in_the_arrangement;
 pub(crate) use moves::{WITHIN, as_kept, can_be, had_by_hand, part_of};
 pub use round::{GoesRound, Top};
@@ -300,7 +300,7 @@ impl Stage {
         // A tick more, which says what went on after them.
         let heard = listen(self, &tracks, &settings, (from, to + 1));
         let mut heard = heard.ok_or(CantKeep::TooLongAgo { most })?;
-        let mut beside = moves::beside(&had, &heard);
+        let mut beside = moves::beside(&had, &heard, (from, to), is_elsewhere);
         beside.retain(|which| !settings.contains(which));
         if !beside.is_empty() {
             settings.extend(beside.iter().cloned());
@@ -528,7 +528,7 @@ fn clears(
     here: Option<Ticks>,
     back_in: Option<(Ticks, Ticks)>,
 ) -> Result<(), Refusal> {
-    let clips = timeline(draft.records(), track);
+    let clips = on_the_timeline(draft.records(), track);
     let plays = |clip: &&Placed| here.is_some_and(|at| (clip.at..clip.until).contains(&at.0));
     let plays = clips.iter().find(plays);
     let second_stays = plays.filter(|_| here >= Some(until));

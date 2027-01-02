@@ -1,0 +1,482 @@
+//! The songs that dawai knows by number, and the folders that songs are kept in.
+//!
+//! A window never gets a path. It says a number, and only here is where that is. A number is good until dawai stops. The newest
+//! songs and the folder used last are also in [`NEWEST`], in dawai's own folder.
+//!
+//! **Nothing here looks at a song or a folder on a disk,** but for what a person has just picked in the Mac's own dialog. So a list
+//! of the newest songs wakes up no disk, and the Mac asks nobody for anything. What's gone is found out by whoever opens it.
+use crate::folder::Folder;
+use crate::for_a_person::say;
+use crate::kept::Kept;
+use crate::picked::{ForSongs, picked_song};
+use crate::songs::folder_name;
+use link::{CantPick, PickFor, RecentSong};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+
+/// The newest songs and the folder used last, in dawai's own folder. [`LAST`](crate::songs::LAST) stays beside it: it says which
+/// song is opened at the start, also to a dawai from before this.
+pub(crate) const NEWEST: &str = "newest-songs.json";
+
+/// How many songs are in the list.
+const MOST: usize = 10;
+
+/// The number of the songs folder, if dawai has one. Those that were picked come after it.
+const SONGS_FOLDER: u64 = 1;
+
+/// Every song that has been open, was picked or was found in a folder since dawai started, and the newest from before, each once.
+/// It's only locked for a moment, never while a disk is asked: the song's thread needs it too.
+pub struct Known {
+    /// The person's home folder. Without it nothing is taken or kept, because nobody could tell what's in it.
+    home: Option<PathBuf>,
+    /// The person's folder of songs, if dawai was given one.
+    songs: Option<PathBuf>,
+    all: Mutex<All>,
+    /// None if nothing is kept. Whoever writes has it.
+    kept: Mutex<Option<Kept>>,
+    /// Whoever lists songs in folders.
+    hears: OnceLock<Hears>,
+}
+
+type Hears = Box<dyn Fn(News) + Send + Sync>;
+
+/// What becomes of songs on the disk, by dawai itself. It's told with nothing locked, and never on the song's thread.
+pub(crate) enum News<'a> {
+    /// A new one is here.
+    Made(&'a Path),
+    /// One that was here has another name now.
+    Moved(&'a Path),
+    /// One that was closed can have another name now.
+    Closed,
+}
+
+#[derive(Default)]
+struct All {
+    /// A song's number is its place in here and one more. None is ever taken out.
+    songs: Vec<One>,
+    /// The places in `songs` by where they are, but for those that are gone.
+    places: HashMap<PathBuf, usize>,
+    /// Places in `songs`, the newest first.
+    newest: Vec<usize>,
+    /// Those that were picked.
+    folders: Vec<Arc<ForSongs>>,
+    /// The one of those that a person last made a song in. None if that's the songs folder.
+    last: Option<usize>,
+}
+
+/// A song, as far as it's known without the disk.
+#[derive(Clone, Debug)]
+pub(crate) struct One {
+    pub at: PathBuf,
+    /// What it calls itself, while it's being closed. Its folder may not have that name yet.
+    closing_as: Option<String>,
+    /// Whether it has been open since dawai started. Agents only hear of those, and of what's in the songs folder.
+    was_open: bool,
+    /// Another song is where this one was.
+    pub is_gone: bool,
+}
+
+/// A folder that a new song can go in.
+pub(crate) enum KeepsIn {
+    /// It's made if it isn't there.
+    Songs(PathBuf),
+    /// One that the person chose. It's never made.
+    Chosen(Arc<ForSongs>),
+}
+
+impl One {
+    /// `is`: what it calls itself, if it's open.
+    fn name(&self, is: Option<&str>) -> String {
+        let name = is.or(self.closing_as.as_deref());
+        let name = name.filter(|name| !name.trim().is_empty());
+        name.map_or_else(|| folder_name(&self.at), String::from)
+    }
+
+    /// What the folder is called that it's in.
+    fn lies_in(&self) -> String {
+        let folder = self.at.parent().and_then(Path::file_name);
+        folder.unwrap_or_default().to_string_lossy().into()
+    }
+}
+
+impl Known {
+    /// `songs`: the person's folder of songs, if dawai was given one. If what was kept can't be read, it begins with nothing and
+    /// says so in the log.
+    pub(crate) fn kept(songs: Option<PathBuf>, own: &Folder) -> Known {
+        let home = std::env::home_dir();
+        let (all, kept) = match &home {
+            Some(home) => read(own.keeps(NEWEST), home),
+            // What's in the file stays as it is.
+            None => (All::default(), None),
+        };
+        Known {
+            home,
+            songs,
+            all: Mutex::new(all),
+            kept: Mutex::new(kept),
+            hears: OnceLock::new(),
+        }
+    }
+
+    /// Only the first counts.
+    pub(crate) fn tells(&self, hears: Hears) {
+        let _ = self.hears.set(hears);
+    }
+
+    fn says(&self, news: News) {
+        if let Some(hears) = self.hears.get() {
+            hears(news);
+        }
+    }
+
+    /// The person's folder of songs, if dawai was given one.
+    pub(crate) fn songs_folder(&self) -> Option<&Path> {
+        self.songs.as_deref()
+    }
+
+    /// The numbers of songs that were found here.
+    pub(crate) fn numbers(&self, found: impl IntoIterator<Item = PathBuf>) -> Vec<u64> {
+        let mut all = self.all();
+        found.into_iter().map(|at| number(all.has(at))).collect()
+    }
+
+    /// What these songs are called by their folders, each with its number. Those that another song has taken the place of are left
+    /// out.
+    pub(crate) fn names(&self, songs: &[u64]) -> Vec<(u64, String)> {
+        let all = self.all();
+        let each = songs.iter().filter_map(|number| {
+            let place = usize::try_from(number.checked_sub(1)?).ok()?;
+            let one = all.songs.get(place).filter(|one| !one.is_gone)?;
+            Some((*number, one.name(None)))
+        });
+        each.collect()
+    }
+
+    /// Whether there's a song that's known to be here.
+    pub(crate) fn has(&self, at: &Path) -> bool {
+        self.all().places.contains_key(at)
+    }
+
+    /// dawai has made a song here.
+    pub(crate) fn made(&self, at: &Path) {
+        self.says(News::Made(at));
+    }
+
+    fn all(&self) -> MutexGuard<'_, All> {
+        self.all.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What a person picked in the Mac's own dialog: a folder to keep songs in, or a song to open. Gives its number, and what it's
+    /// called. It looks at its disk, as long as that takes, before anything is locked.
+    pub fn takes(&self, what: PickFor, asked: &Path) -> Result<(u64, String), CantPick> {
+        let home = self.home.as_deref().ok_or(CantPick::NotThere)?;
+        match what {
+            PickFor::Song => {
+                let at = picked_song(asked, home)?;
+                let name = folder_name(&at);
+                Ok((number(self.all().has(at)), name))
+            }
+            PickFor::SaveIn => {
+                let folder = ForSongs::picked(asked, home)?;
+                let name = folder.name().to_string();
+                if self.songs.as_deref() == Some(folder.path()) {
+                    return Ok((SONGS_FOLDER, name));
+                }
+                let place = self.all().has_folder(Arc::new(folder));
+                Ok((folder_number(place), name))
+            }
+            PickFor::Browse | PickFor::Exports => Err(CantPick::NotThere),
+        }
+    }
+
+    /// The folder with this number.
+    pub(crate) fn folder(&self, number: u64) -> Option<KeepsIn> {
+        if number == SONGS_FOLDER {
+            return self.songs.clone().map(KeepsIn::Songs);
+        }
+        let place = number.checked_sub(SONGS_FOLDER + 1)?;
+        let place = usize::try_from(place).ok()?;
+        self.all().folders.get(place).cloned().map(KeepsIn::Chosen)
+    }
+
+    /// The one that a person last made a song in.
+    pub(crate) fn last_folder(&self) -> Option<KeepsIn> {
+        let all = self.all();
+        let chosen = all.last.and_then(|last| all.folders.get(last).cloned());
+        let songs = || self.songs.clone().map(KeepsIn::Songs);
+        chosen.map(KeepsIn::Chosen).or_else(songs)
+    }
+
+    /// A person has made a song in this one.
+    pub(crate) fn keeps_in(&self, folder: &KeepsIn) {
+        {
+            let mut all = self.all();
+            all.last = match folder {
+                KeepsIn::Songs(_) => None,
+                KeepsIn::Chosen(one) => Some(all.has_folder(one.clone())),
+            };
+        }
+        self.save();
+    }
+
+    /// The newest songs, and the folder used last with its number. `open`: the place of the open one, and what it calls itself.
+    pub(crate) fn recent(
+        &self,
+        open: usize,
+        name: &str,
+    ) -> (Vec<RecentSong>, Option<(u64, String)>) {
+        let all = self.all();
+        let songs = all.newest.iter().map(|place| {
+            let one = &all.songs[*place];
+            RecentSong {
+                number: number(*place),
+                name: one.name((*place == open).then_some(name)),
+                lies_in: one.lies_in(),
+            }
+        });
+        let chosen = all.last.and_then(|last| {
+            let folder = all.folders.get(last)?;
+            Some((folder_number(last), folder.name().to_string()))
+        });
+        let folder = chosen.or_else(|| {
+            let songs = self.songs.as_ref()?;
+            Some((SONGS_FOLDER, songs.file_name()?.to_string_lossy().into()))
+        });
+        (songs.collect(), folder)
+    }
+
+    /// The song with this number, and its place.
+    pub(crate) fn song(&self, number: u64) -> Option<(usize, One)> {
+        let place = usize::try_from(number.checked_sub(1)?).ok()?;
+        let one = self.all().songs.get(place).cloned();
+        one.map(|one| (place, one))
+    }
+
+    pub(crate) fn at(&self, place: usize) -> PathBuf {
+        self.all().songs[place].at.clone()
+    }
+
+    /// What the folder is called that this song is in.
+    pub(crate) fn lies_in(&self, place: usize) -> String {
+        self.all().songs[place].lies_in()
+    }
+
+    /// Those that have been open since dawai started, each with its place.
+    pub(crate) fn were_open(&self) -> Vec<(usize, One)> {
+        let all = self.all();
+        let each = all.songs.iter().cloned().enumerate();
+        each.filter(|(_, one)| one.was_open && !one.is_gone)
+            .collect()
+    }
+
+    /// What an agent knows this song by. For one that isn't in the songs folder, also what its own folder is called. Two that would
+    /// still be called the same get their number too. `open`: the place of the open one, and what it calls itself.
+    pub(crate) fn called(&self, place: usize, open: usize, name: &str) -> String {
+        let all = self.all();
+        let called = |place: usize, one: &One| {
+            let is = one.name((place == open).then_some(name));
+            let is_ours = self.songs.is_some() && one.at.parent() == self.songs.as_deref();
+            (is, (!is_ours).then(|| one.lies_in()))
+        };
+        let this = called(place, &all.songs[place]);
+        let mut others = all.songs.iter().enumerate();
+        let is_twice = others.any(|(nth, one)| {
+            nth != place && one.was_open && !one.is_gone && called(nth, one) == this
+        });
+        match this {
+            (name, None) => name,
+            (name, Some(folder)) if is_twice => {
+                format!("{name} (in {folder}, song {})", number(place))
+            }
+            (name, Some(folder)) => format!("{name} (in {folder})"),
+        }
+    }
+
+    /// This one is open from now on. `instead`: the one that it takes the place of among the newest. Gives its place. Nothing is
+    /// written before [`save`](Self::save).
+    pub(crate) fn opens(&self, at: &Path, instead: Option<usize>) -> usize {
+        let mut all = self.all();
+        let place = all.has(at.into());
+        all.songs[place].was_open = true;
+        all.newest
+            .retain(|one| *one != place && Some(*one) != instead);
+        all.newest.insert(0, place);
+        all.newest.truncate(MOST);
+        place
+    }
+
+    /// It's being closed, and calls itself this.
+    pub(crate) fn closes(&self, place: usize, name: &str) {
+        self.all().songs[place].closing_as = Some(name.into());
+    }
+
+    /// It's closed, and its folder is here now, if that's known.
+    pub(crate) fn closed(&self, place: usize, now: Option<&Path>) {
+        let was = {
+            let mut all = self.all();
+            all.songs[place].closing_as = None;
+            all.songs[place].at.clone()
+        };
+        if let Some(now) = now {
+            self.moved(&was, now);
+        }
+        self.says(News::Closed);
+    }
+
+    /// The folder of a song has another name now. It's still the same song.
+    pub(crate) fn moved(&self, from: &Path, to: &Path) {
+        if from == to {
+            return;
+        }
+        self.all().moves(from, to);
+        self.says(News::Moved(from));
+    }
+
+    /// Writes down the newest songs and the folder used last, as they are now. Never on the song's thread.
+    pub(crate) fn save(&self) {
+        // One at a time, and each writes the newest.
+        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(kept) = &*kept else {
+            return;
+        };
+        let text = self.all().text();
+        if let Err(e) = kept.write(&text) {
+            say(&format!(
+                "the list of the newest songs couldn't be saved: {e}."
+            ));
+        }
+    }
+}
+
+/// What was kept, and where the next is kept.
+fn read(kept: Kept, home: &Path) -> (All, Option<Kept>) {
+    let read = match kept.read() {
+        Ok(None) => Ok(All::default()),
+        Ok(Some(text)) => All::read(&text, home).map_err(String::from),
+        Err(e) => Err(e.to_string()),
+    };
+    let why = match read {
+        Ok(all) => return (all, Some(kept)),
+        Err(why) => why,
+    };
+    let what = format!("the list of the newest songs was damaged ({why})");
+    match kept.set_aside() {
+        Ok(()) => {
+            say(&format!("{what}, so it's now {NEWEST}.damaged."));
+            (All::default(), Some(kept))
+        }
+        // Nothing is written over it then.
+        Err(e) => {
+            say(&format!("{what}, and it couldn't be set aside: {e}."));
+            (All::default(), None)
+        }
+    }
+}
+
+/// The folder of a song got another name before dawai has a [`Known`], so the list on the disk has the old one.
+pub(crate) fn has_moved(kept: &Kept, from: &Path, to: &Path) {
+    let Ok(Some(text)) = kept.read() else {
+        return;
+    };
+    // A damaged one is set aside when it's read as a whole.
+    let Ok(mut all) = serde_json::from_slice::<Value>(&text) else {
+        return;
+    };
+    let songs = all.get_mut("songs").and_then(Value::as_array_mut);
+    let (Some(songs), Some(to)) = (songs, to.to_str()) else {
+        return;
+    };
+    for song in songs {
+        if song.as_str().map(Path::new) == Some(from) {
+            *song = to.into();
+        }
+    }
+    // If that fails, it's listed by its old name, and can't be found there.
+    let _ = kept.write(&format!("{all:#}\n"));
+}
+
+fn number(place: usize) -> u64 {
+    place as u64 + 1
+}
+
+fn folder_number(place: usize) -> u64 {
+    SONGS_FOLDER + number(place)
+}
+
+impl All {
+    /// The place of the song that's here.
+    fn has(&mut self, at: PathBuf) -> usize {
+        if let Some(has) = self.places.get(&at) {
+            return *has;
+        }
+        let place = self.songs.len();
+        self.places.insert(at.clone(), place);
+        self.songs.push(One {
+            at,
+            closing_as: None,
+            was_open: false,
+            is_gone: false,
+        });
+        place
+    }
+
+    fn moves(&mut self, from: &Path, to: &Path) {
+        let goes = self.places.remove(from);
+        // No folder is ever moved onto a song, so whatever was here had gone.
+        if let Some(gone) = self.places.remove(to) {
+            self.songs[gone].is_gone = true;
+            self.newest.retain(|other| *other != gone);
+        }
+        if let Some(place) = goes {
+            self.songs[place].at = to.into();
+            self.places.insert(to.into(), place);
+        }
+    }
+
+    fn has_folder(&mut self, folder: Arc<ForSongs>) -> usize {
+        let mut folders = self.folders.iter();
+        let has = folders.position(|one| one.path() == folder.path());
+        has.unwrap_or_else(|| {
+            self.folders.push(folder);
+            self.folders.len() - 1
+        })
+    }
+
+    /// A path that isn't text is left out. On a Mac every path is text.
+    fn text(&self) -> String {
+        let songs = self.newest.iter();
+        let songs: Vec<&str> = songs
+            .filter_map(|one| self.songs[*one].at.to_str())
+            .collect();
+        let last = self.last.and_then(|last| self.folders.get(last));
+        let save_in = last.and_then(|last| last.path().to_str());
+        format!("{:#}\n", json!({"songs": songs, "save_in": save_in}))
+    }
+
+    /// Why not has nothing of what's in it.
+    fn read(text: &[u8], home: &Path) -> Result<All, &'static str> {
+        let read: Value = serde_json::from_slice(text).map_err(|_| "it isn't JSON")?;
+        let path = |one: &Value| {
+            let path = one.as_str().map(PathBuf::from);
+            path.filter(|path| path.is_absolute())
+        };
+        let mut all = All::default();
+        for one in read["songs"].as_array().ok_or("it has no songs")? {
+            let place = all.has(path(one).ok_or("it doesn't say where a song is")?);
+            if all.newest.len() < MOST && !all.newest.contains(&place) {
+                all.newest.push(place);
+            }
+        }
+        if !read["save_in"].is_null() {
+            let folder = path(&read["save_in"]).ok_or("it doesn't say where a folder is")?;
+            let folder = Arc::new(ForSongs::at(folder, home));
+            all.last = Some(all.has_folder(folder));
+        }
+        Ok(all)
+    }
+}
+
+#[cfg(test)]
+mod tests;

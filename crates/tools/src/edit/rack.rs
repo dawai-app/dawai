@@ -66,7 +66,7 @@ pub fn group(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
         let track = track_of(reading.song, nodes[0]);
         let name = match (maybe(fields, "name")?, track) {
             (Some(name), Some(track)) => {
-                names.can_call(None, Some(track), name)?;
+                names.can_call_on(Kind::Rack, Some(track), name)?;
                 name.trim().to_string()
             }
             (Some(name), None) => name.trim().to_string(),
@@ -146,7 +146,7 @@ pub fn add_macro(draft: &mut Making, fields: &Fields, rack: Id) -> Result<String
             return Err(Refusal::new("A new macro needs a name", fix));
         };
         let track = track_of(reading.song, rack);
-        reading.names.can_call(None, track, name)?;
+        reading.names.can_call_on(Kind::Node, track, name)?;
         name.trim().to_string()
     };
     let knob = from_draft(draft, |draft| draft.add_macro(rack, &name))?;
@@ -176,8 +176,13 @@ pub fn remove(draft: &mut Making, rack: Id) -> Result<String, Refusal> {
 }
 
 /// Where a rack is to go: on the track `to` says, or right after what `after` names. Without either, `None`.
-fn place(reading: &Reading, rack: Id, fields: &Fields) -> Result<Option<Place>, Refusal> {
-    let own = track_of(reading.song, rack).unwrap_or(rack);
+/// `rack` is nothing if it isn't in the song yet.
+pub(super) fn place(
+    reading: &Reading,
+    rack: Option<Id>,
+    fields: &Fields,
+) -> Result<Option<Place>, Refusal> {
+    let own = rack.map(|rack| track_of(reading.song, rack).unwrap_or(rack));
     let to = match maybe(fields, "to")? {
         Some(to) => Some(holder(reading, to)?),
         None => None,
@@ -191,7 +196,7 @@ fn place(reading: &Reading, rack: Id, fields: &Fields) -> Result<Option<Place>, 
     }
     Ok(match maybe(fields, "after")? {
         Some(after) => {
-            let after = node_after(reading, to.unwrap_or(own), after)?;
+            let after = node_after(reading, to.or(own).unwrap_or(Id::SONG), after)?;
             Some(Place::After(after))
         }
         None => to.map(Place::In),
@@ -204,11 +209,11 @@ pub fn copy(draft: &mut Making, fields: &Fields, rack: Id) -> Result<String, Ref
         let reading = draft.reading();
         let names = &reading.names;
         // With neither word, right after the first one.
-        let place = place(&reading, rack, fields)?.unwrap_or(Place::After(rack));
+        let place = place(&reading, Some(rack), fields)?.unwrap_or(Place::After(rack));
         let (Place::In(on) | Place::After(on)) = place;
         let name = match maybe(fields, "name")? {
             Some(name) => {
-                names.can_call(None, track_of(reading.song, on), name)?;
+                names.can_call_on(Kind::Rack, track_of(reading.song, on), name)?;
                 Some(name.trim().to_string())
             }
             None => None,
@@ -243,7 +248,7 @@ pub fn move_it(draft: &mut Making, fields: &Fields, rack: Id) -> Result<String, 
         let reading = draft.reading();
         let (song, names) = (reading.song, &reading.names);
         let was = names.name(rack);
-        let Some(place) = place(&reading, rack, fields)? else {
+        let Some(place) = place(&reading, Some(rack), fields)? else {
             let fix =
                 "Use \"after\" with the name of what should come before it, or \"to\" with a track";
             return Err(Refusal::new(format!("Say where {was} goes"), fix));

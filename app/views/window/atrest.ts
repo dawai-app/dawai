@@ -17,13 +17,12 @@ export function useAtRest({ live, trouble, none, line }: { live: { song: Song; n
   const left = long && !trouble && !none ? live.song.loading : undefined;
   const busy = left && { name: `Loading samples: ${left.done} of ${left.of}`, done: left.done / left.of, aloud: "Loading samples" };
   if (!trouble) lastBeat.current = live.now.beat();
-  const silent = live.now.silent !== undefined; // bright means heard, so nothing lights up then
-  const paused = !live.now.playing; // nor then, though the playhead stays bright
+  const paused = !live.now.playing; // bright means heard, so nothing lights up then, though the playhead stays bright
   const song = useMemo(() => {
     const { tracks, going } = live.song, all = (change: Partial<Track>) => ({ tracks: tracks.map((t) => ({ ...t, ...change })), ...(going && { going: going.map((t) => ({ ...t, ...change })) }) });
-    return trouble ? { ...live.song, ...all({ hushed: true, launched: undefined, waiting: undefined }), people: live.song.people.filter((p) => p.shape === 0) } : silent || paused ? { ...live.song, ...all({ silent, paused }) } : live.song;
-  }, [live.song, trouble, silent, paused]);
-  const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, silent: undefined, agentsHeard: false, beat: () => lastBeat.current, loudness: undefined, meter: live.now.meter && (() => gone) } : silent ? { ...live.now, meter: live.now.meter && (() => gone) } : live.now), [live.now, trouble, silent]);
+    return trouble ? { ...live.song, ...all({ hushed: true, launched: undefined, waiting: undefined }), ...(live.song.master && { master: { ...live.song.master, hushed: true } }), people: live.song.people.filter((p) => p.shape === 0) } : paused ? { ...live.song, ...all({ paused }) } : live.song;
+  }, [live.song, trouble, paused]);
+  const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, beat: () => lastBeat.current, loudness: undefined, meter: live.now.meter && (() => gone) } : live.now), [live.now, trouble]);
 
   useLayoutEffect(() => { line.song = song; }, [line, song]);
   useFrame(() => { if (!trouble) line.step(now.beat(), now.playing); });

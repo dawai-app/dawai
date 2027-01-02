@@ -111,7 +111,7 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
           before = bar;
         });
         c.setLineDash([]);
-        c.fillStyle = now.silent === undefined ? colours.ink : colours.dim;
+        c.fillStyle = colours.ink;
         c.fillRect(0, 0, 2, h);
       }} />
       <div role="group" aria-label="The next 8 bars" {...arrows}>
@@ -121,7 +121,7 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
         })}
       </div>
       {(paused || hidden.length > 0) && <div className="road-end">
-        {paused && <span className="paused" ref={note}>Paused. These land once you press Play.</span>}
+        {paused && <span className="paused" ref={note}>Stopped. These land once you press Play.</span>}
         {hidden.length > 0 && <WaitingLabel text={`${hidden.length} more`} onPress={() => onOpen(hidden[0]!.id)} />}
       </div>}
     </div>

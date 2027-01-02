@@ -3,6 +3,7 @@
 //! or none of it does. `launching` has what's only about tracks and the grid, `looping` what's about the bars that go round, and
 //! `settings` what's about settings, `tempo` what's about the tempo, and `players` what's about players.
 use crate::about::{plain_spaces, title_of};
+use crate::hear::Halfway;
 use crate::look::landings;
 use crate::names::Names;
 use crate::performed::together;
@@ -12,12 +13,14 @@ use crate::{Call, Failed, Later, Refusal, heard, volume};
 use serde_json::Value;
 use song::Id;
 use stage::{Act, Refused, Stage, Told, When};
+use time::Ticks;
 
 mod became;
 mod in_step;
 mod launching;
 pub(crate) use launching::nothing_in;
 mod looping;
+mod opening;
 mod players;
 mod restarting;
 pub(crate) use restarting::how as how_to_restart;
@@ -32,18 +35,13 @@ mod tests;
 
 const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"start\": \"gaps\"}, {\"back\": \"bass\"}, {\"solo\": \"bass\"}, {\"unsolo\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"}, {\"cancel\": 415}, {\"stop_agents\": true} and {\"restart\": \"bass/phaser\"}";
 
-/// What an agent can't do about it itself, so it has to be told not to keep trying.
-const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Unmute\" in dawai's window. Ask them to, and don't try again before they have.";
-const SILENT_WITHOUT_A_WINDOW: &str = "It plays with the sound off, and dawai's window isn't open, or isn't ready yet. Ask the person to press \"Unmute\" there.";
-/// For a stop while the song stands still, when something may ring on from before. Nobody looks whether it does.
-const CUT: &str = "Whatever still rang is cut now.";
-const STAYS_SILENT: &str =
-    "After that, only the person can start it with sound, by pressing Play in dawai's window.";
+/// For a stop while nothing plays. Nobody looks whether anything rings, so it always says what ends that.
+const NOTHING_PLAYS: &str = "Nothing is playing, so there was nothing to stop. If something still rings, turn down or switch off what makes it.";
 
 /// For a play that starts the music. The reply to one always says whether it's heard.
-const HEARD: &str = "The person hears it: they pressed Play and haven't paused since.";
-
-const WAITS_FOR_PLAY: &str = "Nothing is playing, so it waits for that. If the person should hear it, ask them to press Play. To start the song silently, send {\"play\": true}.";
+const HEARD: &str = "The person hears it.";
+const WAITS_FOR_PLAY: &str =
+    "Nothing is playing, so it waits for that. {\"play\": true} starts the song.";
 const WAITS_AND_IS_HEARD: &str = "Nothing is playing, so it waits for that. {\"play\": true} starts the song, and the person hears it at once.";
 
 enum Action {
@@ -68,8 +66,23 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     })
 }
 
-/// The same, and it waits for how a restart goes that lands at once. By then it doesn't have the song any more.
-pub(crate) fn in_time(call: &mut Call) -> Result<Later, Refusal> {
+/// The same, and a `play` waits a little for a sound device that's still being opened. It doesn't have the song meanwhile.
+pub(crate) fn in_turns(call: &mut Call) -> Result<Halfway, Refusal> {
+    let Some(opens) = opening::before(call) else {
+        return in_time(call).map(Halfway::Answer);
+    };
+    Ok(Halfway::Again(Box::new(move |goes_on| {
+        opening::waits(&opens, opening::MOST, goes_on)?;
+        Ok(Box::new(|call: &mut Call| {
+            // Somebody may have moved the bars since.
+            crate::moved::hold("cue", call)?;
+            in_time(call)
+        }))
+    })))
+}
+
+/// It waits for how a restart goes that lands at once. By then it doesn't have the song any more.
+fn in_time(call: &mut Call) -> Result<Later, Refusal> {
     let mut waits = None;
     let said = landings::around(call, |call| says(call, &mut waits))?;
     let said = news(call) + &said;
@@ -220,12 +233,8 @@ fn carries_out(
     }
     if !performs && !the_loop.does_something() && !turns {
         return Ok(match was_playing {
-            true if call.dawai.is_wanted() => "It plays already, so nothing was done.".into(),
-            true => format!("It plays already, so nothing was done. {}", silent(call)),
-            false if call.dawai.lets_go() => {
-                format!("Nothing was playing. {CUT}")
-            }
-            false => "Nothing is playing, so there was nothing to stop.".into(),
+            true => "It plays already, so nothing was done.".into(),
+            false => NOTHING_PLAYS.into(),
         });
     }
     let asked = call.dawai.cue(&titles, acts.clone(), ask);
@@ -233,11 +242,10 @@ fn carries_out(
         let why = looping::with_more_bars(why, &acts, call.dawai.stage());
         in_words(call, None, why)
     })?;
-    let is_wanted = call.dawai.is_wanted();
-    let no_sound = call.dawai.no_sound();
-    let for_play = match is_wanted && no_sound.is_none() {
-        true => WAITS_AND_IS_HEARD,
-        false => WAITS_FOR_PLAY,
+    let not_heard = not_heard(call);
+    let for_play = match not_heard {
+        None => WAITS_AND_IS_HEARD,
+        Some(_) => WAITS_FOR_PLAY,
     };
     // With `now` its first loop is made at once, but it still plays only when the song does.
     let starts_with_play = waits_for_play
@@ -260,9 +268,11 @@ fn carries_out(
         None if !turns => format!("#{} is done: {titles}.", asked.number),
         None => {
             let at = bars.place(call.dawai.stage().now().song);
-            let is = if will_play { "plays" } else { "has stopped" };
-            let from = if will_play { "from" } else { "at" };
-            let round = match will_play {
+            // Not what was asked: whoever goes past the song's end stops it there.
+            let plays = call.dawai.stage().is_playing();
+            let is = if plays { "plays" } else { "has stopped" };
+            let from = if plays { "from" } else { "at" };
+            let round = match plays {
                 true => the_loop.from_the_start(call.dawai.stage()),
                 false => String::new(),
             };
@@ -294,11 +304,6 @@ fn carries_out(
             None => *waits = Some(restarts.waits(call, asked.number)),
         }
     }
-    // The same as for a stop on its own.
-    let stops_again = !was_playing && !will_play && acts.contains(&Act::Stop);
-    if stops_again && call.dawai.lets_go() {
-        said += &format!(" {CUT}");
-    }
     if asked.waiting.is_none()
         && !starts_with_play
         && !was_playing
@@ -306,27 +311,25 @@ fn carries_out(
     {
         said += " Nothing was playing, so it didn't wait.";
     }
-    // A launch that waits for Play neither starts nor stops anything.
-    let stops = turns && !will_play;
-    let starts = will_play && !was_playing;
-    if stops && !call.dawai.is_wanted_after_a_stop() {
-        said += &format!(" {STAYS_SILENT}");
-    } else if will_play && !is_wanted {
-        said += &format!(" {}", silent(call));
-    } else if starts && let Some(why) = no_sound {
-        said += &format!(" It plays, but no sound comes out. {why}");
-    } else if starts {
-        said += &format!(" {HEARD}");
+    if will_play && !was_playing {
+        said += &match not_heard {
+            None => format!(" {HEARD}"),
+            Some(why) => format!(" It plays, but no sound comes out. {why}"),
+        };
     }
     Ok(said)
 }
 
-/// What to say when nobody hears it.
-fn silent(call: &Call) -> &'static str {
-    match call.dawai.is_person_here() {
-        true => SILENT,
-        false => SILENT_WITHOUT_A_WINDOW,
-    }
+/// Why the person hears nothing of what plays. An agent can do nothing about any of it.
+fn not_heard(call: &Call) -> Option<String> {
+    call.dawai.no_sound().or_else(|| {
+        let volume = call.dawai.volume()?;
+        match volume.db {
+            _ if volume.has_no_sound => Some("This dawai has no sound.".into()),
+            None => Some("Volume is off, and only the person can turn it up.".into()),
+            Some(_) => None,
+        }
+    })
 }
 
 /// Whether the song plays once all of this is done, and whether any of it makes a difference.
@@ -559,15 +562,30 @@ pub fn news(call: &mut Call) -> String {
     let all = call.dawai.told(call.by);
     let mut says = vec![];
     let tried = call.dawai.tried(call.by);
+    let ended = call.dawai.came_to_its_end(call.by);
     let stage = call.dawai.stage();
+    says.extend(ended.map(|at| came_to_its_end(stage, at)));
     says.extend(tried.iter().flat_map(|one| restarting::told(stage, one)));
-    let is_first = |(_, what): &&(u64, Told)| matches!(what, Told::PersonFirst);
-    let numbers: Vec<u64> = all
-        .iter()
-        .filter(is_first)
-        .map(|(number, _)| *number)
-        .collect();
-    says.extend(person_first(&numbers));
+    let those = |why: Told| -> Vec<u64> {
+        let its = all.iter().filter(|(_, what)| *what == why);
+        its.map(|(number, _)| *number).collect()
+    };
+    says.extend(wont_happen(
+        &those(Told::PersonFirst),
+        "the person pressed Play or Stop, or went to another place in the song",
+        [
+            "If you still want it, ask them first",
+            "If you still want them, ask the person first",
+        ],
+    ));
+    says.extend(wont_happen(
+        &those(Told::SongEnded),
+        "the song came to its end",
+        [
+            "If you still want it, ask for it again",
+            "If you still want them, ask for them again",
+        ],
+    ));
     says.extend(became::told(call, &all));
     says.extend(all.iter().filter_map(|(number, what)| {
         let told = looping::told(call, *number, what);
@@ -580,18 +598,27 @@ pub fn news(call: &mut Call) -> String {
     says.collect()
 }
 
-fn person_first(numbers: &[u64]) -> Option<String> {
+fn came_to_its_end(stage: &Stage, at: Ticks) -> String {
+    let bars = Bars::of_song(stage.sound());
+    let place = bars.place(at);
+    // Nearly always it's a bar line, and then the number of the bar is enough.
+    let place = place.strip_suffix("|1").unwrap_or(&place);
+    match stage.now().song == at {
+        true => format!("The song came to its end and stands at {place}."),
+        // Somebody has gone elsewhere since.
+        false => format!("The song came to its end at {place}, and stopped."),
+    }
+}
+
+/// These were to start, stop or move the song, and this happened first. `then`: what to do about one, or about more.
+fn wont_happen(numbers: &[u64], why: &str, then: [&str; 2]) -> Option<String> {
     let numbers: Vec<String> = numbers.iter().map(|number| format!("#{number}")).collect();
     let (last, others) = numbers.split_last()?;
-    let (which, it, ask) = match others {
-        [] => (last.clone(), "it", "you still want it, ask them"),
-        _ => (
-            format!("{} and {last}", others.join(", ")),
-            "they",
-            "you still want them, ask the person",
-        ),
+    let (which, it, then) = match others {
+        [] => (last.clone(), "it", then[0]),
+        _ => (format!("{} and {last}", others.join(", ")), "they", then[1]),
     };
     Some(format!(
-        "{which} won't happen: while {it} waited, the person pressed Play or Pause, or went to another place in the song. If {ask} first."
+        "{which} won't happen: while {it} waited, {why}. {then}."
     ))
 }

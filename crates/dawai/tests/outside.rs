@@ -34,7 +34,6 @@ fn one_command_makes_a_sound_file_and_stops() {
     assert!(went.status.success() && went.stderr.is_empty(), "{went:?}");
     let said: Value = serde_json::from_slice(&went.stdout).expect("one line");
     assert_eq!(said["switched_off"], json!([]));
-    assert_eq!(said["still_sounding"], false);
     let file = SoundFile::open(&place.at("song.wav")).expect("it can be read");
     assert_eq!((file.rate, file.channels), (48_000, 2));
     assert_eq!(said["seconds"], file.frames as f64 / 48_000.0);
@@ -181,14 +180,19 @@ fn it_stops_when_asked_even_while_it_is_busy() {
     dawai.stops("TERM");
 }
 
-/// Without `--stepped` it never looks at its input, so whatever's there does nothing.
+/// Whoever starts it for a try asks it this first, to see that it knows the word that keeps it silent.
 #[test]
-fn it_only_listens_when_it_was_started_to() {
+fn stepped_and_muted_together_are_refused_before_anything_is_made() {
     let place = Place::new();
-    let mut dawai = Dawai::deaf(&place, "data", 1);
-    // It would answer this at once.
-    dawai.asks(r#"{"do":"how are you"}"#);
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    dawai.stops("TERM");
-    assert_eq!(dawai.rest(), "");
+    // `both` has the other one.
+    let mut words = common::both(&place.at("data"), (0, 0));
+    words.push("--stepped".into());
+    let went = place.command(&words).output().expect("it runs");
+    let why = String::from_utf8_lossy(&went.stderr);
+    assert_eq!(went.status.code(), Some(2), "{why}");
+    assert!(
+        why.contains("there's nothing for --muted to keep silent"),
+        "{why}"
+    );
+    assert!(went.stdout.is_empty() && !place.at("data").exists());
 }

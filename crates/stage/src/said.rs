@@ -154,7 +154,7 @@ pub enum Act {
     StartPlayer { player: Id },
     /// What's written in its clip is heard again, from here on.
     EndPlayer { player: Id },
-    /// Some bars go round, or no more. If the song isn't in them then, it goes to the first.
+    /// Some bars go round, or no more. If the song plays elsewhere then, it goes to the first. If it stands still it stays there.
     Loop(Loops),
     /// This node begins anew if it has failed, or everything on this track that has. Whoever plays the song knows which those are.
     Restart { node: Id },
@@ -245,8 +245,11 @@ pub struct Waiting {
     pub acts: Vec<Act>,
     pub asked: When,
     /// When it lands. Nothing if its moment has come and it needs something else first, or if the song is going round
-    /// a stretch that never gets there.
+    /// a stretch that never gets there, or if it stops before by itself.
     pub lands: Option<Place>,
+    /// Where the song stops by itself before this one's moment comes, as things are now. If the end moves on it lands at its moment
+    /// all the same, and then [`lands`](Self::lands) says so again.
+    pub ends_first: Option<Ticks>,
     /// Where its ramp ends, by the running clock as [`lands`](Self::lands) is, as things are now. Of several it's the last end.
     /// Nothing if it has no ramp, or if it isn't known when it lands.
     pub ramp_ends: Option<Ticks>,
@@ -306,10 +309,19 @@ pub enum Told {
     },
     /// Someone else took it back before it landed: cancelled it, or undid it and that has landed.
     Cancelled { by: Who },
+    /// It would have put another source on a track and taken this effect away. Before that, `sent`, a track, was sent in and goes
+    /// through the effect, so it could have been louder all at once. It was given up, and so were these, which needed it.
+    GaveWay {
+        sent: Id,
+        effect: Id,
+        with: Vec<u64>,
+    },
     /// Everything that agents had waiting or running was ended, and this was theirs. The number is the entry's in the log.
     AgentsStopped { by: Who, yours: Yours },
     /// It would have started, stopped or moved the song, and a person did that first.
     PersonFirst,
+    /// The same, and the song came to its end before that.
+    SongEnded,
     /// It was for a bar inside the loop that had gone by, and that doesn't come round any more. So it lands on the next bar line.
     WentBy { bar: i64, to: Option<Place> },
     /// It would have started a loop or turned it off, and someone else did that instead: which bars they chose, or none.

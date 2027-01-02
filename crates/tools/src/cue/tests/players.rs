@@ -29,6 +29,7 @@ impl Pretend {
     fn plays_on(&mut self, to: i64, last: u64) {
         let stage = &mut self.song.made.stage;
         while stage.played() < to {
+            assert!(stage.is_playing(), "the song has stopped");
             let next = (stage.played() + 480).min(to);
             loop {
                 for (id, ask) in stage.loops_to_run() {
@@ -60,6 +61,12 @@ fn a_start_says_whether_its_clip_plays_then() {
     song.player("gaps", answer);
     let says = "gaps plays on Bass/Answer from 2|1.";
     assert_eq!(song.starts("gaps", "bar"), says);
+    let said = song.cues(json!({"do": [{"start": "gaps"}], "when": "bar 10"}));
+    let says = "waits for bar 10. The song ends before that, at bar 9: start gaps.";
+    assert_eq!(after_number(&said), says);
+    // So that it plays on behind the clip.
+    let made = &mut song.song.made;
+    made.set(Id::SONG, "end", quarters(4_000.0), "Robin");
     let says = "Bass/Answer isn't playing then, so gaps begins when it does.";
     assert_eq!(song.starts("gaps", "bar 10"), says);
 }
@@ -70,6 +77,10 @@ fn on_a_loop_thats_too_short_its_said_that_the_player_waits() {
     let answer = song.song.answer;
     let gaps = song.player("gaps", answer);
     song.song.made.set(answer, "loop", quarters(0.05), "Robin");
+    // So that it plays on behind the clip.
+    song.song
+        .made
+        .set(Id::SONG, "end", quarters(4_000.0), "Robin");
     let says = "The loop of Bass/Answer is shorter than a sixteenth of a beat, so what's written plays, and gaps waits until the loop is longer.";
     assert_eq!(song.starts("gaps", "now"), says);
     song.plays_on(SECOND, 99);

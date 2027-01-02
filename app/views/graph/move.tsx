@@ -23,6 +23,18 @@ interface Held { name: string; colour?: number; x: number; y: number; aim: Aim }
 export interface Carried { name: string; colour?: number; aim: (pointer: Point) => Aim | undefined; begin?: () => void }
 
 const EDGE = 36, STEP = 14; // near an edge of what scrolls, it goes on
+/** Takes what scrolls under the pointer on, if the pointer is near its edge. Says whether anything moved. */
+export function scrollAt(pointer: Point) {
+  let moved = false;
+  for (let e = document.elementFromPoint(pointer.x, pointer.y) as HTMLElement | null; e; e = e.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(e).overflow)) continue;
+    const r = e.getBoundingClientRect(), left = e.scrollLeft, top = e.scrollTop;
+    e.scrollLeft += pointer.x > r.right - EDGE ? STEP : pointer.x < r.left + EDGE ? -STEP : 0;
+    e.scrollTop += pointer.y > r.bottom - EDGE ? STEP : pointer.y < r.top + EDGE ? -STEP : 0;
+    moved ||= left !== e.scrollLeft || top !== e.scrollTop;
+  }
+  return moved;
+}
 
 /** `onMoved`: it's on another track now. `place`: puts an LFO or envelope that far from where it stands. */
 export interface Moves {
@@ -56,15 +68,7 @@ export function useCarry() {
       hold({ name, colour, ...pointer, aim });
     };
     const scroll = () => {
-      let moved = false;
-      for (let e = document.elementFromPoint(pointer.x, pointer.y) as HTMLElement | null; e; e = e.parentElement) {
-        if (!/auto|scroll/.test(getComputedStyle(e).overflow)) continue;
-        const r = e.getBoundingClientRect(), left = e.scrollLeft, top = e.scrollTop;
-        e.scrollLeft += pointer.x > r.right - EDGE ? STEP : pointer.x < r.left + EDGE ? -STEP : 0;
-        e.scrollTop += pointer.y > r.bottom - EDGE ? STEP : pointer.y < r.top + EDGE ? -STEP : 0;
-        moved ||= left !== e.scrollLeft || top !== e.scrollTop;
-      }
-      if (moved) look();
+      if (scrollAt(pointer)) look();
       frame = requestAnimationFrame(scroll);
     };
     stop.current = follow(e, {
@@ -142,7 +146,10 @@ export function useMoves(within: RefObject<HTMLElement | null>, moves: Moves) {
       aim: (pointer) => {
         const { song } = latest.current, track = trackOf(at.id);
         if (!track) return undefined;
-        if (!at.placed) return aimAt(within.current!, song, track, at.id, pointer, move, latest.current.open);
+        if (!at.placed) {
+          const is = latest.current.act.boxIs?.(at.id)?.is;
+          return aimAt(within.current!, song, track, at.id, pointer, move, latest.current.open, song.modules?.some((m) => m.id === is && m.once));
+        }
         const by = { x: pointer.x - start.x, y: pointer.y - start.y };
         return { go: () => latest.current.place!(at.id, by) };
       },
@@ -201,8 +208,11 @@ export function nearestPlace(within: HTMLElement, track: Channel, id: string, po
   return { place: nearest.p, ground, line: column ? { left: nearest.x, top: nearest.y - 1.5, width: nearest.width, height: 3 } : { left: nearest.x - 1.5, top: nearest.y - 3, width: 3, height: nearest.height + 6 } };
 }
 
+/** Why an effect such as Echo can't go in a Notes box, in the words its menu has too. */
+export const notInNotes = (name: string) => `${name} works on the whole track, so not in a Notes box.`;
+
 /** What's under the pointer: a track's name, or a place among the devices. */
-function aimAt(within: HTMLElement, song: Song, track: Channel, id: string, pointer: Point, move: (id: string, to: Place) => void, open?: (rack: string) => boolean): Aim {
+function aimAt(within: HTMLElement, song: Song, track: Channel, id: string, pointer: Point, move: (id: string, to: Place) => void, open?: (rack: string) => boolean, once?: boolean): Aim {
   const under = document.elementFromPoint(pointer.x, pointer.y);
   if (!under) return {};
   const moved = track.nodes.find((n) => n.id === id)!;
@@ -220,6 +230,7 @@ function aimAt(within: HTMLElement, song: Song, track: Channel, id: string, poin
   if (!card && within.matches(".song-cards")) return {};
   const nearest = nearestPlace(within, track, id, pointer, !!card?.matches(".hub"), open);
   if (!nearest) return {};
+  if (nearest.place.on !== track.id && once) return { says: notInNotes(moved.name), cannot: true, over: nearest.ground };
   return {
     says: `Stays on ${track.name}`, over: nearest.ground, go: () => move(id, nearest.place),
     ...(!samePlace(nearest.place, placeOf(track, id)) && { line: nearest.line }),

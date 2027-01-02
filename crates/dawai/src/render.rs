@@ -4,8 +4,10 @@
 //! [`OpenSong`](crate::OpenSong) hands over a [`Render`], and that's quick, because it's only a copy of what's written. All
 //! the work is done elsewhere, usually by [`Renders`], so whoever has the song can go on answering.
 use crate::Off;
-use ends::{Ends, HeldBack};
+use ends::Ends;
 use engine::{NodeId, Note, Ready, Start};
+use kit::describe::Setting;
+use measure::{RangeMeter, Ranged};
 use song::{Id, Kind, Part, Record, Records, Step, Value};
 use sound_files::NewWav;
 use stage::{PlayingNow, RUN_IN};
@@ -20,14 +22,15 @@ use time::{BarBeat, Seconds, Ticks, TimeMap};
 use tools::Tail;
 use translator::{
     ByPlayer, Given, Performed, Plays, Recordings, Translator, comes_from, node_id, shut_all_but,
+    song_id,
 };
 
 mod ends;
 mod now;
 mod push;
 
-/// How long what never goes quiet is listened to after the last clip of a song, and after a note.
-const SONG_RINGS: usize = 30; // seconds
+/// How long what never goes quiet is listened to after some bars with their tail, and after a note.
+const TAIL_RINGS: usize = 30; // seconds
 const NOTE_RINGS: usize = 10; // seconds
 
 /// Longer than anything rings after the last bar, and there's room to add to it.
@@ -46,7 +49,7 @@ pub struct Render {
 /// What's played, and what's listened to beside the final mix.
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
-    /// All of the timeline from its start, and on until what rings has died away: 2 to 30 seconds after the last clip.
+    /// All of the timeline, from its start to exactly the song's end. What still sounds there fades out in the last 5 ms before it.
     Song,
     /// From one place on the timeline to before another, as when a person presses Play a little before it. That's what a
     /// render of the whole song has there too, except for what depends on where playing began: how far a Free LFO is in its
@@ -180,13 +183,13 @@ pub struct Rendering {
     rate: u32,
     /// For stems: after the final mix there's a piece for each cable to Master, and this is the track each comes from.
     stems: Vec<Id>,
+    /// The numbers that are read on the way, each with its node and its id in `shows`.
+    shown: Vec<(Id, &'static str, RangeMeter)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rendered {
     pub samples: usize,
-    /// The song never went quiet after its last clip, so it was faded out after 30 seconds.
-    pub still_sounding: bool,
     pub off: Vec<Off>,
 }
 
@@ -302,14 +305,8 @@ impl Render {
         let sample = |at: Ticks| time.seconds(at).nearest_sample(rate.into());
         let (begins, from, ends, tracks, only) = match self.what {
             What::Song => {
-                let clips = sample(end(&self.song)) as usize;
-                (
-                    Ticks(0),
-                    Ticks(0),
-                    Ends::once_echoes_are_over(clips, SONG_RINGS * rate as usize, rate),
-                    vec![],
-                    &[][..],
-                )
+                let end = sample(self.song.ends_at().unwrap_or_default()) as usize;
+                (Ticks(0), Ticks(0), Ends::faded(end, rate), vec![], &[][..])
             }
             What::Bars {
                 from,
@@ -326,8 +323,8 @@ impl Render {
                 }
                 let long = (sample(to) - sample(from)) as usize;
                 let ends = match tail {
-                    None => Ends::At(long),
-                    Some(_) => Ends::once_rung_out(long, SONG_RINGS * rate as usize, rate),
+                    None => Ends::at_once(long),
+                    Some(_) => Ends::once_rung_out(long, TAIL_RINGS * rate as usize, rate),
                 };
                 let places = tracks.iter().map(|&track| place(&self.song, track));
                 let places: Vec<_> = places.collect::<Result<_, _>>()?;
@@ -415,11 +412,11 @@ impl Render {
             off: vec![],
             rate,
             stems: stems.into_iter().map(|(track, _)| track).collect(),
+            shown: vec![],
         })
     }
 
-    /// Plays all of it and hands over the final mix in pieces. A song is played on for a while after it ends, in case a slow echo
-    /// comes, and that part is only handed over if one does.
+    /// Plays all of it and hands over the final mix in pieces.
     pub fn run(self, mut take: impl FnMut(&[[f32; 2]])) -> Result<Rendered, String> {
         let rendered = self.run_while(|piece, _| {
             take(piece);
@@ -429,21 +426,15 @@ impl Render {
     }
 
     /// The same, but it can be stopped after any piece, and then this gives nothing. With each piece comes
-    /// [how far](Rendering::how_far) it is. A piece is empty while it isn't known yet whether that part is handed over.
+    /// [how far](Rendering::how_far) it is.
     pub fn run_while(
         self,
         mut take: impl FnMut(&[[f32; 2]], (usize, usize)) -> ControlFlow<()>,
     ) -> Result<Option<Rendered>, String> {
         let mut rendering = self.begin()?;
-        let mut held = HeldBack::default();
         while let Some([mix, ..]) = rendering.next() {
             let mix = mix.clone();
-            let far = rendering.how_far();
-            let mut goes_on = None;
-            held.add(&mix, rendering.past_the_end(), &mut |piece| {
-                goes_on = Some(take(piece, far));
-            });
-            if goes_on.unwrap_or_else(|| take(&[], far)).is_break() {
+            if take(&mix, rendering.how_far()).is_break() {
                 return Ok(None);
             }
         }
@@ -474,14 +465,18 @@ impl Rendering {
 
     /// The next piece: the final mix, and then each track that was asked for, in that order. They're all from the same
     /// moment and equally long. Nothing once it's over. It fades nothing, except the last
-    /// moment of what's [`still_sounding`](Rendered::still_sounding): whoever measures a piece cut out of a song does that.
+    /// moment of the whole song and of what's [`still_sounding`](Self::still_sounding): whoever measures a piece cut out of a song
+    /// does that.
     #[allow(clippy::should_implement_trait)] // what it gives is lent
     pub fn next(&mut self) -> Option<&[Vec<[f32; 2]>]> {
         let left = self.ends.plays_to() - self.done;
         if left == 0 {
             return None;
         }
-        let pieces = self.engine.next(left);
+        let (pieces, read) = self.engine.next_read(left);
+        for &(which, span) in read {
+            self.shown[which].2.add(span);
+        }
         // The final mix can have other tracks in it, and those may ring for longer.
         let first = match self.bars {
             Some(_) => pieces.len() - 1,
@@ -492,17 +487,34 @@ impl Rendering {
         Some(pieces)
     }
 
+    /// From the next piece on, keeps what these nodes show, such as how far a compressor turns the sound down. What was read before
+    /// is forgotten. Nobody else pays for it, and the sound stays the same.
+    pub fn read(&mut self, nodes: &[Id]) {
+        let nodes: Vec<NodeId> = nodes.iter().copied().map(node_id).collect();
+        // Each has a place of its own here, because the engine counts by that.
+        let meter = |(node, of): (NodeId, &'static Setting)| {
+            let node = song_id(node).expect("it was asked for by an id of the song");
+            (node, of.id, RangeMeter::new(of.lowest, of.highest))
+        };
+        self.shown = self.engine.read(&nodes).into_iter().map(meter).collect();
+    }
+
+    /// For each number that is read: its node, its id in `shows`, and what it did up to now while sound went through the node.
+    /// Nothing for one through which none did. A node that isn't played, because it's off, has none either.
+    pub fn shown(&self) -> impl Iterator<Item = (Id, &'static str, Option<Ranged>)> {
+        let each = self.shown.iter();
+        each.map(|(node, id, meter)| (*node, *id, meter.finish()))
+    }
+
     /// For [`What::Stems`]: plays all of it and hands over what each track sends to Master. They come all at once, a piece
     /// at a time, always in the same order, so they begin together and are equally long. A track with two cables there has
-    /// both, added up. It can be stopped as [`run_while`](Render::run_while) can, and then this gives nothing. Its pieces
-    /// are empty for the same reason.
+    /// both, added up. It can be stopped as [`run_while`](Render::run_while) can, and then this gives nothing.
     pub fn run_stems(
         mut self,
         mut take: impl FnMut(&[(Id, &[[f32; 2]])], (usize, usize)) -> ControlFlow<()>,
     ) -> Option<Rendered> {
         let cables = std::mem::take(&mut self.stems);
         let tracks: BTreeSet<Id> = cables.iter().copied().collect();
-        let mut held: Vec<HeldBack> = tracks.iter().map(|_| HeldBack::default()).collect();
         while let Some([_mix, pieces @ ..]) = self.next() {
             let sum = |track: &Id| {
                 let its = cables.iter().zip(pieces).filter(|(of, _)| *of == track);
@@ -516,17 +528,9 @@ impl Rendering {
                 sum
             };
             let sums: Vec<Vec<[f32; 2]>> = tracks.iter().map(sum).collect();
-            let (past, far) = (self.past_the_end(), self.how_far());
-            // They all hold back as much, so what they hand over is equally long too.
-            let ready = held.iter_mut().zip(sums).map(|(held, sum)| {
-                let mut ready = vec![];
-                held.add(&sum, past, &mut |piece| ready = piece.to_vec());
-                ready
-            });
-            let ready: Vec<_> = ready.collect();
-            let each = tracks.iter().zip(&ready);
-            let each: Vec<_> = each.map(|(track, ready)| (*track, &ready[..])).collect();
-            if take(&each, far).is_break() {
+            let each = tracks.iter().zip(&sums);
+            let each: Vec<_> = each.map(|(track, sum)| (*track, &sum[..])).collect();
+            if take(&each, self.how_far()).is_break() {
                 return None;
             }
         }
@@ -539,12 +543,7 @@ impl Rendering {
         self.bars.map(|bars| (bars, self.ends.rung_out()))
     }
 
-    /// How many of the samples it has given come after the end, as far as is known now. With bars and a note there are none.
-    fn past_the_end(&self) -> usize {
-        self.done.saturating_sub(self.ends.at())
-    }
-
-    /// How many samples it has given, and how many there are. That can become more while the whole song rings out.
+    /// How many samples it has given, and how many there are. That can become more while a note or a tail rings out.
     pub fn how_far(&self) -> (usize, usize) {
         (self.done, self.ends.plays_to())
     }
@@ -554,7 +553,7 @@ impl Rendering {
         self.ends.at_most()
     }
 
-    /// Whether something was still heard within the last 2 seconds, and it's stopped all the same.
+    /// For a note or a tail: whether something was still heard within the last 2 seconds, and it's stopped all the same.
     pub fn still_sounding(&self) -> bool {
         self.ends.is_cut()
     }
@@ -585,14 +584,13 @@ impl Rendering {
     pub fn finish(mut self) -> Rendered {
         Rendered {
             off: self.off().to_vec(),
-            samples: self.done - self.past_the_end(),
-            still_sounding: self.still_sounding(),
+            samples: self.done,
         }
     }
 }
 
 /// The song with nothing to play but this note, at its very start. Its automation goes too: at bar 1 it could hold a setting
-/// where nobody who asks for a note expects it.
+/// where nobody who asks for a note expects it. So does an end that's set for the song, which would cut the note short.
 fn with_only(
     song: Records,
     track: Id,
@@ -605,6 +603,9 @@ fn with_only(
     let curves = of(Kind::Curve).filter(|(_, curve)| curve.get("in").is_none());
     let gone = clips.chain(curves.map(|(id, _)| id));
     let mut steps: Vec<Step> = gone.map(Step::Remove).collect();
+    if song.set_end().is_some() {
+        steps.push(Step::clear(Id::SONG, "end"));
+    }
     let newest = song.iter().map(|(id, _)| id.number()).max();
     let newest = newest.unwrap_or_default();
     let clip = Id::new(Kind::Clip, newest + 1);
@@ -628,15 +629,6 @@ fn with_only(
     let song = song.with(steps).map_err(|no| no.to_string())?;
     song.check().map_err(|no| no.to_string())?;
     Ok(song)
-}
-
-/// Where the last clip on the timeline ends.
-fn end(song: &Records) -> Ticks {
-    let ends = song.of(Kind::Clip).filter_map(|(_, clip)| {
-        let time = |field| clip.get(field).and_then(song::Value::time);
-        Some(Ticks(time("at")?.0 + time("for")?.0))
-    });
-    ends.max().unwrap_or_default()
 }
 
 /// For each cable into Master: the track it comes from, and the engine's node its sound comes from.

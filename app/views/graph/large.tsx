@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Blank, Choices, cannotYet, trackVars, useArrows } from "../../look/index.ts";
 import { useKept } from "../kept.ts";
-import { cancelItem, saidLeaving, useLeavingMenu } from "../leaving.tsx";
+import { cancelItem, saidLeaving } from "../leaving.tsx";
 import { lettersOf } from "../mixer/letters.ts";
 import { Lettered } from "../mixer/sends.tsx";
 import { drawn, notYet, whyLeaving, type Channel, type Track } from "../model.ts";
@@ -11,10 +11,10 @@ import { Guard } from "../row.tsx";
 import type { Opened, TabPart } from "../slot.ts";
 import { Sound } from "../tabs/sound.tsx";
 import { nameAloud, TrackName } from "../trackname.tsx";
+import { useNameMenu } from "../trackselect.ts";
 import { NoTracks, type ViewProps, type WithEditor } from "../views.tsx";
 import { EndOfGraph, GraphEnd } from "./end.tsx";
 import { heard } from "./wholeplaces.ts";
-import { Pictured } from "./picture.tsx";
 import { WholeSong } from "./whole.tsx";
 import "./large.css";
 
@@ -62,7 +62,7 @@ function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElemen
     inSong: { line: keeping.near(song, now.beat()), at: now.beat },
   };
   return (<>
-    <div className="graph-bar">
+    <div className={whole ? "graph-bar whole" : "graph-bar"}>
       <Choices tabs label="Show" options={SHOWS} value={whole ? "Whole song" : "Track"} onChoose={onShow} />
       {!whole && <b className="track-name" style={main ? undefined : trackVars(t.colour)}>{main ? track.name : <Lettered letter={lettersOf(song).get(t.id)} colour={t.colour}>{track.name}</Lettered>}</b>}
       {whole && <span className="dim">Thick: output. Thin: sends.</span>}
@@ -73,7 +73,7 @@ function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElemen
     : !main && t.leaving ? <Blank title={`${whyLeaving(t)!.slice(0, -1)}, so it can’t be changed.`} action={cancelItem(act, t.leaving)} />
     : (
       <EndOfGraph key={track.id} value={(pick) => <GraphEnd song={song} now={now} act={act} track={track} pick={pick} />}>
-        <Pictured value><Guard name="Sound"><Sound {...tab} /></Guard></Pictured>
+        <Guard name="Sound"><Sound {...tab} /></Guard>
       </EndOfGraph>
     )}
   </>);
@@ -87,15 +87,15 @@ function Rail({ part: { song, act }, tracks, chosen, onChoose }: ViewProps & { t
       {tracks.map((t) => <RailTrack key={t.id} act={act} track={t} letter={letters.get(t.id)} chosen={chosen === t.id} onPress={() => onChoose(t.id)} />)}
       {/* "track-name": it's where a press still goes while something is being picked. */}
       <button type="button" className="track-name add" data-item {...cannotYet(notYet(act, "addTrack"), () => void add())}>+ Track</button>
-      {song.master && <button type="button" className="track-name master" data-item data-track-name="main" data-chosen={chosen === "main"} aria-pressed={chosen === "main"} onClick={() => onChoose("main")}>Master{song.master.clipped ? <> <span className="clipped-word">clipped</span></> : null}</button>}
+      {song.master && <button type="button" className="track-name master" data-item data-track-name="main" data-chosen={chosen === "main"} aria-pressed={chosen === "main"} onClick={() => onChoose("main")}><span>Master{song.master.clipped ? <> <span className="clipped-word">clipped</span></> : null}</span></button>}
     </nav>
   );
 }
 
 function RailTrack({ act, track: t, letter, chosen, onPress }: { act: ViewProps["part"]["act"]; track: Track; letter?: string; chosen: boolean; onPress: () => void }) {
-  const { props, menu } = useLeavingMenu(act, t);
+  const { props, menu, press } = useNameMenu(act, t);
   return (<>
-    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} data-track-name={t.id} data-drop-track={t.id} aria-pressed={chosen} aria-label={[letter, nameAloud(t), t.leaving && saidLeaving(t.leaving)].filter(Boolean).join(", ")} style={trackVars(t.colour)} onClick={onPress} {...props}><Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered></button>
+    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} data-track-name={t.id} data-drop-track={t.id} aria-pressed={chosen} aria-label={[letter, nameAloud(t), t.leaving && saidLeaving(t.leaving)].filter(Boolean).join(", ")} style={trackVars(t.colour)} onClick={(e) => press(e, onPress)} {...props}><Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered></button>
     {menu}
   </>);
 }

@@ -19,7 +19,7 @@ test("keys: 1, 2, 3 change the view, Space plays, M and S act on the selected tr
   await page.keyboard.press("1");
   assert.match((await shows(page))!, /^Song/);
   await page.keyboard.press("2");
-  const play = page.getByRole("button", { name: /^(Play|Pause)/ }), was = await play.textContent();
+  const play = page.locator(".topbar .button.main"), was = await play.textContent();
   await page.keyboard.press("Space");
   assert.notEqual(await play.textContent(), was);
   const mute = page.getByRole("button", { name: "Mute Bass" }), solo = page.getByRole("button", { name: "Solo Bass" });
@@ -50,9 +50,21 @@ test("only edits can be undone", async () => {
 
 test("a waiting change on the strip shows its own row", async () => {
   const { page } = await open("view=Song");
-  await page.getByRole("group", { name: "The next 8 bars" }).getByRole("button", { name: /Hats: open the filter/ }).click();
+  const waiting = page.getByRole("group", { name: "The next 8 bars" }).getByRole("button", { name: /Hats: open the filter/ });
+  await waiting.click();
+  await settled(page);
+  assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "none"], "the mouse gets no white edge");
+  // The row has the ground of one pointed at instead. Read with the pointer elsewhere: it was on the strip.
+  const ground = () => page.locator("#change-c2").evaluate((row) => getComputedStyle(row).backgroundColor);
+  const raised = await ground();
+  assert.notEqual(raised, "rgba(0, 0, 0, 0)", "the row the click opened");
+  await waiting.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
   await settled(page);
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
+  assert.notEqual(await ground(), raised, "by keyboard it's the edge, without the ground");
   const full = (await open("view=Song&state=full")).page;
   await full.setViewportSize({ width: 1316, height: 900 }); // the view as wide as this test was written for
   await full.locator("button.waiting-label", { hasText: "5 more" }).click(); // the names have a “5 more” too
@@ -63,7 +75,7 @@ test("a waiting change on the strip shows its own row", async () => {
 
 test("keys held down act once, and caps lock doesn't matter", async () => {
   const { page } = await open("view=Clips");
-  const play = page.getByRole("button", { name: /^(Play|Pause)/ }), mute = page.getByRole("button", { name: "Mute Bass" });
+  const play = page.locator(".topbar .button.main"), mute = page.getByRole("button", { name: "Mute Bass" });
   for (const _ of [1, 2, 3, 4]) await page.keyboard.down("Space");
   await page.keyboard.up("Space");
   assert.equal(await play.textContent(), "Play");
@@ -194,7 +206,6 @@ test("Cmd . stops the agents, also while typing", async () => {
 
 test("a very full Clips: arrows never land on a clip that's covered", async () => {
   const { page } = await open("view=Clips&state=full");
-  await page.setViewportSize({ width: 1444, height: 900 }); // at some other widths one is covered: #1749. 176 of it is Master’s column
   await page.getByRole("button", { name: /^Four floor/ }).first().focus();
   const covered = () => page.evaluate(() => {
     const e = document.activeElement!, r = e.getBoundingClientRect();
@@ -315,6 +326,31 @@ test("Song: zoom where the pointer is, scroll, and it's all still there after a 
   assert.deepEqual(faults, []);
 });
 
+test("Song: a click on the bar numbers leaves the bar that was clicked under the pointer", async () => {
+  const { page, faults } = await open("view=Song"), ruler = page.getByRole("slider", { name: "Place in the song" }), whole = page.getByRole("button", { name: "Show all" }), box = (await ruler.boundingBox())!;
+  const read = () => ruler.evaluate((e) => [e.getAttribute("aria-valuenow"), e.getAttribute("aria-valuemax")].map(Number));
+  const click = async (x: number) => { await page.mouse.click(x, box.y + box.height - 6); await settled(page); };
+  const [, had] = await read(), end = box.x + box.width - 4, middle = box.x + box.width / 2;
+  // At the end, where the song gets longer.
+  await click(end);
+  await whole.waitFor();
+  const [at, longer] = await read();
+  assert.equal(at, had);
+  assert.ok(longer! > had!, `${longer} bars after ${had}`);
+  await click(end);
+  assert.deepEqual(await read(), [at, longer]);
+  // And back, where it gets shorter.
+  await whole.click();
+  await whole.waitFor({ state: "detached" });
+  await click(middle);
+  await whole.waitFor();
+  const [back, shorter] = await read();
+  assert.ok(shorter! < longer!, `${shorter} bars after ${longer}`);
+  await click(middle);
+  assert.deepEqual(await read(), [back, shorter]);
+  assert.deepEqual(faults, []);
+});
+
 test("Song: the way back to the playhead, and a double click that never reaches what's behind it", async () => {
   const { page, faults } = await open("view=Song"), ruler = page.getByRole("slider", { name: "Place in the song" }), back = page.getByRole("button", { name: /^Bar \d+, follow the playhead$/ }), whole = page.getByRole("button", { name: "Show all" });
   const has = (e: Locator) => e.evaluate((e) => e === document.activeElement), place = () => page.locator(".position").textContent(), twice = async (e: Locator) => { const b = (await e.boundingBox())!; await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await settled(page); };
@@ -430,9 +466,9 @@ test("paused, nothing is lit, a launched clip says so, and Play lights it all ag
   assert.ok(playing.every((n) => n > 0), `playing: ${playing}`);
   await page.keyboard.press("Space");
   assert.deepEqual([await count("1"), await count("3"), await count("2")], [0, 0, 0]);
-  await page.getByRole("button", { name: /, playing, paused$/ }).first().waitFor();
+  await page.getByRole("button", { name: /, playing, song stopped$/ }).first().waitFor();
   await page.keyboard.press("1");
-  await page.getByRole("button", { name: /^Launch .*, playing, paused$/ }).first().waitFor();
+  await page.getByRole("button", { name: /^Launch .*, playing, song stopped$/ }).first().waitFor();
   await page.keyboard.press("Space");
   assert.deepEqual([await count("1"), await count("3"), await count("2")], playing);
   assert.deepEqual(faults, []);

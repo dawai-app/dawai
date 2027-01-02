@@ -1,10 +1,13 @@
-//! How far a saved rack has to be turned down to be no louder than the sound whose place it takes. Nobody can tell that from their
-//! settings, so both are played where nobody hears them: that track alone, with all that comes after it.
+//! How far a saved rack has to be turned down to be no louder than the sound whose place it takes, and how much the effects in an
+//! old sound's Notes boxes took away, for any other new sound: see [`taken`]. Nobody can tell that of a rack from the
+//! settings, so both are played where nobody hears them: that track alone, with all that comes after it. What other tracks send into
+//! it is left out of both: nothing that's done to the new one makes that any quieter.
 use super::OpenSong;
 use crate::{RATE, Render, Renders, What};
 use link::{BroughtRack, Cant, Instead, Not, NotAdded, NotTaken};
 use song::saving::SavedRack;
 use song::{Id, Kind, Records, Step};
+use stage::levels::{self, Measuring, Tells};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Weak};
@@ -52,12 +55,13 @@ const FAILS: Unknown = (
 );
 
 impl OpenSong {
-    /// An error is why it can't be put there.
+    /// `before` is done to the song first: the steps of an edit that this one follows. An error is why it can't be put there.
     pub(crate) fn to_compare(
         &mut self,
         number: u64,
         rack: &Arc<SavedRack>,
         track: Id,
+        before: &[Step],
     ) -> Result<ToCompare, NotTaken> {
         let one = BroughtRack {
             number,
@@ -69,11 +73,15 @@ impl OpenSong {
         };
         let made = self.make_steps(|song| {
             let mut draft = song.draft();
+            for step in before {
+                draft.step(step.clone()).map_err(NotAdded::Song)?;
+            }
+            let (song, done) = (draft.records().clone(), draft.steps().len());
             let (new, _) = link::add_saved(&mut draft, &one, Some(track))?;
             let all = stage::in_a_rack(draft.records(), new);
-            Ok((all, draft.done().0))
+            Ok((song, all, draft.steps()[done..].to_vec()))
         });
-        let (all, steps) = made.map_err(|no: NotAdded| {
+        let (song, all, steps) = made.map_err(|no: NotAdded| {
             let (wrong, fix) = match no {
                 NotAdded::Song(no) => (no.wrong, no.fix),
                 NotAdded::Here(Not { wrong, fix, .. }) => (wrong, fix.into()),
@@ -82,22 +90,115 @@ impl OpenSong {
         })?;
         let not_done = |why| NotTaken::new(Cant::Failed, why, "Try again");
         let renders = self.renders().map_err(not_done)?;
-        let song = self.stage.song().records().clone();
         let is_whole = tools::not_loaded(&*self, &song, &[track]).is_empty();
         let what = What::Now {
             playing: Arc::new(self.stage.playing_now(&song)),
             tracks: vec![],
             only: vec![track],
         };
+        let times = TIMES;
+        #[cfg(test)]
+        let times = self.times_to_compare.unwrap_or(times);
         Ok(ToCompare {
             track,
             old: is_whole.then(|| self.to_hear_in(song, what)),
             steps,
             all,
             renders,
-            times: TIMES,
+            times,
         })
     }
+
+    /// Measures by how much what sounds on this track is quieter for the effects in its Notes boxes that don't tell it themselves,
+    /// for what comes in its place. `before` is done to the song first, as in [`to_compare`](Self::to_compare). Nothing if there
+    /// are no such effects, and then nothing is played.
+    pub(crate) fn measures_old(
+        &mut self,
+        track: Id,
+        before: &[Step],
+        until: Instant,
+    ) -> Option<Measuring> {
+        let song = self.make_steps(|song| {
+            let mut draft = song.draft();
+            let mut steps = before.iter();
+            let goes = steps.all(|step| draft.step(step.clone()).is_ok());
+            goes.then(|| draft.records().clone())
+        })?;
+        let of = levels::untold(&song, track);
+        if of.is_empty() {
+            return None;
+        }
+        #[cfg(test)]
+        let until = self
+            .times_to_compare
+            .map_or(until, |[_, most]| Instant::now() + most);
+        // Whenever `tells` goes without a word, it couldn't be measured.
+        let (tells, measuring) = Measuring::new(of.clone(), until);
+        if tools::not_loaded(&*self, &song, &[track]).is_empty()
+            && let Ok(renders) = self.renders()
+        {
+            let what = What::Now {
+                playing: Arc::new(self.stage.playing_now(&song)),
+                tracks: vec![],
+                only: vec![track],
+            };
+            let render = self.to_hear_in(song, what);
+            renders.ask(move || {
+                let taken = taken(&render, track, &of, &tells);
+                tells.tell(taken);
+            });
+        }
+        Some(measuring)
+    }
+}
+
+/// By how many dB this track is quieter with the effects `of`, alone and with what it plays next, or else with middle C. Nothing if
+/// that's silent too, fails or takes too long. What [reacts to loudness](levels::reacts_to_loudness) on the way out is off for both:
+/// a Compressor would hold back only the louder one, and so hide some of it.
+fn taken(render: &Render, track: Id, of: &[Id], tells: &Tells) -> Option<f64> {
+    let switched_off = |song: Records, all: &[Id]| {
+        let off = all.iter().map(|id| Step::set(*id, "on", false));
+        song.with(off.collect()).ok()
+    };
+    let with = by_itself(&render.song, track)?;
+    let reacts = levels::reacts_to_loudness(&with);
+    let with = switched_off(with, &reacts)?;
+    let without = switched_off(with.clone(), of)?;
+    for what in [render.what.clone(), middle_c(track)] {
+        let render = Render {
+            song: with.clone(),
+            recordings: render.recordings.clone(),
+            what,
+            rate: RATE,
+        };
+        let loud = |song: &Records| loudness(&render, song.clone(), &|_| tells.goes_on()).ok();
+        let Some(with) = loud(&with)? else { continue };
+        let Some(without) = loud(&without)? else {
+            continue;
+        };
+        return Some(without - with);
+    }
+    None
+}
+
+fn middle_c(track: Id) -> What {
+    What::Note {
+        track,
+        pitch: 60,
+        velocity: 100,
+        long: Ticks::from_quarters(2.0),
+    }
+}
+
+/// How loud that is in this song, or nothing if it's silent.
+fn loudness(
+    render: &Render,
+    song: Records,
+    goes_on: &dyn Fn(f64) -> bool,
+) -> Result<Option<f64>, Unknown> {
+    let measured = render.loudness_of(song, goes_on).map_err(|_| FAILS)?;
+    let (loud, off) = measured.ok_or(TOO_LONG)?;
+    off.is_empty().then_some(loud).ok_or(FAILS)
 }
 
 impl ToCompare {
@@ -140,28 +241,18 @@ impl ToCompare {
     fn lower(&self, old: &Render, wanted: &Weak<AtomicBool>) -> Result<Option<f64>, Unknown> {
         let [begins, until] = self.times.map(|time| Instant::now() + time);
         let goes_on = |_| wanted.strong_count() > 0 && Instant::now() < until;
-        let was = without_the_others(&old.song, self.track).ok_or(FAILS)?;
+        let was = by_itself(&old.song, self.track).ok_or(FAILS)?;
         let new = was.clone().with(self.steps.clone());
         let new = new.map_err(|_| FAILS)?;
-        let note = What::Note {
-            track: self.track,
-            pitch: 60,
-            velocity: 100,
-            long: Ticks::from_quarters(2.0),
-        };
         let room = stage::levels::room(&new, &self.all);
-        for what in [old.what.clone(), note] {
+        for what in [old.what.clone(), middle_c(self.track)] {
             let render = Render {
                 song: was.clone(),
                 recordings: old.recordings.clone(),
                 what,
                 rate: RATE,
             };
-            let loud = |song: Records| {
-                let measured = render.loudness_of(song, &goes_on).map_err(|_| FAILS)?;
-                let (loud, off) = measured.ok_or(TOO_LONG)?;
-                off.is_empty().then_some(loud).ok_or(FAILS)
-            };
+            let loud = |song: Records| loudness(&render, song, &goes_on);
             // What fails in the old one goes with it.
             let was = match loud(was.clone()) {
                 Err(FAILS) | Ok(None) => continue,
@@ -183,6 +274,13 @@ impl ToCompare {
         }
         Ok(None)
     }
+}
+
+/// The song as [`without_the_others`], and without the sound that others send into this track. What they trigger there stays.
+fn by_itself(song: &Records, track: Id) -> Option<Records> {
+    let cables = translator::sound_into(song, track).into_iter();
+    let song = song.clone().with(cables.map(Step::Remove).collect()).ok()?;
+    without_the_others(&song, track)
 }
 
 /// The song with everything off on the tracks that make no difference to how this one sounds. Playing them takes most of the time.

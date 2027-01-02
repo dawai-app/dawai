@@ -1,8 +1,8 @@
 //! The program. Starts everything and joins it up.
 //!
-//! `dawai --data <folder> --agents-port <port> --window-port <port> --songs <folder>` starts it with no window, and opens
-//! the song that was open last: see [`songs`]. On a Mac it opens the sound device, on silence: nothing is heard until a
-//! person presses Play in the window. Anywhere else it can't play. Once everything is open it says so in one line on
+//! `dawai --stepped --data <folder> --agents-port <port> --window-port <port> --songs <folder>` starts it with no window, and opens
+//! the song that was open last: see [`songs`]. With `--aloud` or `--muted` it opens a Mac's sound device, on silence, until
+//! somebody plays the song. Anywhere else it can't play then. Once everything is open it says so in one line on
 //! standard output, with the ports it got, the song's folder, and what was wrong with the song, if anything was:
 //!
 //! `{"agents_port":40123,"notes":[],"pid":4321,"ready":true,"song":"/songs/First song.dawai","window_port":40124}`
@@ -13,8 +13,9 @@
 //! If nothing could be heard, because it's muted or there's no sound device, a sentence on the error stream says so
 //! before that. Otherwise one says that the sound starts quieter than the song, and where Volume is.
 //!
-//! With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
-//! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
+//! Whoever starts it says whether it may be heard, with one of three words. Without one, or with two, it doesn't start, so
+//! one that's forgotten is never a sound. `--aloud` is for the person's own app alone. With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
+//! [`outside`]. With `--muted` the device gets silence whoever starts the song, and it takes the same requests. With
 //! `--test-song <number>` it starts with one of the small songs for tests, which nobody saves.
 //!
 //! `dawai render --first-song --to <file.wav>` makes a sound file of that song and stops, or of another with
@@ -48,7 +49,7 @@ use dawai::{
     FIRST, Moves, OpenSong, Owner, Shelf, You, agents, first_song, folder, launch, outside, ports,
     test_song,
 };
-use link::{App, Beside, Door};
+use link::{App, Beside, CantPick, Door, PickFor};
 use mac::Out;
 use serde_json::{Value, json};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
@@ -145,6 +146,7 @@ fn our_first() -> Result<Song, String> {
 /// From starting to being asked to stop. What it opened is closed again when this ends, however it ends.
 fn run() -> Result<(), Ended> {
     let asked = launch::read(std::env::args_os().skip(1))?;
+    let listens = asked.listens();
     // Listened for from here on, so being asked to stop while still starting isn't missed.
     let mut stop = Signals::new([SIGTERM, SIGINT, SIGHUP])
         .map_err(|e| format!("it couldn't listen for being asked to stop: {e}"))?;
@@ -197,14 +199,15 @@ fn run() -> Result<(), Ended> {
         words: vec![RUNS_PLAYERS.into()],
     };
     // The song comes after the folder and the ports, so nothing is made in the person's folder if those are refused.
-    let owner = match asked.opens {
+    let (owner, known) = match asked.opens {
         Opens::Test(number) => {
             let song = test_song(number)?;
             let reader = Reader::start(memory, Find::once(|_| Ok(None)))?;
-            Owner::start(windows, move || {
+            let owner = Owner::start(windows, move || {
                 let song = OpenSong::new(song, moves).of(you).read_by(reader);
                 song.runs_players_by(players)
-            })?
+            })?;
+            (owner, None)
         }
         Opens::Kept(song) => {
             let Found {
@@ -227,12 +230,14 @@ fn run() -> Result<(), Ended> {
             ready["notes"] = notes.collect();
             let reader = Reader::start(memory, find_in(opened.samples.clone()))?;
             let shelf = Shelf::new(song.songs()?, its, &folder, most);
-            Owner::start(windows, move || {
+            let known = shelf.known();
+            let owner = Owner::start(windows, move || {
                 let song = OpenSong::opened(opened, moves, you).read_by(reader);
                 let mut song = song.runs_players_by(players);
                 song.has_shelf(shelf);
                 song
-            })?
+            })?;
+            (owner, Some(known))
         }
     };
 
@@ -272,12 +277,20 @@ fn run() -> Result<(), Ended> {
     let _ = tells_racks.send(owner.clone());
     // It reads nothing until a person opens one of them in a window.
     let browser = Browser::new(picked, Library::start()?);
+    if let Some(known) = &known {
+        browser.has_songs(known.clone(), &owner);
+    }
     let hears = browser.clone();
     owner.ask(move |song| song.has_folders(hears))?;
     let takes_it = browser.clone();
     let app = App {
         secret: new_secret(32)?,
-        takes: Box::new(move |what, folder| takes_it.takes(what, folder)),
+        takes: Box::new(move |what, at| match (what, &known) {
+            (PickFor::Browse | PickFor::Exports, _) => takes_it.takes(what, at),
+            (PickFor::SaveIn | PickFor::Song, Some(known)) => known.takes(what, at),
+            // One of the songs for tests: there's nothing to go from it to another by.
+            (PickFor::SaveIn | PickFor::Song, None) => Err(CantPick::NotThere),
+        }),
     };
     in_folder["app_secret"] = app.secret.as_str().into();
     let windows = owner.clone();
@@ -291,7 +304,7 @@ fn run() -> Result<(), Ended> {
     // what's printed can end up in a log.
     folder.says(&in_folder.to_string())?;
     say(std::io::stdout(), &ready.to_string());
-    if asked.stepped || asked.muted {
+    if listens {
         listen(owner.clone())?;
     }
     // The terminal it was started from has closed. That's whoever started it going away, so the music plays on.

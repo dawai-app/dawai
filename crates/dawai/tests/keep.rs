@@ -7,8 +7,8 @@ use dawai::{Moves, OpenSong};
 use players::Helper;
 use song::random::Dice;
 use song::{
-    By, ClipAt, CurveOf, Id, Kind, NewClip, NewNote, Part, PutPoints, RowAt, Song, Step, Timed,
-    Value, Who,
+    By, ClipAt, CurveOf, Fact, Id, Kind, NewClip, NewNote, Part, PutPoints, RowAt, Song, Step,
+    Timed, Value, Who,
 };
 use stage::{
     Act, Ask, CantKeep, First, GoesRound, ItsPlayer, Keep, KeepPress, Long, Loops, NoNotes,
@@ -113,11 +113,19 @@ fn put(song: &mut Song, to: ClipAt, (repeats, from): (i64, i64), inside: Vec<New
     put.clip
 }
 
+/// How long a note of these tracks still fades once it's let go, and the ticks that takes.
+const RELEASE_MS: f64 = 1.0;
+const RELEASE: i64 = (RELEASE_MS as usize * 48).div_ceil(TICK) as i64;
+
+/// Behind everything in here. A song stops at its end, and a jam goes on past its last clip.
+const FAR: Ticks = Ticks(1_000 * BAR);
+
 /// Two tracks that say what they play, and nothing else.
 fn two_tracks() -> (Song, [Id; 2]) {
     let mut song = Song::new(translator::nodes());
     let tempo = song.records().of(Kind::Tempo).next().unwrap().0;
-    edit(&mut song, vec![Step::set(tempo, "bpm", 120.0)]);
+    let end = Step::set(Id::SONG, "end", FAR);
+    edit(&mut song, vec![Step::set(tempo, "bpm", 120.0), end]);
     let tracks = [false, true].map(|right| {
         let (track, mut steps) = song.new_track(["One", "Two"][usize::from(right)], 1, 1.0);
         edit(&mut song, std::mem::take(&mut steps));
@@ -132,7 +140,7 @@ fn two_tracks() -> (Song, [Id; 2]) {
             steps.push(Step::make(id, fields));
         }
         steps.push(Step::set(all, "set.attack", 0.1));
-        steps.push(Step::set(all, "set.release", 1.0));
+        steps.push(Step::set(all, "set.release", RELEASE_MS));
         steps.push(Step::set(says, "set.right", right));
         let mute = song.records().own_node(track, Part::Mute).unwrap();
         for (from, to, into) in [(says, all, "out"), (all, mute, "sound")] {
@@ -292,6 +300,10 @@ impl Jam {
     /// Plays on by so many ticks. Where the song doesn't go straight on, those few ticks aren't written down.
     fn goes(&mut self, ticks: i64) {
         for _ in 0..ticks / STEP {
+            // At an end that's nearer than usual it has stopped. The jam goes on.
+            if link::Dawai::playback(&self.open).has_ended {
+                self.plays();
+            }
             let before = running(&self.open);
             // The stage is a little ahead of what's heard. After a pause its clock can have gone back.
             let ahead = self.open.stage().now().running.0;
@@ -310,7 +322,23 @@ impl Jam {
     }
 
     fn plays(&mut self) {
-        link::Dawai::play(&mut self.open, by()).unwrap();
+        link::Dawai::play(&mut self.open, true, by()).unwrap();
+    }
+
+    /// After a pause: three times in four from the play marker, somewhere else each time, with what's launched from its top.
+    fn plays_on_or_anew(&mut self) {
+        // Without the dice, so that the jams stay what they were in everything else.
+        let n = running(&self.open) / STEP;
+        if n % 4 == 0 {
+            return self.plays();
+        }
+        let marker = Ticks(n % 40 * 480);
+        link::Dawai::moves_the_play_marker(&mut self.open, marker).unwrap();
+        let ends = self.open.stage().play_begins_at() != marker;
+        link::Dawai::play(&mut self.open, false, by()).unwrap();
+        // At the end or after it, the song begins at its start.
+        let begins = if ends { Ticks(0) } else { marker };
+        assert_eq!(self.open.stage().now().song, begins);
     }
 
     fn cue(&mut self, act: Act, when: When) {
@@ -344,7 +372,10 @@ impl Jam {
 }
 
 /// The notes that a song plays from here on, for so many ticks.
-fn plays_from(song: Song, at: Ticks, ticks: i64) -> BTreeMap<i64, [f32; 2]> {
+fn plays_from(mut song: Song, at: Ticks, ticks: i64) -> BTreeMap<i64, [f32; 2]> {
+    if song.records().set_end().is_none() {
+        edit(&mut song, vec![Step::set(Id::SONG, "end", FAR)]);
+    }
     let mut jam = Jam::new(song);
     link::Dawai::jump(&mut jam.open, at, by()).unwrap();
     jam.plays();
@@ -356,7 +387,26 @@ fn plays_from(song: Song, at: Ticks, ticks: i64) -> BTreeMap<i64, [f32; 2]> {
 /// because they were in the song already.
 fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> usize {
     let (from, to) = (keep.heard.0.0, keep.heard.1.0);
-    let kept = plays_from(jam.song(), keep.at, to - from);
+    // What's kept after a set end is only heard once that's taken away. Then the clips that were there before are heard too.
+    let mut song = jam.song();
+    // What only played the timeline isn't written, also if it was edited since. Another end is such an edit. So from the first end
+    // there has been on, what isn't written may have been silent. Whatever was heard there has to be there, or Keep forgot it.
+    let ends = song.since(0).flat_map(|change| &change.facts);
+    let ends = ends.filter_map(|fact| match fact {
+        Fact::Set {
+            id: Id::SONG,
+            field,
+            was,
+            now,
+        } if field.to_string() == "end" => Some([was, now]),
+        _ => None,
+    });
+    let ends = ends.flatten().flatten().filter_map(Value::time);
+    let first_end = ends.min();
+    if song.records().set_end().is_some() {
+        edit(&mut song, vec![Step::clear(Id::SONG, "end")]);
+    }
+    let kept = plays_from(song, keep.at, to - from);
     let mut count = 0;
     for (side, track) in tracks.into_iter().enumerate() {
         let written = keep.writes_on(track);
@@ -367,12 +417,18 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
         // 5 ms, which is ten ticks.
         for tick in from + 12..to - 2 {
             let place = Ticks(tick - from + keep.at.0);
-            if !all && !written.iter().any(|(a, b)| *a <= place && place < *b) {
+            let is_written = written.iter().any(|(a, b)| *a <= place && place < *b);
+            if !all && !is_written {
                 continue;
             }
             let Some(heard) = jam.heard.get(&tick) else {
                 continue;
             };
+            // A curve is less than this, and every note is more.
+            let after_an_end = !is_written && first_end.is_some_and(|end| end <= place);
+            if after_an_end && heard[side].abs() < 1e-6 {
+                continue;
+            }
             // Not while a note begins or fades, which is over in two ticks, nor while a setting slides to where a curve jumps. A
             // curve's line is slower than this.
             let is_steady = |at: i64| {
@@ -395,12 +451,29 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
             if (1e-8..4.5e-7).contains(&(high - low)) {
                 continue;
             }
-            // The same right before the end, towards a clip after these bars. It wasn't there when they were heard.
-            if tick >= to - 12 && high - low >= 1e-8 {
+            // The same right before the end, towards a clip after these bars. It wasn't there when they were heard. Nor may what
+            // comes after a written stretch have been: the song is as it's written there, and its end can have been another.
+            let ends_soon = |(_, b): &(Ticks, Ticks)| (b.0 - 12..b.0).contains(&place.0);
+            let is_at_an_end = tick >= to - 12 || written.iter().any(ends_soon);
+            if is_at_an_end && high - low >= 1e-8 {
+                continue;
+            }
+            // Before a written stretch the song can be another than was heard: somebody has edited it since, such as its end, and
+            // that edit stays. What's let go there now still fades in what's written, for as long as the box's release.
+            let fades_in = |(at, _): &(Ticks, Ticks)| {
+                let into = place.0 - at.0;
+                let before = tick - into - 3;
+                let was = jam.heard.get(&before).zip(kept.get(&(before - from)));
+                let is_other = was.is_some_and(|(was, is)| (was[side] - is[side]).abs() >= 3e-8);
+                (0..RELEASE).contains(&into) && is_other
+            };
+            if written.iter().any(fades_in) {
                 continue;
             }
             count += 1;
-            let is_same = near.iter().any(|one| (one - heard[side]).abs() < 3e-8);
+            // Automation stays where it is at an end, and goes on where that's taken away: up to a curve's part.
+            let off = if after_an_end { 4.5e-7 } else { 3e-8 };
+            let is_same = near.iter().any(|one| (one - heard[side]).abs() < off);
             assert!(
                 is_same,
                 "{what}: {track} on {tick}, {} after the start: {} was heard, and {near:?} kept\n{keep:?}",
@@ -410,6 +483,54 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
         }
     }
     count
+}
+
+/// What's written on a track's timeline: where from and until when, how long it goes round, how far in it begins, and its notes.
+type Written = Vec<([i64; 4], Vec<String>)>;
+
+fn timeline(song: &Song, track: Id) -> Written {
+    let records = song.records();
+    let clips = records.of(Kind::Clip);
+    let clips = clips.filter(|(_, clip)| clip.owner() == Some(track));
+    let all = clips.filter_map(|(id, clip)| {
+        let time = |field| clip.get(field).and_then(Value::time).map(|at| at.0);
+        let notes = records.of(Kind::Note);
+        let notes = notes.filter(|(_, note)| note.owner() == Some(id));
+        let notes = notes.map(|(_, note)| {
+            let fields = ["at", "len", "pitch", "vel"].map(|field| note.get(field));
+            format!("{fields:?}")
+        });
+        let mut notes: Vec<String> = notes.collect();
+        notes.sort();
+        let at = time("at")?;
+        let place = [at, at + time("for")?, time("loop")?, time("from")?];
+        Some((place, notes))
+    });
+    all.collect()
+}
+
+/// Everywhere that Keep doesn't say it writes, the timeline is as it was: the same notes, as far into the same loop. So also where
+/// it leaves a track that only played what's written, and what was heard there can't tell.
+fn leaves_the_rest(before: &Song, jam: &Jam, keep: &Keep, tracks: [Id; 2], what: &str) {
+    for track in tracks {
+        let (was, is) = (timeline(before, track), timeline(&jam.song(), track));
+        let end = was.iter().chain(&is).map(|(place, _)| place[1]).max();
+        let writes = keep.writes_on(track);
+        for place in (0..end.unwrap_or(0)).step_by(20) {
+            if writes.iter().any(|(a, b)| (a.0..b.0).contains(&place)) {
+                continue;
+            }
+            let [was, is] = [&was, &is].map(|all| {
+                let on = all
+                    .iter()
+                    .find(|([at, until, ..], _)| (*at..*until).contains(&place));
+                on.map(|([at, _, long, from], notes)| {
+                    (long, (place - at + from).rem_euclid(*long), notes)
+                })
+            });
+            assert_eq!(is, was, "{what}: {track} isn't as it was at {place}");
+        }
+    }
 }
 
 fn random_notes(dice: &mut Dice, repeats: i64) -> Vec<NewNote> {
@@ -639,7 +760,7 @@ fn performs(jam: &mut Jam, dice: &mut Dice, tracks: [Id; 2], grid: &[Id], edits:
         8 => {
             link::Dawai::pause(&mut jam.open, by()).unwrap();
             jam.goes(8 * dice.whole(1, 100));
-            jam.plays();
+            jam.plays_on_or_anew();
         }
         9 => {
             let from = Ticks(BAR * dice.whole(0, 6));
@@ -679,6 +800,9 @@ type Length = ([i64; 2], [i64; 2]);
 const SHORT: Length = ([1, 3], [20, 500]);
 const LONG: Length = ([4, 14], [20, 1_900]);
 
+/// What an edit brings is over by then in the engine, and the next thing is on time.
+const AFTER_AN_EDIT: i64 = 3 * STEP;
+
 /// The same every time for a seed.
 fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
     let mut dice = Dice::new(seed.wrapping_mul(0x9e3779b97f4a7c15));
@@ -694,10 +818,20 @@ fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
     if has_curves(seed) {
         with_curves(&mut song, &mut more);
     }
+    let mut ends = Dice::new(seed.rotate_left(32));
+    if has_an_end(seed) {
+        edit(&mut song, vec![another_end(&mut ends)]);
+    }
     let mut jam = Jam::new(song);
     jam.plays();
     for _ in 0..dice.whole(many[0], many[1]) {
         jam.goes(STEP * dice.whole(apart[0], apart[1]));
+        if has_an_end(seed) && ends.one_in(3) {
+            let when = person().at([When::Now, When::Bar][ends.whole(0, 1) as usize]);
+            let _ = jam.open.edit(vec![another_end(&mut ends)], when);
+            // A launch right after it would begin late: #2092, and the test below.
+            jam.goes(AFTER_AN_EDIT);
+        }
         for _ in 0..if players.is_empty() {
             0
         } else {
@@ -710,6 +844,20 @@ fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
     }
     jam.goes(STEP * dice.whole(960, 2_900));
     (jam, tracks, dice)
+}
+
+/// In one jam of five the song's end is where the jam gets to, and moves now and then.
+fn has_an_end(seed: u64) -> bool {
+    seed % 5 == 4
+}
+
+/// Somewhere that a jam comes to, or far behind it. Never none: then it would be where the last clip ends, and a keep after that
+/// would move it, so the press would be heard.
+fn another_end(dice: &mut Dice) -> Step {
+    match dice.one_in(5) {
+        true => Step::set(Id::SONG, "end", FAR),
+        false => Step::set(Id::SONG, "end", Ticks(480 * dice.whole(2, 48))),
+    }
 }
 
 /// In one jam of three, half of them with edits.
@@ -832,7 +980,7 @@ fn rounds(seeds: impl Iterator<Item = u64>) -> (usize, usize) {
                 }
                 _ => {
                     link::Dawai::pause(&mut jam.open, by()).unwrap();
-                    jam.plays();
+                    jam.plays_on_or_anew();
                 }
             }
         }
@@ -885,6 +1033,7 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usiz
         let before = jam.song();
         let number = jam.keeps(&keep);
         ticks += compares(&jam, &keep, tracks, !has_edits(seed), &what);
+        leaves_the_rest(&before, &jam, &keep, tracks, &what);
         let many = |song: &Song| song.records().of(Kind::Curve).count();
         curves += many(&jam.song()).saturating_sub(many(&before));
         left_out += keep.left_out.len();
@@ -929,6 +1078,56 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usiz
 fn what_was_heard_is_what_is_kept() {
     let (kept, ticks, after) = jams(1..=3, SHORT);
     assert!(kept > 0 && ticks > 1_000 * kept && after > 1_000 * kept);
+}
+
+/// Some of it is from after the end, where only what was launched or played is heard, or from before the end was another.
+#[test]
+fn what_was_heard_round_an_end_that_is_set_is_what_is_kept() {
+    let (kept, ticks, _) = jams([4, 9, 14, 19].into_iter(), SHORT);
+    assert!(kept > 1 && ticks > 1_000 * kept);
+}
+
+/// How late a clip strikes that's launched so many ticks after another edit. `None` if its first note isn't whole within a bar.
+fn strikes_after_an_edit(ticks: i64) -> Option<i64> {
+    let (mut song, tracks) = two_tracks();
+    let at = |track| ClipAt::Song {
+        track,
+        at: Ticks(0),
+        long: Some(Ticks(4 * BAR)),
+    };
+    put(&mut song, at(tracks[0]), (BAR, 0), notes(&[(0, 480, 40)]));
+    let grid = ClipAt::Grid {
+        track: tracks[1],
+        row: RowAt::Free("Row".into()),
+    };
+    let clip = put(&mut song, grid, (BAR, 0), notes(&[(0, 960, 47)]));
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR / 2);
+    let end = Step::set(Id::SONG, "end", Ticks(2 * BAR));
+    jam.open.edit(vec![end], person().at(When::Now)).unwrap();
+    jam.goes(ticks);
+    let launch = Act::Launch { clip };
+    let asked = jam.open.cue("it", vec![launch], person().at(When::Now));
+    let began = asked.unwrap().landed.unwrap().at.running.0;
+    jam.goes(BAR);
+    // The first that's as loud as the note is in its middle.
+    let whole = jam.heard[&(began + 480)][1];
+    assert!(whole > 0.0);
+    let first = jam.heard.range(began..).find(|(_, x)| x[1] == whole);
+    first.map(|(at, _)| at - began)
+}
+
+/// Where the jams leave room after an edit, this is why, and that it's enough.
+#[test]
+fn a_launch_a_little_after_an_edit_strikes_at_once() {
+    assert_eq!(strikes_after_an_edit(AFTER_AN_EDIT), Some(0));
+}
+
+#[test]
+#[ignore = "#2092: known and rare. It begins some 4 ms late, and its first note fades in"]
+fn a_launch_right_after_an_edit_strikes_at_once() {
+    assert_eq!(strikes_after_an_edit(0), Some(0));
 }
 
 /// Twelve long jams, two in each test, so that they're played side by side.
@@ -2865,6 +3064,51 @@ fn a_knob_without_automation_is_held_by_a_keep_as_long_as_that_stands() {
     assert_eq!((keep.moved.len(), keep.stay().count()), (1, 0));
 }
 
+/// Of two clips side by side only the first has automation for the knob. Keep writes a clip from the launch on and leaves those two
+/// alone, and the second has to play with the knob where it was before the turn.
+#[test]
+fn a_clip_without_automation_before_a_launch_and_a_turn_is_kept_as_it_was_heard() {
+    let (mut song, [track, _]) = two_tracks();
+    let says = says_of(&song, track);
+    let one_note = || notes(&[(0, BAR, 50)]);
+    let [first, _] = [0, BAR].map(|at| {
+        let to = ClipAt::Song {
+            track,
+            at: Ticks(at),
+            long: Some(Ticks(BAR)),
+        };
+        put(&mut song, to, (BAR, 0), one_note())
+    });
+    curve_in(&mut song, first, vec![(0, 60.0, false)]);
+    let row = RowAt::New("Row".into());
+    let clip = put(&mut song, ClipAt::Grid { track, row }, (BAR, 0), one_note());
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR + BAR / 2);
+    jam.cue(Act::Launch { clip }, When::Bar);
+    jam.goes(2 * BAR);
+    hand(&mut jam, says, (1..=35).map(|n| 2.0 * f64::from(n)));
+    jam.goes(BAR);
+
+    let before = jam.song();
+    let keep = jam.would(4, None).unwrap();
+    assert_eq!((keep.at, keep.until), (Ticks(0), Ticks(4 * BAR)));
+    assert_eq!(keep.writes_on(track), [(Ticks(2 * BAR), Ticks(4 * BAR))]);
+    let number = jam.keeps(&keep);
+    let mut fresh = Jam::new(jam.song());
+    fresh.plays();
+    let there = [960, BAR + 960, 2 * BAR + 960, 3 * BAR + 2_880].map(|at| {
+        link::Dawai::jump(&mut fresh.open, Ticks(at), by()).unwrap();
+        fresh.goes(480);
+        is_at(&fresh, says)
+    });
+    assert_eq!(there, [60.0, 0.0, 0.0, 70.0]);
+    sounds_the_same(&jam, &keep);
+
+    jam.open.undo(number, person()).unwrap();
+    assert!(jam.song().records() == before.records(), "it isn't undone");
+}
+
 #[test]
 fn what_a_player_set_is_kept() {
     let (mut song, tracks, says, clip) = that_can_be_heard();
@@ -2945,6 +3189,91 @@ fn a_clips_other_automation_stays_when_one_of_its_settings_was_moved() {
         [5.0, 90.0, 0.1],
         "where the next clip has none, it's as stored"
     );
+}
+
+/// A player on the song goes on over three clips, so they become one. The first two move the same setting, each in its own way, and the
+/// third leaves it to the arrangement. Nobody touched it.
+#[test]
+fn clips_with_other_automation_that_become_one_keep_all_of_it() {
+    let (mut song, [track, _]) = two_tracks();
+    let says = says_of(&song, track);
+    for (at, long, value) in [
+        (0, BAR, Some(60.0)),
+        (BAR, BAR, Some(20.0)),
+        (2 * BAR, 6 * BAR, None),
+    ] {
+        let to = ClipAt::Song {
+            track,
+            at: Ticks(at),
+            long: Some(Ticks(long)),
+        };
+        let clip = put(&mut song, to, (BAR, 0), notes(&[(0, 500, 50)]));
+        if let Some(value) = value {
+            curve_in(&mut song, clip, vec![(0, value, false)]);
+        }
+    }
+    curve_of(&mut song, says, None, vec![(0, 90.0, false)]);
+    let code = "function loop({n}) { return {One: [note(0, 50 + n, 9), note(7, 53, 2)]} }";
+    let player = on_the_song(&mut song, code);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.goes(4 * BAR + 200);
+    let keep = jam.would(4, None).unwrap();
+    assert_eq!((keep.at, keep.left_out.len()), (Ticks(0), 0));
+    assert!(keep.moved.is_empty(), "nobody moved it");
+    let before = jam.song();
+    let number = jam.keeps(&keep);
+    assert!(
+        matches!(jam.would(4, None), Err(CantKeep::NothingNew { .. })),
+        "it's all in the song"
+    );
+    let mut fresh = Jam::new(jam.song());
+    fresh.plays();
+    let there = [0, 1, 2, 3].map(|bar| {
+        link::Dawai::jump(&mut fresh.open, Ticks(bar * BAR + 960), by()).unwrap();
+        fresh.goes(480);
+        is_at(&fresh, says)
+    });
+    assert_eq!(there, [60.0, 20.0, 90.0, 90.0]);
+    jam.open.undo(number, person()).unwrap();
+    assert!(jam.song().records() == before.records(), "it isn't undone");
+}
+
+/// The keep goes where the song is just then, over the clip of a player that moves a knob. Undone in the same time round, at once or a
+/// little later, the player is still in the same loop.
+#[test]
+fn a_player_is_still_in_the_same_loop_once_a_keep_over_its_clip_is_undone() {
+    let (mut song, [track, _]) = two_tracks();
+    let says = says_of(&song, track);
+    let to = ClipAt::Song {
+        track,
+        at: Ticks(0),
+        long: Some(Ticks(32 * BAR)),
+    };
+    let clip = put(&mut song, to, (BAR, 0), notes(&[(0, BAR, 50)]));
+    // Other notes than what's written, or the keep would leave its clip alone.
+    let code = "function loop({n}) {
+        return {notes: [note(0, 50 + n, 4)], set: {'One/test_says.more': 10 * n}}
+    }";
+    let player = a_player(&mut song, clip, code);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.goes(2 * BAR + 960);
+    for later in [0, 480] {
+        let before = is_at(&jam, says);
+        let here = jam.open.stage().now().song.0;
+        let keep = jam.would(1, Some(here / BAR * BAR)).unwrap();
+        assert_eq!(keep.tracks().collect::<Vec<_>>(), [track]);
+        let number = jam.keeps(&keep);
+        assert_eq!(is_at(&jam, says), before, "the press");
+        jam.goes(later);
+        jam.open.undo(number, person()).unwrap();
+        assert_eq!(is_at(&jam, says), before, "the undo, {later} later");
+        jam.goes(BAR);
+        assert_eq!(is_at(&jam, says), before + 10.0, "the next loop");
+    }
 }
 
 /// The hand's turn is still in the song then, but nobody holds the knob any more.
@@ -3285,11 +3614,19 @@ mod moved_settings {
             let Ok(keep) = keep else { continue };
             let all_at = |jam: &Jam| says.map(|node| is_at(jam, node));
             let before = all_at(&jam);
+            let taken = jam.open.stage().settings();
             let number = jam.keeps(&keep);
-            // What was given back since, and is written where the song is just now, is heard at once. As with notes there.
+            // Where the song is inside the kept bars, what was kept is heard at once, as with notes there. That's also so for a
+            // setting that nobody has and Keep wrote nothing for: a clip that was kept can move it itself, or what's stored is right
+            // already. One that somebody has stays, and so does one of which something couldn't be kept.
             let here = jam.open.stage().now().song;
             let is_here = (keep.at..keep.until).contains(&here);
-            let is_heard = |node| is_here && keep.moved.get(&(node, "more".into())) == Some(&false);
+            let is_heard = |node| {
+                is_here
+                    && !taken.iter().any(|one| one.node == node)
+                    && keep.moved.get(&(node, "more".into())) != Some(&true)
+                    && !keep.left_out.iter().any(|(_, on, _)| *on == node)
+            };
             for ((node, now), before) in says.into_iter().zip(all_at(&jam)).zip(before) {
                 // A line that's cut at the end of the bars gets a point there, and the song keeps six digits of it.
                 assert!(

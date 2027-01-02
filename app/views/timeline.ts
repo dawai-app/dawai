@@ -16,6 +16,8 @@ export class Stretch {
   #between: (view: View) => readonly BarStart[];
   #bars: readonly BarStart[] | undefined;
   readonly #watching = new Set<() => void>();
+  /** Where a hand has the song's end while it drags it, so that every lane along it shows that. */
+  draftEnd: number | undefined;
 
   /** `between`: every bar with any of itself in a stretch. `wide`: how many pixels it has, when that's known already. */
   constructor(between: (view: View) => readonly BarStart[], view?: View, wide = 0) {
@@ -41,7 +43,7 @@ export class Stretch {
   shows(beat: number) { return beat >= this.#view[0] && beat < this.#view[1]; }
   bars() { return (this.#bars ??= this.#between(this.#view)); }
   /** All that can change where things are drawn along it, for a `Drawing`'s `moves`. */
-  moves(): readonly unknown[] { return [this.#view, this.bars(), this.#wide]; }
+  moves(): readonly unknown[] { return [this.#view, this.bars(), this.#wide, this.draftEnd]; }
 
   show(from: number, to: number) {
     if (from === this.#view[0] && to === this.#view[1]) return;
@@ -69,6 +71,8 @@ export abstract class Zooming extends Stretch {
   #playhead: number;
   #end = 0;
   #zoomed = false;
+  /** Zoomed only so that nothing moved under the pointer: once it ends where the view does again, it's all of it. */
+  #kept = false;
   /** While playing, the view turns a page when the playhead leaves it. */
   following: boolean;
   /** Something is being dragged along it: until it's let go, no page turns under the pointer. */
@@ -108,7 +112,7 @@ export abstract class Zooming extends Stretch {
 
   /** From its start to its end. */
   whole() {
-    this.#zoomed = false;
+    this.#zoomed = this.#kept = false;
     super.show(0, this.#end);
   }
 
@@ -123,8 +127,16 @@ export abstract class Zooming extends Stretch {
   }
 
   override show(from: number, to: number) {
+    this.#kept = false;
     this.#zoomed = true;
     super.show(from, to);
+  }
+
+  /** From here on it doesn't stretch or shrink to fit the end. */
+  protected keep() {
+    if (this.#zoomed) return;
+    this.#zoomed = this.#kept = true;
+    this.tell();
   }
 
   protected place(from: number, long: number) {
@@ -145,14 +157,14 @@ export abstract class Zooming extends Stretch {
   protected endAt(end: number) {
     if (end === this.#end) return;
     this.#end = end;
-    if (!this.#zoomed) this.whole();
+    if (!this.#zoomed || (this.#kept && end === this.view[1])) this.whole();
     this.tell();
   }
 }
 
 const EMPTY = 8; // bars after the last with music, and how many more come each time the playhead reaches the last of them
 
-type Sung = Pick<Song, "bars" | "time" | "loop">;
+type Sung = Pick<Song, "bars" | "time" | "loop" | "end" | "endComing">;
 
 /** Where the last bars that go round end, or will. They can be anywhere. */
 const ends = ({ loop }: Sung) => Math.max(0, loop?.now?.to ?? 0, loop?.waiting?.to ?? 0);
@@ -180,8 +192,8 @@ export class Timeline extends Zooming {
 
   /** The song may have changed. The view stays where it was, unless it shows all of it. */
   set song(song: Sung) {
-    const { bars, time } = this.#song, round = ends(this.#song);
-    if (song.bars === bars && song.time === time && ends(song) === round) return;
+    const { bars, time, end, endComing } = this.#song, round = ends(this.#song);
+    if (song.bars === bars && song.time === time && ends(song) === round && song.end === end && song.endComing?.at === endComing?.at) return;
     this.#song = song;
     this.use((view) => barsIn(song, view));
     this.#measure(this.playhead);
@@ -201,12 +213,23 @@ export class Timeline extends Zooming {
 
   protected override barFrom(beat: number) { return startOf(this.#song, barAt(this.#song, beat)); }
 
+  /** A click on the bar numbers takes the playhead there. If that adds or takes bars at the end, the view stays. */
+  stay(there: number) {
+    if (this.#lastWith(there) !== this.#last) this.keep();
+  }
+
   #measure(playhead: number) {
-    const usual = Math.max(0, this.#song.bars) + EMPTY, past = barAt(this.#song, playhead) - usual;
+    this.#last = this.#lastWith(playhead);
+    this.endAt(startOf(this.#song, this.#last + 1));
+  }
+
+  #lastWith(playhead: number) {
+    // The bars with music, or up to an end that's set or waits to be, whichever is later.
+    const set = [this.#song.end, this.#song.endComing?.at].map((at) => (at === undefined ? 0 : barAt(this.#song, at - 0.001)));
+    const usual = Math.max(0, this.#song.bars, ...set) + EMPTY, past = barAt(this.#song, playhead) - usual;
     // Bars that go round are always in it.
     const end = ends(this.#song), round = end ? barAt(this.#song, end) - 1 - usual : 0;
-    this.#last = usual + EMPTY * Math.max(past < 0 ? 0 : 1 + Math.floor(past / EMPTY), Math.ceil(round / EMPTY));
-    this.endAt(startOf(this.#song, this.#last + 1));
+    return usual + EMPTY * Math.max(past < 0 ? 0 : 1 + Math.floor(past / EMPTY), Math.ceil(round / EMPTY));
   }
 }
 

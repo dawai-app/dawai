@@ -12,24 +12,29 @@ const clean = async (page: Page, where?: string) => { await settled(page); asser
 const chip = (page: Page, name: string) => page.locator(".low-bar").getByRole("button", { name, exact: true });
 const box = (page: Page, name: string) => page.locator('[data-part="chain"] .node > [data-item]', { hasText: name });
 const end = (page: Page) => page.locator(".graph-end");
-/** How far the graph goes on below what's seen, and the boxes whose knobs aren't side by side. */
+/** How far the graph goes on below what's seen, and the boxes with more than two rows of knobs. */
 const fit = (page: Page) => page.evaluate(() => {
   const lane = document.querySelector(".graph-low .lane")!;
-  // Knobs that wrap go back to the left.
-  const stacked = [...lane.querySelectorAll(".node .knobs")].filter((k) => [...k.children].some((c, i, all) => i > 0 && c.getBoundingClientRect().left < all[i - 1]!.getBoundingClientRect().right - 1));
+  const stacked = [...lane.querySelectorAll(".node .knobs")].filter((k) => new Set([...k.querySelectorAll(".knob")].map((c) => Math.round(c.getBoundingClientRect().top))).size > 2);
   return { below: lane.scrollHeight - lane.clientHeight, stacked: stacked.map((k) => k.closest(".node")!.textContent) };
 });
 
-test("an ordinary track fits the panel without scrolling down, each box's knobs in one row", async () => {
+// What stands under a device, such as an LFO, is scrolled to. The devices themselves are whole.
+test("an ordinary track's devices fit the panel, none with more than two rows of knobs", async () => {
   const { page, faults } = await open();
   await box(page, "Filter").waitFor();
+  const cut = () => page.evaluate(() => {
+    const bottom = document.querySelector(".graph-low .lane")!.getBoundingClientRect().bottom;
+    return [...document.querySelectorAll('.graph-low [data-part="chain"] .node')].filter((n) => n.getBoundingClientRect().bottom > bottom + 0.5).map((n) => n.textContent);
+  });
   for (const [width, height] of [[1440, 900], [1080, 600]] as const) {
     await page.setViewportSize({ width, height });
     for (const name of ["Drums", "Bass", "Chords", "Master"]) {
       await chip(page, name).click();
       await end(page).getByRole("slider", { name: `${name} level` }).waitFor();
       await settled(page);
-      assert.deepEqual(await fit(page), { below: 0, stacked: [] }, `${name} at ${width} x ${height}`);
+      assert.deepEqual((await fit(page)).stacked, [], `${name} at ${width} x ${height}`);
+      if (width === 1440) assert.deepEqual(await cut(), [], name);
     }
     await chip(page, "Bass").click();
     await clean(page, `Bass at ${width}`);

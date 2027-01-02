@@ -23,6 +23,8 @@ pub enum Silence {
     /// Nothing on it plays its notes.
     NoNotesBox,
     NoClip,
+    /// What it has there is after an end that's set for the song.
+    AfterTheEnd,
     /// Its clips have no notes there, or a player gives none.
     NoNotes,
     /// None of its Notes boxes plays any of its notes.
@@ -151,6 +153,10 @@ fn why(
         let is_box = info(records, id).is_some_and(|info| info.holds_nodes);
         is_box && track_of(records, id) == Some(track)
     });
+    // Before any word of clips or notes, which it has no use for. A box is a source, so one with a box never waits.
+    if !has_box && Reading::of(records).waits_for_sound(track) {
+        return (Silence::Unclear, "silent. Nothing goes into it".into());
+    }
     if notes > 0 && !has_box {
         let says = "silent. It has no Notes box to play its notes";
         return (Silence::NoNotesBox, says.into());
@@ -161,16 +167,28 @@ fn why(
         let Some((from, to)) = stretch else {
             return (Silence::NoNotes, NO_NOTES.into());
         };
+        let clips = timeline(records, track);
         let plays = |clip: &Id| {
-            let time = |field| time_in(records, *clip, field);
-            let (at, long) = (
-                time("at").unwrap_or_default(),
-                time("for").unwrap_or_default(),
-            );
-            at < to && at.0 + long.0 > from.0
+            let its = records.plays_at(*clip);
+            its.is_some_and(|(at, end)| at < to && end > from)
         };
-        return match timeline(records, track).iter().any(plays) {
+        let is_cut = |clip: &Id| {
+            let at = time_in(records, *clip, "at");
+            at.is_some_and(|at| at < to) && records.is_after_the_end(*clip)
+        };
+        let end = records.set_end();
+        return match clips.iter().any(plays) {
             true => (Silence::NoNotes, NO_NOTES.into()),
+            false if end.is_some_and(|end| end <= from) || clips.iter().any(is_cut) => {
+                let end = names.bars().place(end.unwrap_or_default());
+                let says = format!(
+                    "silent. The song's end is set at {end}, and nothing on the timeline is heard after it"
+                );
+                match stops_before(records, track, (from, to)) {
+                    true => (Silence::AfterTheEnd, format!("{says}. {MAY_RING}")),
+                    false => (Silence::AfterTheEnd, says),
+                }
+            }
             false if stops_before(records, track, (from, to)) => {
                 let says = format!("silent. It has no clip in these bars. {MAY_RING}");
                 (Silence::NoClip, says)
@@ -204,16 +222,10 @@ const MAY_RING: &str = "If something from before should still ring there, start 
 
 /// It has a clip before this stretch, and none in it.
 fn stops_before(records: &Records, track: Id, (from, to): (Ticks, Ticks)) -> bool {
-    let clips = timeline(records, track);
-    let times = |clip: &Id| {
-        let time = |field| time_in(records, *clip, field).unwrap_or_default();
-        (time("at"), time("for"))
-    };
-    let before = clips.iter().any(|clip| times(clip).0 < from);
-    let inside = clips.iter().any(|clip| {
-        let (at, long) = times(clip);
-        at < to && at.0 + long.0 > from.0
-    });
+    let clips = timeline(records, track).into_iter();
+    let plays: Vec<_> = clips.filter_map(|clip| records.plays_at(clip)).collect();
+    let before = plays.iter().any(|(at, _)| *at < from);
+    let inside = plays.iter().any(|(at, end)| *at < to && *end > from);
     before && !inside
 }
 
@@ -247,6 +259,14 @@ fn is_off(names: &Names, track: Id, moved: Moved) -> bool {
             value.number().is_some_and(|level| level <= lowest)
         },
     )
+}
+
+/// Nothing of the track can be heard, all through: it's muted or its level is off and it sends nothing from before that,
+/// or a track further on holds it up.
+pub fn is_unheard(names: &Names, track: Id) -> bool {
+    let is_held = is_muted(names, track) || is_off(names, track, &|_, _| false);
+    let goes = names.records.goes_to(track);
+    is_held && goes.iter().all(|(_, after)| *after) || held_up(names, track).is_some()
 }
 
 /// `It goes to Band, and that's muted`: why nothing of a track arrives at the final mix, though it plays. `None` if it
@@ -354,6 +374,21 @@ mod tests {
         assert_eq!(reason(&small, bare, (1, 1), 0), unclear);
     }
 
+    #[test]
+    fn only_effects_and_nothing_goes_into_them() {
+        let mut small = small();
+        let hall = small.made.track("Hall", 4.0);
+        let records = small.made.song().records();
+        let [from, to] = [Part::In, Part::Mute].map(|part| records.own_node(hall, part).unwrap());
+        let filter = small.made.node(hall, "filter", "Filter");
+        small.made.joined(from, filter, "sound");
+        small.made.joined(filter, to, "sound");
+        let says = "silent. Nothing goes into it";
+        assert_eq!(reason(&small, hall, (1, 1), 0), says);
+        // It has no use for a Notes box either.
+        assert_eq!(reason(&small, hall, (1, 1), 3), says);
+    }
+
     /// What has no Notes box, such as a shared reverb, rings on from what was sent to it.
     #[test]
     fn something_sent_to_it_earlier_may_still_ring() {
@@ -372,6 +407,40 @@ mod tests {
         let rings = format!("{unclear}. {MAY_RING}");
         assert_eq!(reason(&small, reverb, (9, 12), 0), rings);
         assert_eq!(reason(&small, reverb, (1, 1), 0), unclear);
+    }
+
+    #[test]
+    fn unheard_when_it_or_all_it_goes_through_is_muted_or_off() {
+        let mut small = small();
+        let bass = small.bass;
+        let is_unheard = |small: &Small| {
+            let names = Names::new(small.made.song().records());
+            super::is_unheard(&names, bass)
+        };
+        assert!(!is_unheard(&small));
+        let level = small.made.own(bass, Part::Level);
+        small.made.set(level, "set.level", -60.0, "Robin");
+        assert!(is_unheard(&small));
+        small.made.set(level, "set.level", 0.0, "Robin");
+        // Only into a group, which is then muted.
+        let band = small.made.track("Band", 4.0);
+        let records = small.made.song().records();
+        let from_bass = |id: &Id| {
+            records
+                .get(*id)
+                .unwrap()
+                .get("from")?
+                .id()
+                .filter(|it| *it == bass)
+        };
+        let out = records
+            .naming_of(bass, Kind::Cable)
+            .find(|id| from_bass(id).is_some());
+        small.made.set(out.unwrap(), "to", Value::Id(band), "Robin");
+        assert!(!is_unheard(&small));
+        let mute = small.made.own(band, Part::Mute);
+        small.made.set(mute, "set.mute", true, "Robin");
+        assert!(is_unheard(&small));
     }
 
     #[test]

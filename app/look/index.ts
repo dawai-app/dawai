@@ -1,6 +1,7 @@
 // dawai's look and shared controls. Import from here. See ../AGENTS.md.
 import "@fontsource-variable/archivo/wdth.css";
 import "./look.css";
+import "./by-keys.ts";
 import { cssVariables } from "./tokens.ts";
 
 if (!document.getElementById("look")) {
@@ -20,6 +21,7 @@ export * from "./controls/icons.tsx";
 export * from "./controls/dials.tsx";
 export * from "./controls/lists.tsx";
 export * from "./controls/music.tsx";
+export * from "./falls.ts";
 export * from "./fit.ts";
 export * from "./controls/people.tsx";
 export * from "./controls/round.tsx";

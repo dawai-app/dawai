@@ -44,7 +44,8 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
   const place = `top ${id}`;
   useLayoutEffect(() => {
     if (!tall) return;
-    box.current!.scrollTop = kept.get(place, firstTop(rows, tall));
+    // As high as it is now: `tall` can be from before the panel took its height.
+    box.current!.scrollTop = kept.get(place, firstTop(rows, box.current!.clientHeight));
     top.current = box.current!.scrollTop;
   }, [place, !tall]);
   useFrame(() => {
@@ -169,7 +170,7 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
                   drawNotes(c, on, notes(w), view, [low, high], { ...paint.editor, note: paint.colour }, tallest);
                 }
                 drawChosen(c, w, h);
-                if (now >= view[0] && now <= view[1]) drawPlayhead(c, line.x(now), 0, h, track.silent);
+                if (now >= view[0] && now <= view[1]) drawPlayhead(c, line.x(now), 0, h);
               }} />
           </div>
         </div>

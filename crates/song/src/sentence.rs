@@ -9,6 +9,7 @@ use std::collections::HashSet;
 mod deeds;
 mod items;
 mod names;
+mod room;
 use items::{Did, Item, Items, Small};
 pub(crate) use names::Side::{self, After, Before};
 pub(crate) use names::Sides;
@@ -52,6 +53,37 @@ pub(crate) fn what_was_made(records: &Records, facts: &[Fact], id: Id) -> Option
     let owner = items.sides.owner(After, id);
     let is_on_something = owner.is_none_or(|owner| records.get(owner).is_some());
     (is_it && is_on_something).then(|| cut(&items.title_of_all()))
+}
+
+/// The title for facts that gave a track a new sound that plays a sample, and a clip: `added Chop to Track 2, with its clip`. It's
+/// one drop of a sample on an empty slot. Nothing if they did anything else that's told, or if the track is gone.
+pub(crate) fn what_sound_and_clip(records: &Records, facts: &[Fact]) -> Option<String> {
+    let items = Items::between(Sides::as_they_left_it(records, facts), facts, false);
+    let sides = &items.sides;
+    let mut clips = sides.touched().filter(|id| id.kind() == Kind::Clip);
+    let (Some(clip), None) = (clips.next(), clips.next()) else {
+        return None;
+    };
+    // With no scenes yet, it got a new one.
+    let its = [Some(clip), sides.named(After, clip, "row")];
+    let is_the_clip = |item: &Item| matches!(item, Item::Made(id) if its.contains(&Some(*id)));
+    if !items.all.iter().any(is_the_clip) {
+        return None;
+    }
+    let rest = items.all.iter().filter(|item| !is_the_clip(item));
+    let rest: Vec<&Item> = rest.collect();
+    let node = match rest[..] {
+        [Item::Made(node)] => *node,
+        [one, two] => items.sound_with_its_sample(one, two)?,
+        _ => return None,
+    };
+    let sample = *items.samples_in(node).first()?;
+    let track = sides.owner(After, node)?;
+    let is_on_it = node.kind() == Kind::Node && sides.owner(After, clip) == Some(track);
+    (is_on_it && records.get(track).is_some()).then(|| {
+        let [sample, track] = [sample, track].map(|id| sides.name(After, id));
+        cut(&format!("added {sample} to {track}, with its clip"))
+    })
 }
 
 /// As [`what_changed`], for an edit that was one larger action, if it's known which.
@@ -224,7 +256,11 @@ impl Items<'_> {
                 }
                 None => on_track(format!("the clip \"{}\"", name())),
             },
-            Kind::Node => on_track(name()),
+            Kind::Node => match (side, self.send_between(side, id)) {
+                (After, Some([from, to])) => format!("added a send from {from} to {to}"),
+                (Before, Some([from, to])) => format!("removed the send from {from} to {to}"),
+                (_, None) => on_track(name()),
+            },
             Kind::Cable => {
                 let [from, to] = sides.ends(side, id);
                 match side {
@@ -242,7 +278,7 @@ impl Items<'_> {
             }
             Kind::Track => format!("{did} the track {}", name()),
             Kind::Rack => match (side, self.only_the_rack(side, id)) {
-                (After, Some(devices)) => {
+                (After, Some(devices @ 1..)) => {
                     format!("grouped {} into {}", counted(devices, "device"), name())
                 }
                 (Before, Some(_)) => format!("ungrouped {}", name()),
@@ -250,6 +286,39 @@ impl Items<'_> {
             },
             _ => format!("{did} {}", sides.subject(side, id)),
         }
+    }
+
+    /// The names of the tracks that a device that only sends sound on goes from and to. Nothing for any other device, or if it goes
+    /// to several, or to one that's gone.
+    fn send_between(&self, side: Side, id: Id) -> Option<[String; 2]> {
+        let sides = &self.sides;
+        sides.node(side, id).filter(|node| node.only_sends_on)?;
+        let cables = sides.touched().filter(|id| id.kind() == Kind::Cable);
+        let leave = cables.filter(|cable| sides.named(side, *cable, "from") == Some(id));
+        let to: HashSet<Id> = leave
+            .filter_map(|cable| sides.track(side, sides.named(side, cable, "to")?))
+            .collect();
+        let mut to = to.into_iter();
+        let (Some(to), None) = (to.next(), to.next()) else {
+            return None;
+        };
+        sides.get(side, to)?;
+        Some([sides.track(side, id)?, to].map(|track| sides.name(side, track)))
+    }
+
+    /// Whether this is the level or the pan that every track has of its own. If so, which, and the track.
+    fn own_level(&self, id: Id, field: Field) -> Option<(&'static str, Id)> {
+        let sides = &self.sides;
+        let side = sides.there(id);
+        let node = sides.node(side, id).filter(|_| field.setting)?;
+        let is_own = sides.get(side, id)?.get("own").is_some();
+        if !is_own || sides.now().nodes().part(node.id) != Some(Part::Level) {
+            return None;
+        }
+        let what = ["level", "pan"]
+            .into_iter()
+            .find(|name| *name == field.name)?;
+        Some((what, sides.track(side, id)?))
     }
 
     fn own(&self, side: Side, id: Id, name: &'static str) -> String {
@@ -269,8 +338,18 @@ impl Items<'_> {
     fn field_title(&self, id: Id, field: Field) -> String {
         let sides = &self.sides;
         let subject = || sides.subject(After, id);
-        let [was, is] = [Before, After].map(|side| self.value(side, id, field));
+        let [mut was, mut is] = [Before, After].map(|side| self.value(side, id, field));
+        let own_level = self.own_level(id, field);
+        if let Some(("pan", _)) = own_level {
+            // Only here: the lines keep the numbers, because agents read those and `edit` takes them.
+            [was, is] = [was, is].map(|value| value.map(|value| to_a_side(&value)));
+        }
+        let own_name = own_level.map(|(what, track)| {
+            let track = sides.name(After, track);
+            format!("{track}'s {what}")
+        });
         let what = match (id.kind(), field.name) {
+            _ if own_name.is_some() => own_name.unwrap_or_default(),
             _ if field.setting => sides.setting_name(After, id, field.name),
             (Kind::Node, "on") => subject(),
             (Kind::Rack, "on") => {
@@ -329,6 +408,13 @@ impl Items<'_> {
                     _ => "changed",
                 };
                 return format!("{did} the text about this song");
+            }
+            (Kind::Song, "end") => {
+                return match (was, is) {
+                    (Some(was), Some(is)) => format!("moved the song's end from {was} to {is}"),
+                    (_, Some(is)) => format!("set the song's end to {is}"),
+                    (_, None) => "removed the song's end".into(),
+                };
             }
             (Kind::Tempo, "bpm") | (Kind::Signature, _) => subject(),
             (Kind::Cable, "amount") => {
@@ -642,6 +728,14 @@ impl Items<'_> {
         if let Some(title) = self.macros_gone(items) {
             return title;
         }
+        if let [one, two] = items
+            && let Some(sound) = self.sound_with_its_sample(one, two)
+        {
+            return self.title(&Item::Made(sound));
+        }
+        if let Some(title) = self.one_device(items) {
+            return title;
+        }
         let sides = &self.sides;
         let sorts: Vec<_> = items.iter().map(|item| self.sort(item)).collect();
         let (did, noun) = sorts[0];
@@ -702,6 +796,21 @@ impl Items<'_> {
         format!("{verb} {count}: {}", listed(names.collect()))
     }
 
+    /// The new device or track, if the other is a new sample that it plays, as when a sound file is dropped on a track. The sample
+    /// came for it, so it needs no words of its own.
+    fn sound_with_its_sample(&self, one: &Item, two: &Item) -> Option<Id> {
+        let (Item::Made(one), Item::Made(two)) = (one, two) else {
+            return None;
+        };
+        let (sample, sound) = match one.kind() {
+            Kind::Sample => (*one, *two),
+            _ => (*two, *one),
+        };
+        let fits =
+            sample.kind() == Kind::Sample && [Kind::Node, Kind::Track].contains(&sound.kind());
+        (fits && self.samples_in(sound).contains(&sample)).then_some(sound)
+    }
+
     /// The song's macros that were removed and the racks' knobs that were unpinned, as people take several from the window's
     /// Pinned together: `removed Energy, unpinned Dirt`, or `removed 2 macros, unpinned 3 knobs`. Nothing if it did anything else too.
     fn macros_gone(&self, items: &[Item]) -> Option<String> {
@@ -752,15 +861,13 @@ impl Items<'_> {
             if !matches!(holds, Hold::Number { .. } | Hold::Whole { .. }) {
                 return None;
             }
-            let is_own = sides.get(side, id)?.get("own").is_some();
-            let is_level = is_own && self.sides.now().nodes().part(node.id) == Some(Part::Level);
             let track = sides.track(side, id);
             let noun = match field.name {
                 name if node.knob == Some(name) => "macro",
                 _ if node.only_sends_on => "send",
-                "level" if is_level => "level",
-                "pan" if is_level => "pan",
-                _ => "setting",
+                _ => self
+                    .own_level(id, field)
+                    .map_or("setting", |(what, _)| what),
             };
             nouns.insert(noun);
             names.push(match (noun, track) {
@@ -861,6 +968,19 @@ fn from_to(was: Option<String>, is: Option<String>) -> String {
         return is;
     }
     format!("{was} → {is}")
+}
+
+/// A pan as its knob in the window says it: `-30 %` is `30 % left`, and `0 %` is `Centre`.
+fn to_a_side(written: &str) -> String {
+    let (side, much) = match written.strip_prefix('-') {
+        Some(much) => ("left", much),
+        None => ("right", written),
+    };
+    let is_none = !much.chars().any(|c| ('1'..='9').contains(&c));
+    match is_none {
+        true => "Centre".into(),
+        false => format!("{much}\u{a0}{side}"),
+    }
 }
 
 /// What a field is called, where its own name wouldn't say.

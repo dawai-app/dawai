@@ -181,7 +181,7 @@ fn a_damaged_list_is_told_apart() {
 }
 
 #[test]
-fn a_refused_edit_is_said_for_two_minutes() {
+fn a_refused_edit_is_said_once_within_two_minutes() {
     let (agents, _) = agents(None);
     let now = Instant::now();
     let (juniper, _) = agents.come(None, &[], now).unwrap();
@@ -191,16 +191,17 @@ fn a_refused_edit_is_said_for_two_minutes() {
     let first = agents.begins_edit(who);
     assert_eq!(agents.unheard(who, now), working);
     agents.ends_edit(who, first, Some(now));
-    assert_eq!(agents.unheard(who, now + minutes(2)), refused);
     let later = now + minutes(2) + Duration::from_secs(1);
     assert_eq!(agents.unheard(who, later), None);
+    assert_eq!(agents.unheard(who, now + minutes(2)), refused);
     // What came later counts, also if it ends first.
     let slow = agents.begins_edit(who);
     let quick = agents.begins_edit(who);
     agents.ends_edit(who, quick, Some(now));
     assert_eq!(agents.unheard(who, now), refused);
     agents.ends_edit(who, slow, None);
-    assert_eq!(agents.unheard(who, now), refused);
+    // It's been told.
+    assert_eq!(agents.unheard(who, now), None);
     let next = agents.begins_edit(who);
     agents.ends_edit(who, next, None);
     assert_eq!(agents.unheard(who, now), None);

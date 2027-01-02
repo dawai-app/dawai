@@ -1,6 +1,7 @@
 // The whole window: the frame, one of the three views in it, and the keys that work everywhere. What it keeps and does is
 // in `window/`, a file for each part.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRenamedFolds } from "./folded.ts";
 import { flushSync } from "react-dom";
 import { AboutPanel } from "./about.tsx";
 import { AboutText } from "./about-text.ts";
@@ -16,6 +17,7 @@ import { Selected, Tools } from "./buttons.tsx";
 import { useChosen, type Choice } from "./chosen.ts";
 import { shownTab } from "./editor.tsx";
 import { Export, NO_EXPORT } from "./export.tsx";
+import { AskExport } from "./mixer/mastermenu.ts";
 import { ClippedNote, LoudnessPanel, openLoudness, PressedLoudness } from "./loudness.tsx";
 import { Mastering } from "./mastering.tsx";
 import { Measure } from "./measure.tsx";
@@ -26,7 +28,7 @@ import { useGoto } from "./goto.tsx";
 import type { Grid } from "./grid.tsx";
 import { useBelow, useMixer, usePinned, useSides, type Mixed, type Sides } from "./layout.ts";
 import { Keeping } from "./kept.ts";
-import { everyMacro, type InSong, type NewMacro, type Act, type Fault, type FoldersHere, type RacksAdding, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
+import { drawn, everyMacro, type InSong, type NewMacro, type Act, type Fault, type FoldersHere, type RacksAdding, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import type { Open, Opened, Slots } from "./slot.ts";
@@ -92,6 +94,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [naming, setNaming] = useState<{ id: string; group?: string }>(); // the track whose name is being typed, in Song
   // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
   const [keeping] = useState(() => new Keeping());
+  useRenamedFolds(live.song.name);
   const [picked] = useState(() => new Picked());
   const [line] = useState(() => first.line ?? new Timeline(live.song, live.now.beat()));
   const [grid, setGrid] = useState<Grid>({ by: "zoom", triplets: false });
@@ -192,7 +195,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   // "Show in the song", in an opened line. It's read when it's pressed, so it goes by the song as it is then.
   const shown = useRef<(at: InSong) => void>(undefined);
   const showInSong = useCallback((at: InSong) => shown.current!(at), []);
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf, unsent: live.act.unsent } : { ...live.act, addTrack, addClip, findSound, showChange, showInSong }), [live.act, trouble, addTrack, addClip, findSound, showChange, showInSong]);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, stopSound: live.act.stopSound, cannot: live.act.cannot, laneOf: live.act.laneOf, unsent: live.act.unsent } : { ...live.act, addTrack, addClip, findSound, showChange, showInSong }), [live.act, trouble, addTrack, addClip, findSound, showChange, showInSong]);
 
   const { connecting: connects, ask: askBar, menus } = useConnecting({ song, act, pinned, onPinned: setPinned, over: !!trouble, open: openTab, selected, onNamed: (made) => { setPinned(true); setAddedMacro(made); }, onFade: openFade, onList: (macro, link) => { setPinned(true); setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })); } });
 
@@ -271,15 +274,16 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   // What's typed in About is never dropped without a word.
   const { unsaid, closed } = aboutNotices(about, panel === "About" && sides.agents, showAbout, onSaid);
   return (
-    <PressedLoudness value={pressedLoudness}><MappedNames value={macroNames}><Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><SeveralIn value={several}><span id={SELECTED_SAID} hidden>Selected</span><Frame
+    <PressedLoudness value={pressedLoudness}><AskExport value={showExport}><MappedNames value={macroNames}><Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><SeveralIn value={several}><span id={SELECTED_SAID} hidden>Selected</span><Frame
       foot={askBar}
+      clips={!none && view === "Clips" && drawn(song).length > 0}
       top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} volume={volume} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={{ ...sides, agents: sides.agents && panel !== "About" }} onSide={onSide} onExport={showExport} onAbout={showAbout} pinned={pinned} onPinned={setPinned} />}
       pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} onRack={(track, rack) => openSound(openTab, track, { box: rack, keys: true })} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : view !== "Sound" && road && <Road song={song} now={now} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} listened={listened} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} folders={folders} rackAdds={rackAdds} shown={shownRack} onShown={() => setShownRack(undefined)} />}
       notices={<>
-        <Notices busy={busy} onGone={closed} messages={[...said, ...unsaid].map((m) => ({ ...m, actions: actions(m) }))} />
+        <Notices busy={busy} onGone={closed} messages={[...unsaid, ...said].map((m) => ({ ...m, actions: actions(m) }))} />
         <span ref={putAt} className="put-at" />
         {keepBox?.beside && putAt.current && <KeepBox key={keepBox.n} now={now} asked={keepBox} under={putAt.current} song={song} act={act} onClose={closeBeside} />}
         {menus}
@@ -303,6 +307,6 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       </>}</LoudnessPanel>
       {listing && <Shortcuts view={view} soundTab={view === "Sound" || (showsTab === "sound" && open)} onClose={() => list(false)} />}
       {held && <div className={"drop-over" + (held.box ? " on-track" : "")} style={held.box}><DropHere text={held.text} /></div>}
-    </SeveralIn></Connects></Tools></Selected></MappedNames></PressedLoudness>
+    </SeveralIn></Connects></Tools></Selected></MappedNames></AskExport></PressedLoudness>
   );
 }

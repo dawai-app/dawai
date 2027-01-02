@@ -1,7 +1,6 @@
 //! With the song stopped, a tempo that a person moves is heard at once on whatever still rings (#1174). It's all judged by the sound:
 //! an echo that counts in beats comes round sooner or later.
 use dawai::{Moves, OpenSong, test_song};
-use link::Dawai;
 use song::{By, Id, Kind, Part, Step, Who};
 use stage::{Act, Ask, Long, When};
 use time::Ticks;
@@ -156,9 +155,9 @@ fn a_typed_tempo_and_its_undo_are_heard_too() {
     rings_at(&mut open, 60.0);
 }
 
-/// What rings came from before a jump, and an agent's own things wait for Play.
+/// What rings came from before a jump, and an agent's ramp waits for Play. Its edit is heard, as a person's is.
 #[test]
-fn a_jump_and_an_agent_change_nothing_that_rings() {
+fn a_jump_and_an_agents_ramp_change_nothing_that_rings() {
     let mut open = stopped();
     let id = open.make_steps(|song| song.new_id(Kind::Tempo));
     let there = [
@@ -181,7 +180,7 @@ fn a_jump_and_an_agent_change_nothing_that_rings() {
     types(&mut open, 130.0, an_agents());
     assert_eq!(open.stage().tempo(), 130.0);
     open.ramps_the_tempo(75.0, Long::Bars(1), &agent());
-    rings_at(&mut open, OWN);
+    rings_at(&mut open, 130.0);
     open.turns_the_tempo(60.0, &hand());
     open.lets_go_of_the_tempo(&hand());
     assert!(open.gives_the_tempo_back(&agent()));
@@ -205,7 +204,7 @@ fn the_last_of_too_many_moves_is_heard_all_the_same() {
 fn it_never_brings_back_what_was_cut() {
     let mut open = stopped();
     played(&mut open, 4_800);
-    Dawai::silence(&mut open, By::new(&hand(), 0, 1)).unwrap();
+    open.drops_its_player();
     played(&mut open, 480);
     open.turns_the_tempo(130.0, &hand());
     assert_eq!(loudest(&played(&mut open, 96_000)), 0.0);

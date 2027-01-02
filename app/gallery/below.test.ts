@@ -112,7 +112,7 @@ test("“+ Add” stands after the tabs of the panel", async () => {
   assert.equal(words.at(-1), "Hide");
 });
 
-test("in a low window every clip and the Stop buttons stay whole above it, and “Mixer” brings the mixer back", async () => {
+test("in a low window the Stop buttons stay whole above it, every clip scrolls into sight, and “Mixer” brings the mixer back", async () => {
   const { page, faults } = await gallery.open("view=Clips");
   await page.keyboard.press("Escape");
   await page.setViewportSize(SMALL);
@@ -124,8 +124,15 @@ test("in a low window every clip and the Stop buttons stay whole above it, and �
   await settled(page);
   assert.equal(await mixer.isVisible(), false);
   const top = (await page.locator(".editor").boundingBox())!.y;
-  const low = await page.locator(".clips .stops .button, .clips .tile").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().bottom)));
-  assert.ok(low <= top, `the lowest ends at ${low}, and the panel starts at ${top}`);
+  const stops = page.locator(".clips .stops .button").first(), over = (await stops.boundingBox())!;
+  assert.ok(over.y + over.height <= top, `Stop ends at ${over.y + over.height}, and the panel starts at ${top}`);
+  // The panel opens 240 px high, so here the clips scroll above it.
+  const hidden = await page.locator(".clips .tile").evaluateAll((all) => all.filter((e) => {
+    e.scrollIntoView({ block: "nearest" });
+    const at = e.getBoundingClientRect(), under = document.querySelector(".clips .stops .button")!.getBoundingClientRect().top;
+    return at.bottom > under || at.top < document.querySelector(".clips .names")!.getBoundingClientRect().bottom;
+  }).length);
+  assert.equal(hidden, 0);
   assert.equal(await page.locator(".road").isVisible(), false, "the next 8 bars");
   await clean(page);
   await button.press("Enter");
@@ -133,9 +140,9 @@ test("in a low window every clip and the Stop buttons stay whole above it, and �
   assert.equal(await mixer.isVisible(), true);
   assert.equal(await keyboard(page), "view: Bass");
   // Master's column doesn't give way, so its name keeps the keyboard.
-  await page.getByRole("button", { name: "Master: show its sound" }).press("Enter");
+  await page.getByRole("button", { name: "Master: open its panel" }).press("Enter");
   assert.equal(await mixer.isVisible(), false);
-  assert.equal(await keyboard(page), "view: Master: show its sound");
+  assert.equal(await keyboard(page), "view: Master: open its panel");
   await clean(page);
   assert.deepEqual(faults, []);
 });
@@ -157,4 +164,21 @@ test("a narrow window brings the browser back when it's widened, also after Agen
   await button("Browser").click();
   await page.setViewportSize(SMALL);
   assert.equal(await open(), "01");
+});
+
+test("it opens high enough to work in, a track is marked from the start, and Hide is last", async () => {
+  const { page, faults } = await first("view=Clips&state=full", SMALL);
+  await page.locator(".names [data-track-name]").first().press("Enter");
+  await settled(page);
+  assert.ok((await page.locator(".editor").boundingBox())!.height >= 240);
+  const song = await first("view=Song&selected=");
+  const one = song.page.locator("main .song-track [data-track-name]").first();
+  assert.equal(await name(song.page).textContent(), await one.textContent(), "shut, it names the first track");
+  assert.equal(await one.getAttribute("aria-current"), "true", "and that one is marked");
+  await name(song.page).click();
+  await bar(song.page).getByRole("tab", { name: "Sound" }).click();
+  await settled(song.page);
+  const right = async (of: string) => (await song.page.locator(of).boundingBox())!.x;
+  assert.ok((await right(".editor .bar [data-panel=toggle]")) > (await right(".editor .bar .graph-zoom")));
+  assert.deepEqual(faults, []);
 });

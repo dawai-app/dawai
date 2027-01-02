@@ -3,9 +3,9 @@
 //!
 //! Its code is run away from the song. Then the song is needed once more, to have the sound rendered. Everything is about the song
 //! as it was at first, so it doesn't matter what has changed since.
-use super::{Halfway, Played, Round, asked, automated_by_the_timeline, busy, heard_with};
+use super::{Halfway, Listed, Played, Round, asked, automated_by_the_timeline, busy, heard_with};
 use super::{elsewhere, newest, some_bars, waiting, waits};
-use crate::about::{few, shown_name, time_in};
+use crate::about::{few, shown_name};
 use crate::cue::settings_in;
 use crate::edit::code_refused;
 use crate::names::Names;
@@ -84,6 +84,7 @@ pub(super) fn hear(
                     to: loops.to,
                     bars: (bar(loops.from), bar(Ticks(loops.to.0 - 1))),
                     tracks: heard_with(&song.records, loops.on_clip.map(|(_, track)| track)),
+                    listed: Listed::All,
                     aim: None,
                 }
             });
@@ -253,6 +254,7 @@ fn round(
         no_notes,
         given: Some(performed),
         only_these: false,
+        is_named: true,
         now: None,
         automated: is_in_grid.then_some(automated_by_the_timeline),
     }
@@ -290,7 +292,6 @@ fn running_on(stage: &Stage, names: &Names, plays: impl Fn(Id) -> bool, but: &st
 
 /// Whether a clip of the timeline plays between these places.
 pub(super) fn is_between(records: &Records, clip: Id, (from, to): (Ticks, Ticks)) -> bool {
-    let time = |field| time_in(records, clip, field);
-    let there = time("at").zip(time("for"));
-    there.is_some_and(|(at, long)| at < to && at.0 + long.0 > from.0)
+    let there = records.plays_at(clip);
+    there.is_some_and(|(at, end)| at < to && end > from)
 }

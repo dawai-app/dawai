@@ -193,8 +193,8 @@ test("it says why nobody hears a note, and stops saying it once one is heard", a
   await pretend(page, (p) => { p.unheard = undefined; });
   await press(4);
   await notices(page).waitFor({ state: "detached" });
-  await pretend(page, (p) => { p.refusal = { wrong: "The song plays with its sound off", fix: "Press “Unmute” first" }; });
+  await pretend(page, (p) => { p.refusal = { wrong: "The sound device is still being opened", fix: "Try again" }; });
   await press(5);
-  await says(page, "You didn’t hear it. The song plays with its sound off. Press “Unmute” first.");
+  await says(page, "You didn’t hear it. The sound device is still being opened. Try again.");
   assert.deepEqual(faults, []);
 });
