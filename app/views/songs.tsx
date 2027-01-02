@@ -23,6 +23,9 @@ const RECENT = "dawai: recent songs";
 let chosen = false;
 const choosing = (is: boolean) => { chosen = is; };
 
+/** Opens "Save as" from somewhere else in the window, as where it says that the song can't be saved. */
+export const askSaveAs = () => { dispatchEvent(new CustomEvent("dawai-save-as", { cancelable: true })); };
+
 /** What the panel shows: the menu, what a form asks for, or the last songs. `n`: told apart when it's asked for again. */
 type Page = { is: "menu" | Asked | "recent"; refused?: NotFound; at?: InFolder; n: number };
 
@@ -105,9 +108,10 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
     addEventListener("keydown", key, true);
     return () => removeEventListener("keydown", key, true);
   }, [off]);
-  // The Mac's File menu, where no key does it: see shell/main.ts. Taking an event says that it's been heard.
+  // The Mac's File menu, where no key does it (see shell/main.ts), and other places in the window. Taking an event says that it's been heard.
   const asks: Record<string, ((e: Event) => void) | undefined> = {
     "dawai-rename": act.renameSong && (() => show("rename")),
+    "dawai-save-as": act.saveAs && (() => show("save_as")),
     // A folder's "New song…" in the browser, with that folder.
     "dawai-new": act.newSong && ((e) => show("new", undefined, (e as CustomEvent<InFolder>).detail)),
     "dawai-export": onExport && (() => { document.querySelector<HTMLDialogElement>("dialog.shortcuts")?.close(); shut(); onExport(); }),
@@ -118,7 +122,7 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
   heard.current = asks;
   useEffect(() => {
     if (off) return;
-    const names = ["dawai-rename", "dawai-new", "dawai-export", "dawai-recent", "dawai-open"];
+    const names = ["dawai-rename", "dawai-save-as", "dawai-new", "dawai-export", "dawai-recent", "dawai-open"];
     const asked = (e: Event) => {
       const does = heard.current[e.type];
       if (!does) return;

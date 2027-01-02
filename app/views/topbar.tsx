@@ -9,7 +9,7 @@ import type { Sides } from "./layout.ts";
 import { aloud, inNumbers, inWords, pressLoop } from "./loop.ts";
 import { awayFrom } from "./marker.ts";
 import { drawn, notYet, type Act, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
-import { Songs } from "./songs.tsx";
+import { askSaveAs, Songs } from "./songs.tsx";
 import { Shorter, Times } from "./times.tsx";
 import { Volume } from "./volume.tsx";
 import { YourName } from "./yourname.tsx";
@@ -58,7 +58,7 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
       <LoopButton song={song} now={now} act={act} off={off} />
       {away.length > 0 && <span className="back-to-song" {...switchedOff(off)}><Button waiting={!!song.back} title={upToThree(away)} {...(!song.back && { label: "Back to Song" })} onPress={() => act.backToSong()}>{song.back ?? <Shorter whole="Back to Song" short="To Song" />}</Button></span>}
       <SoloNote soloed={solo} off={off} onClear={act.clearSolo} />
-      {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
+      {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} saveAs={!off && !!act.saveAs} />}
       {unheard && <span className="not-heard" {...switchedOff(off)}><NotHeard playing={now.playing} /></span>}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
       <span className="spacer" />
@@ -205,7 +205,7 @@ function LoopButton({ song, now, act, off }: { song: Song; now: Now; act: Act; o
 const NOT_SAVED = "dawai can’t save yet. When dawai stops, everything you and agents did here is gone. Closing this window doesn’t stop it.";
 
 /** It stays whatever else goes, also when the sound has stopped. */
-function NotSaved({ saved, quit, asked, onOpen }: { saved: Exclude<Saved, "yes" | "unsaid">; quit?: string; asked: number; onOpen?: () => void }) {
+function NotSaved({ saved, quit, asked, onOpen, saveAs }: { saved: Exclude<Saved, "yes" | "unsaid">; quit?: string; asked: number; onOpen?: () => void; saveAs: boolean }) {
   const at = useRef<HTMLSpanElement>(null), failing = saved !== "never", was = useRef(asked);
   // Cmd S while saving fails.
   useEffect(() => {
@@ -223,6 +223,7 @@ function NotSaved({ saved, quit, asked, onOpen }: { saved: Exclude<Saved, "yes" 
   return (
     <span ref={at}><Popover kind="quiet" button={<span className={"not-saved" + (failing ? " failed" : "")}>Not saved</span>} label="Not saved">
       <div className="says" tabIndex={-1} data-read>{failing ? `${saved.failing} If you quit dawai now, your last changes are gone.` : <>{NOT_SAVED} {quit}</>}</div>
+      {failing && saveAs && <Button onPress={() => { at.current!.querySelector<HTMLElement>("[popover]")!.hidePopover(); askSaveAs(); }}>Save as…</Button>}
     </Popover></span>
   );
 }

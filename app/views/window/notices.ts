@@ -8,6 +8,7 @@ import { openAutomation } from "../tabs/automation.tsx";
 import type { Open, Opened } from "../slot.ts";
 import type { Timeline } from "../timeline.ts";
 import { toTile } from "./adding.ts";
+import { askSaveAs } from "../songs.tsx";
 
 export function noticeActions({ song, act, trouble, line, selected, onSaid, openTab, chose, select, setTab, setOpened, setView, setSlot, toClip, intoSight, showPanel, want, openPut, openKeep, showRack }: { song: Song; act: Act; trouble?: Trouble; line: Timeline; selected?: string; onSaid: (id: string) => void; openTab: Open; chose: (...what: ("track" | "box")[]) => void; select: (track: string) => void; setTab: (tab: string) => void; setOpened: (what: Opened) => void; setView: (view: View) => void; setSlot: (slot: number) => void; toClip: (id: string) => void; intoSight: (track: string) => void; showPanel: (tab: "Agents") => void; want: (what: { line: string }) => void; openPut: (put: Put) => void; openKeep: (asked: Omit<KeepAsked, "n">) => void; showRack: (saved: number) => void }) {
   // A notice about a Capture has Change for as long as that Capture's line does. One about a clip that's in the grid has Show it for
@@ -68,5 +69,7 @@ export function noticeActions({ song, act, trouble, line, selected, onSaid, open
     if (trouble || saved === undefined || list?.how !== "read" || !list.racks.some((r) => r.saved === saved)) return [];
     return [{ name: "Show it", onPress: () => { onSaid(m.id); showRack(saved); } }];
   };
-  return (m: Said) => [...hears(m), ...toSound(m), ...(m.actions ?? []), ...inBrowser(m), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)];
+  // "Save as…" where it says that saving fails: another disk, folder or name is often the way out.
+  const elsewhere = (m: Said) => (trouble || m.id !== "not saved" || !act.saveAs ? [] : [{ name: "Save as…", onPress: askSaveAs }]);
+  return (m: Said) => [...elsewhere(m), ...hears(m), ...toSound(m), ...(m.actions ?? []), ...inBrowser(m), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)];
 }
