@@ -18,4 +18,4 @@
 - **Before a test removes a sample,** it removes the entries that name it (`naming_of`).
 - **Versions are only reached through the saving thread's own `Disk`,** by names inside the song's folder, and never by a path: the folder can get another place while the song is open. Whatever reads a version's song goes through `read_whole` in `src/saving/versions.rs`, which compares its fingerprint. Only the list of sounds (`src/saving/inside.rs`) doesn't: it stops after the samples, so it compares the length alone.
 - **`src/saving/inside.rs` looks into a song that isn't open.** It only ever gets names and bytes from whoever asks (`Looks`), so it can't write, lock or mend anything. Keep it so, and keep samples before clips in `song.jsonl`: it stops at the first record after them.
-- **After a change to versions,** run the random sessions in `tests/saving.rs` with `SAVING_VERSIONS=1`.
+- **After a change to versions,** run the random sessions in `tests/saving.rs` with `SAVING_VERSIONS=1`. After one to "Save as" (`src/saving/save_as.rs`), with `SAVING_AS=1`.
