@@ -1154,7 +1154,7 @@ impl Stand {
     }
 }
 
-const OPENED: &str = "Fern has opened another song, \"Snow\", for everyone. Your edits are all in \"Rain\", your private tries wait there too, and any cue you had waiting there won't happen. ";
+const OPENED: &str = "Fern has opened another song, \"Snow\", for everyone. Your edits are all in \"Rain\", your private tries wait there too, and nothing goes on by itself there: any cue you had waiting won't happen, and any ramp or player of yours has ended. ";
 
 /// Once, and before it can change anything there.
 #[test]
