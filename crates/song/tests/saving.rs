@@ -259,12 +259,10 @@ impl Work {
         for tries in 0.. {
             steps.disk().says.saved = steps.saved();
             match steps.make_version(&versions::new(None)) {
-                Ok(made) if made.same => {
-                    let number = self.versions.len() as u64;
-                    assert!((1..=number).contains(&made.version), "{made:?}");
-                    break;
-                }
+                // It can be there although the last step failed, and then asking again says so.
+                Ok(made) if made.same && made.version <= self.versions.len() as u64 => break,
                 Ok(made) => {
+                    assert!(!made.same || tries > 0, "{made:?}");
                     assert_eq!(made.version, self.versions.len() as u64 + 1);
                     self.has_a_version(steps);
                     break;
