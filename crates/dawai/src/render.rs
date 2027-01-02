@@ -44,6 +44,8 @@ pub struct Render {
     pub(crate) what: What,
     /// Samples a second. It's [`RATE`](crate::RATE) for all but a file that another is asked for.
     pub(crate) rate: u32,
+    /// Each track that's handed over by itself is as it gets to its own level, and not after that.
+    pub(crate) before_levels: bool,
 }
 
 /// What's played, and what's listened to beside the final mix.
@@ -206,7 +208,21 @@ impl Render {
     }
 
     /// Works out all that's needed to play it. This takes a while: do it away from the song.
-    pub fn begin(mut self) -> Result<Rendering, String> {
+    pub fn begin(self) -> Result<Rendering, String> {
+        self.begin_at(true)
+    }
+
+    /// The notes of each track that's handed over by itself, without playing the run-in, which takes most of what
+    /// [`begin`](Self::begin) does.
+    pub(crate) fn notes(self) -> Result<Vec<Vec<Note>>, String> {
+        Ok(self.begin_at(false)?.notes)
+    }
+
+    fn begin_at(mut self, its_start: bool) -> Result<Rendering, String> {
+        let part = match self.before_levels {
+            true => Part::Mute,
+            false => Part::Out,
+        };
         if let What::Now {
             playing,
             tracks,
@@ -220,6 +236,7 @@ impl Render {
                 &playing,
                 &tracks,
                 &only,
+                (part, its_start),
             );
         }
         if let What::Note {
@@ -326,7 +343,7 @@ impl Render {
                     None => Ends::at_once(long),
                     Some(_) => Ends::once_rung_out(long, TAIL_RINGS * rate as usize, rate),
                 };
-                let places = tracks.iter().map(|&track| place(&self.song, track));
+                let places = tracks.iter().map(|&track| place(&self.song, track, part));
                 let places: Vec<_> = places.collect::<Result<_, _>>()?;
                 let only = if only_these { &tracks[..] } else { &[] };
                 let begins = match tail {
@@ -347,7 +364,7 @@ impl Render {
             } => {
                 let ends =
                     Ends::once_quiet(sample(long) as usize, NOTE_RINGS * rate as usize, rate);
-                let places = vec![place(&self.song, *track)?];
+                let places = vec![place(&self.song, *track, part)?];
                 (
                     Ticks(0),
                     Ticks(0),
@@ -377,7 +394,7 @@ impl Render {
             What::Bars { from, to, .. } => {
                 let tracks = self.song.of(Kind::Track).map(|(id, _)| id);
                 let each = tracks.filter_map(|id| {
-                    let (track, _) = place(&self.song, id).ok()?;
+                    let (track, _) = place(&self.song, id, part).ok()?;
                     Some((id, ready.notes(track, from, to)))
                 });
                 each.collect()
@@ -394,7 +411,9 @@ impl Render {
         let mut places: Vec<_> = places.map(node_id).collect();
         places.extend(stems.iter().map(|&(_, from)| from));
         let mut engine = engine::Render::new(ready, Start::at(begins), &places, &shut)?;
-        engine.skip((sample(from) - sample(begins)) as usize);
+        if its_start {
+            engine.skip((sample(from) - sample(begins)) as usize);
+        }
         let bars = match self.what {
             What::Bars { from, to, .. } if tail.is_some() => {
                 Some((sample(to) - sample(from)) as usize)
@@ -650,13 +669,13 @@ fn to_master(song: &Records) -> Result<Vec<(Id, NodeId)>, String> {
     Ok(found)
 }
 
-/// Which of the plan's tracks this is, and the node where its sound leaves it.
-fn place(song: &Records, track: Id) -> Result<(usize, Id), String> {
+/// Which of the plan's tracks this is, and this one of its own nodes: its sound leaves it at [`Part::Out`].
+fn place(song: &Records, track: Id, part: Part) -> Result<(usize, Id), String> {
     let gone = || format!("{track} isn't a track in this song");
     let mut tracks = song.of(Kind::Track).map(|(id, _)| id);
     // The first is what's in the song itself.
     let at = 1 + tracks.position(|id| id == track).ok_or_else(gone)?;
-    Ok((at, song.own_node(track, Part::Out).ok_or_else(gone)?))
+    Ok((at, song.own_node(track, part).ok_or_else(gone)?))
 }
 
 /// The last bar line that's early enough, or the start of the song.

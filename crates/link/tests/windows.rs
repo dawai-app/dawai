@@ -8,7 +8,7 @@ use song::{
     AddNode, AddTrack, By, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place,
     PutPoints, Records, RowAt, Song, Step, Timed, Who,
 };
-use stage::levels::{Measuring, Tells};
+use stage::levels::{Fits, Measuring, Tells};
 use stage::{Ask, Stage, Things, When};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -3563,7 +3563,7 @@ fn uses_hands() -> (Desk, Id, Value) {
 
 fn measures(desk: &Desk) -> Tells {
     let until = Instant::now() + Duration::from_secs(600);
-    let (tells, measuring) = Measuring::new(vec![], until);
+    let (tells, measuring) = Measuring::new(until);
     desk.does(|dawai| dawai.measures.push(measuring));
     tells
 }
@@ -3592,7 +3592,7 @@ fn a_sound_in_the_place_of_another_waits_until_that_is_measured() {
     let before = window.until(play);
     assert!(before.iter().all(|one| one["ask"] != ask), "{before:?}");
     assert_eq!(newest(&desk), first);
-    tells.tell(Some(5.0));
+    tells.tell(Fits::AboveNew(5.0));
     desk.does(|_| ()); // it looks after each thing it does
     let all = window.until(ask);
     assert_ne!(all.last().unwrap()["is"], "refused", "{all:?}");

@@ -2507,6 +2507,7 @@ impl OpenSong {
             recordings: self.recordings.clone(),
             what: What::Song,
             rate: RATE,
+            before_levels: false,
         }
     }
 
@@ -2522,6 +2523,7 @@ impl OpenSong {
             recordings: self.recordings.clone(),
             what,
             rate: RATE,
+            before_levels: false,
         }
     }
 
@@ -2985,8 +2987,12 @@ impl link::Dawai for OpenSong {
         Ok(Box::new(comes))
     }
 
-    fn measures_old(&mut self, track: Id, until: Instant) -> Option<stage::levels::Measuring> {
-        self.measures_old(track, &[], until)
+    fn fits(
+        &mut self,
+        of: stage::levels::ToFit,
+        until: Instant,
+    ) -> Option<stage::levels::Measuring> {
+        Some(self.fits(of, until))
     }
 
     fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {

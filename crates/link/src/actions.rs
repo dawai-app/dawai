@@ -10,7 +10,7 @@ use song::{
     Place, PutPoints, Records, Refusal, ReplaceStretch, RowAt, SongDraft, Switched, Timed, Value,
     Why,
 };
-use stage::levels::Measured;
+use stage::levels::{Fits, ToFit};
 use stage::{MOST_SHAPED, NotShaped, NoteTool, ToolRefusal, Which};
 use time::Ticks;
 
@@ -50,10 +50,19 @@ pub struct Doing<'a> {
     /// What the window has just brought.
     pub brought: Option<Brought>,
     pub uses_file: bool,
-    /// What effects in the old sound took away, for a new one in its place.
-    pub measured: Option<Measured>,
+    /// How loud a new sound begins in another's place.
+    pub fits: HowItFits,
     /// The sounds that have files.
     pub ready: &'a [song::saving::Sound],
+}
+
+/// See [`Fits`].
+pub enum HowItFits {
+    Reckoned,
+    /// For a new sound on this track.
+    Measured(Id, Fits),
+    /// It's to be measured, and nothing will be done yet. The first swap says what, if there's anything to compare.
+    Asks(Option<ToFit>),
 }
 
 /// What an action made that a window may want to name.
@@ -563,9 +572,30 @@ fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
         _ => return Err(wrong_field("it takes `sound`, `sample` or `saved`, one of them").into()),
     };
     let (draft, ready) = (&mut doing.draft, doing.ready);
-    let measured = doing.measured.as_ref();
     let track = match (to, instead) {
-        (Some(to), true) => sounds::use_sound(draft, ready, of, to, measured),
+        (Some(to), true) => match &mut doing.fits {
+            HowItFits::Measured(track, fits) if *track == to => {
+                sounds::use_sound(draft, ready, of, to, *fits)
+            }
+            HowItFits::Measured(..) | HowItFits::Reckoned => {
+                sounds::use_sound(draft, ready, of, to, Fits::Reckoned)
+            }
+            HowItFits::Asks(asked) => {
+                let (old, before) = (draft.records().clone(), draft.steps().len());
+                let begins = Fits::begins(&old, to);
+                let fits = begins.unwrap_or(Fits::Reckoned);
+                let used = sounds::use_sound(draft, ready, of, to, fits);
+                if let Some(begins) = begins.filter(|_| asked.is_none()) {
+                    *asked = Some(ToFit {
+                        track: to,
+                        old,
+                        steps: draft.steps()[before..].to_vec(),
+                        begins,
+                    });
+                }
+                used
+            }
+        },
         (None, true) => return Err(wrong_field("`instead` is for a track, in `to`").into()),
         (to, false) => sounds::add_sound(draft, ready, of, to),
     };

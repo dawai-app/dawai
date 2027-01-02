@@ -5,9 +5,9 @@
 //! music and everyone's edits go on. Then the tool runs again from the start, with what was found. Whichever run needs
 //! nothing more is the one that changes the song, so everything is checked afresh.
 use crate::again::Leaves;
-use crate::edit::{Found, OldMeasured, not_done};
+use crate::edit::{Found, not_done};
 use crate::{Call, Listens, Refusal, Sound, ToHear};
-use stage::levels::Measuring;
+use stage::levels::{Fits, Measuring};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
@@ -25,13 +25,15 @@ pub(crate) enum Turn {
     Leaves(Refusal, Leaves),
 }
 
+type IsFound = Box<dyn FnOnce(Fits) -> Found + Send>;
+
 /// What a tool waits for.
 pub(crate) struct Waits {
     told: Receiver<Result<Found, Refusal>>,
     /// What was found before.
     found: Vec<Found>,
-    /// Or how loud an old sound was, for this step. It has a time of its own, and nothing is refused for it.
-    measures: Option<(usize, Measuring)>,
+    /// Or how loud a new sound has to be. It has a time of its own, and nothing is refused for it.
+    measures: Option<(Measuring, IsFound)>,
     /// What to say if it takes too long.
     busy: Refusal,
     /// Once this is gone, nobody wants it any more.
@@ -123,11 +125,15 @@ pub(crate) fn try_players(
     Ok(waits)
 }
 
-/// The same with what the effects in an old sound take away, which is being measured already.
-pub(crate) fn measures(found: Vec<Found>, step: usize, measuring: Measuring) -> Waits {
+/// The same with how loud a new sound has to be, which is being measured already. `is_found` makes of it what's found.
+pub(crate) fn measures(
+    found: Vec<Found>,
+    measuring: Measuring,
+    is_found: impl FnOnce(Fits) -> Found + Send + 'static,
+) -> Waits {
     let (_, waits) = waits(found, Refusal::new("dawai was busy", "Try again"));
     Waits {
-        measures: Some((step, measuring)),
+        measures: Some((measuring, Box::new(is_found))),
         ..waits
     }
 }
@@ -163,16 +169,16 @@ impl Waits {
     }
 
     fn one(
-        &self,
+        &mut self,
         until: Instant,
         goes_on: &impl Fn() -> Result<(), Refusal>,
     ) -> Result<Found, Refusal> {
-        if let Some((step, measuring)) = &self.measures {
+        if let Some((measuring, is_found)) = self.measures.take() {
             loop {
-                let measured = measuring.waits(LOOKS);
+                let fits = measuring.waits(LOOKS);
                 goes_on()?;
-                if let Some(measured) = measured {
-                    return Ok(Found::Old(OldMeasured::new(*step, measured)));
+                if let Some(fits) = fits {
+                    return Ok(is_found(fits));
                 }
             }
         }
@@ -213,7 +219,7 @@ mod tests {
         };
         let now = Instant::now();
         tell.send(Err(no("There are none"))).unwrap();
-        let waits = waits();
+        let mut waits = waits();
         let first = waits.one(now, &|| Ok(())).err().unwrap();
         assert_eq!(first.wrong, "There are none");
         let gone = waits.one(now, &|| Err(no("gone"))).err().unwrap();

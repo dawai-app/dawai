@@ -2,7 +2,7 @@
 //! song it goes by the running clock: what goes round comes round in it, and what's launched stays in step.
 use super::{Rendering, ends::Ends, place};
 use engine::{Note, Ready, Start};
-use song::{Id, Kind, Records};
+use song::{Id, Kind, Part, Records};
 use stage::PlayingNow;
 use time::Ticks;
 use translator::{Plays, Recordings, Translator, node_id, shut_all_but};
@@ -14,13 +14,14 @@ pub(super) fn begin(
     playing: &PlayingNow,
     tracks: &[Id],
     only: &[Id],
+    (part, its_start): (Part, bool),
 ) -> Result<Rendering, String> {
     let plan = Translator::default().plan(&song, &playing.performed, recordings)?;
     let sample = |at| playing.sample(at, rate);
     let (from, to) = (sample(playing.from), sample(playing.to));
     let ready = Ready::new(plan, rate)?;
     let notes = |track: Id| -> Result<Vec<Note>, String> {
-        let (at, _) = place(&song, track)?;
+        let (at, _) = place(&song, track, part)?;
         let is_launched = matches!(
             playing.performed.tracks.get(&track),
             Some(Plays::Clip { .. })
@@ -36,7 +37,7 @@ pub(super) fn begin(
     let everyone = all.filter_map(|id| Some((id, notes(id).ok()?))).collect();
     let places = tracks
         .iter()
-        .map(|&track| Ok(node_id(place(&song, track)?.1)));
+        .map(|&track| Ok(node_id(place(&song, track, part)?.1)));
     let places: Vec<_> = places.collect::<Result<_, String>>()?;
     let shut = shut_all_but(&song, only);
     let start = Start {
@@ -45,7 +46,9 @@ pub(super) fn begin(
     };
     let course = Some(playing.course_at(rate)).filter(|course| course.is_moved());
     let mut engine = engine::Render::goes_by(ready, start, &places, &shut, course)?;
-    engine.skip(from as usize);
+    if its_start {
+        engine.skip(from as usize);
+    }
     Ok(Rendering {
         song,
         engine,
