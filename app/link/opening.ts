@@ -8,7 +8,7 @@ export function freeName(names: readonly string[], base = "New song") {
   for (let n = 1; ; n++) { const name = n > 1 ? `${base} ${n}` : base; if (!names.some((o) => o.toLowerCase() === name.toLowerCase())) return name; }
 }
 
-type Opening = Pick<Act, "songs" | "openSong" | "newSong" | "freeName" | "recentSongs" | "chooseSong" | "chooseFolder">;
+type Opening = Pick<Act, "songs" | "openSong" | "newSong" | "freeName" | "recentSongs" | "otherSongs" | "chooseSong" | "chooseFolder">;
 
 /** `here`: whether the song these are about is still the open one. `reason`: what's wrong and what to do, in words. */
 export function openingActs({ dawai, ask, here, reason, pick }: { dawai: Dawai; ask: Dawai["ask"]; here: () => boolean; reason: (why: { wrong: string; fix?: string }) => string; pick?: (what: PickFor) => Promise<Picking> }): Opening & { another: (is: "open_song" | "new_song" | "copy_song", more: object) => Promise<NotOpened | undefined> } {
@@ -39,6 +39,13 @@ export function openingActs({ dawai, ask, here, reason, pick }: { dawai: Dawai; 
     recentSongs: anywhere
       ? () => ask("recent_songs", {}).then((o) => (o.is === "done" ? o.recent_songs?.songs.filter((s) => s.song !== dawai.known().song) : refused(o)))
       : () => songs().then((got) => (!got || "wrong" in got ? got : got.filter((s) => !s.open).map((s) => ({ name: s.name })))),
+    // Until Files has been seen on a Mac (#2271), Open Recent has the rest of the songs folder too. That folder is number 1, and a free
+    // name in it says what it's called. A dawai from before songs could be anywhere already lists them all above.
+    ...(anywhere && {
+      otherSongs: () => Promise.all([songs(), ask("free_name", { for: "new", at: { save_in: 1 } })]).then(([got, free]) => (!got || "wrong" in got ? got
+        : got.filter((s) => !s.open).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+          .map((s) => ({ name: s.name, ...(free.is === "done" && free.free_name && { in: free.free_name.in }) })))),
+    }),
     ...(pick && anywhere && {
       chooseSong: () => choose("song", "song"),
       chooseFolder: () => choose("save_in", "folder"),

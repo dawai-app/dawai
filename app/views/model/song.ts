@@ -258,6 +258,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   freeName?: (at?: InFolder) => Promise<{ name: string; in: string } | { wrong: string } | undefined>;
   /** The songs that were open last, the newest first, but not this one. */
   recentSongs?: () => Promise<readonly RecentSong[] | { wrong: string } | undefined>;
+  /** The other songs, by name, which stand under the last ones too until Files has been seen on a Mac. */
+  otherSongs?: () => Promise<readonly RecentSong[] | { wrong: string } | undefined>;
   /** The Mac's own dialogs, only in the Mac app. */
   chooseSong?: () => Promise<Chosen<"song">>;
   chooseFolder?: () => Promise<Chosen<"folder">>;
