@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- When someone else opens a version of the song, the window says so, with Undo. ([#2374](https://github.com/dawai-app/dawai/pull/2374))
+- An agent can bring a sound file, or a saved rack with recordings, into its private try, and hear it there before it is applied. ([#2378](https://github.com/dawai-app/dawai/pull/2378))
+- For building dawai: a failing picking test reports what it saw in its error. ([#2379](https://github.com/dawai-app/dawai/pull/2379))
+- When someone else saves the song under another name, the window says so. ([#2372](https://github.com/dawai-app/dawai/pull/2372))
+- An agent can open any version of the song, back and forward, and nothing is lost by it. ([#2377](https://github.com/dawai-app/dawai/pull/2377))
+- An agent can open, start or copy a song while others are here, and nobody's private tries are lost. ([#2373](https://github.com/dawai-app/dawai/pull/2373))
 - "Use" on a sound says "Matching level…" when it takes a while, and "Open now" stands apart in the line at the bottom. ([#2371](https://github.com/dawai-app/dawai/pull/2371))
 - "Other songs" is gone from Open Recent, now that Files shows songs. ([#2370](https://github.com/dawai-app/dawai/pull/2370))
 - The old copy of a song with an empty history is gone. ([#2364](https://github.com/dawai-app/dawai/pull/2364))
