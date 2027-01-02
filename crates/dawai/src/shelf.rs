@@ -202,9 +202,11 @@ impl Shelf {
             if remembered.is_ok() {
                 places.newest = places.newest.max(run);
             }
+            // Somebody can have given it another name by its number, between its closing and this. Then it keeps that.
+            let now_at = known.at(before);
             let went = match &follows {
-                Some(follows) if is_closed => follows.closed(&was_at, &name),
-                _ => Ok(was_at),
+                Some(follows) if is_closed && now_at == was_at => follows.closed(&was_at, &name),
+                _ => Ok(now_at),
             };
             known.closed(before, went.as_deref().ok());
             known.save();
