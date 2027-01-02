@@ -73,7 +73,7 @@ export function Recent({ song, now, act, refused, onChoosing, onBack }: { song: 
         {rows.map((s) => {
           const key = keyOf(s), mine = going === key, why = no && keyOf(no.song) === key ? no.why : undefined;
           return <div key={key}>
-            <button type="button" className="one" data-item aria-disabled={going !== undefined || undefined} onClick={() => open(s)}>
+            <button type="button" className="one" data-item aria-label={s.in ? `${s.name}, in ${s.in}` : s.name} aria-disabled={going !== undefined || undefined} onClick={() => open(s)}>
               <span className="name">{s.name}</span>
               {mine && opens ? <span className="dim" role="status">Opening…</span> : s.in && <span className="dim in">{s.in}</span>}
             </button>

@@ -53,7 +53,7 @@
 .songs-panel button.one:not([aria-disabled]):hover { background: var(--lifted); }
 .songs-panel .one:focus-visible { outline-offset: -2px; }
 .songs-panel button.one[aria-disabled]:not(:has(.dim)) { color: var(--dim); }
-.songs-panel .one .icon { color: var(--dim); }
+.songs-panel .icon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--dim); }
 .songs-panel .one .name { flex: 1; }
 .songs-panel .one > .in { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .songs-panel .recent { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
