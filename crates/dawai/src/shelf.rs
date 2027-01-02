@@ -459,7 +459,7 @@ impl There {
     /// Where the song with this number is, if it's one to open. No disk is touched.
     pub(crate) fn numbered(&self, number: u64) -> Result<PathBuf, No> {
         let (place, one) = self.known.song(number).ok_or_else(|| {
-            let wrong = "dawai doesn't know that song any more. Open it from its folder";
+            let wrong = "That song isn't in the list any more. Look again in its folder";
             No::Cant(Cant::because(Because::NotThere, wrong))
         })?;
         if place == self.open {
