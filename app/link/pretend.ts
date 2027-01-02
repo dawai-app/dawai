@@ -609,8 +609,8 @@ export class Pretend {
       return this.say(done({ is: "answer", ask: m.ask, ...made }));
     }
     if (m.is === "name_version") {
-      if (!m.name.trim()) return this.say(done({ is: "refused", ask: m.ask, wrong: "Give it a name" }));
-      this.versioned(this.versions.map((v) => (v.version === m.version ? { ...v, name: m.name.trim() } : v)));
+      const name = m.name.trim() || undefined; // an empty one takes the name away
+      this.versioned(this.versions.map((v) => { const { name: was, ...rest } = v; return v.version !== m.version ? v : { ...rest, ...(name && { name }) }; }));
       return this.say(done({ is: "answer", ask: m.ask }));
     }
     if (m.is === "open_version") {
