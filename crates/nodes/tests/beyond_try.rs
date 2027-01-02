@@ -389,9 +389,12 @@ fn a_sound_that_dies_away_leaves_nothing_behind() {
         ("drive", "tone", 3000.0),
         ("phaser", "feedback", 50.0),
     ];
-    let with = with.map(|(id, setting, x)| {
-        let name = format!("{id} with {setting} {x}");
-        (name, Try::node(id).set(setting, x))
+    // Whether a filter gets stuck on its way to 0 or happens to get there is down to rounding, so each of these has a few goes.
+    let with = with.into_iter().flat_map(|(id, setting, x)| {
+        [1.0, 1.3, 1.7, 2.3, 2.9].map(|loud| {
+            let name = format!("{id} with {setting} {x}, {loud} times as loud");
+            (name, Try::node(id).set(setting, x), loud)
+        })
     });
     let as_it_comes = nodes.map(|def| {
         let node = Try::node(def.id);
@@ -399,13 +402,13 @@ fn a_sound_that_dies_away_leaves_nothing_behind() {
             "stutter" => node.set("hold", false), // or it plays what it caught for ever
             _ => node,
         };
-        (def.id.to_string(), node)
+        (def.id.to_string(), node, 1.0)
     });
     let (mut silent, mut looked_into) = (vec![], 0);
-    for (name, node) in with.into_iter().chain(as_it_comes) {
+    for (name, node, loud) in with.chain(as_it_comes) {
         let quiet = |t: f64| {
             if t < 0.1 {
-                noise(t) as f32 * 1e-15
+                noise(t) as f32 * loud * 1e-15
             } else {
                 0.0
             }

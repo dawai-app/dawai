@@ -1,19 +1,24 @@
-"""Runs the builds in turns, so many rounds, and says what each takes as a share of the first. Each start lies elsewhere in memory."""
+"""Runs the builds in turns, so many rounds, and says what each takes as a share of the first, for each of the three ways of
+building and for the three together. Each start lies elsewhere in memory."""
 import os, statistics, subprocess, sys
 rounds, word, program, *trees = sys.argv[1:]
+builds = [(t, w) for w in "012" for t in trees]
 took = {}
 for n in range(int(rounds)):
-    for k in range(len(trees)):
-        tree = trees[(k + n) % len(trees)]
+    for k in range(len(builds)):
+        build = builds[(k + n * 2) % len(builds)]
         env = {**os.environ, "PAD": "x" * (n * 272 + 1)}
-        said = subprocess.run([f"bin/{tree}-{program}", word], env=env, stdout=subprocess.PIPE, text=True, check=True).stdout
+        said = subprocess.run([f"bin/{build[0]}{build[1]}-{program}", word], env=env, stdout=subprocess.PIPE, text=True, check=True).stdout
         for line in said.splitlines():
             name, x = line.split("\t")
-            took.setdefault(name, {}).setdefault(tree, []).append(float(x))
-print(f"name | {trees[0]} middle | " + " | ".join(f"{t}: middle %, fastest %, quarter %" for t in trees[1:]))
+            took.setdefault(name, {}).setdefault(build, []).append(float(x))
 for name, by in took.items():
-    first = by[trees[0]]
-    def more(f, t): return (f(by[t]) / f(first) - 1) * 100
-    quarter = lambda v: sorted(v)[len(v) // 4]
-    print(f"{name} | {statistics.median(first):.1f} ({min(first):.1f}..{max(first):.1f}) | " + " | ".join(
-        f"{t}: {more(statistics.median, t):+.1f} {more(min, t):+.1f} {more(quarter, t):+.1f}{' OVER' if more(statistics.median, t) > 3 else ''}" for t in trees[1:]))
+    mid = {b: statistics.median(v) for b, v in by.items()}
+    first = [mid[trees[0], w] for w in "012"]
+    said = [f"{name} | {first[0]:.1f} {first[1]:.1f} {first[2]:.1f}"]
+    for t in trees[1:]:
+        now = [mid[t, w] for w in "012"]
+        each = " ".join(f"{(b / a - 1) * 100:+.1f}" for a, b in zip(first, now))
+        all3 = (sum(now) / sum(first) - 1) * 100
+        said.append(f"{t}: {all3:+.1f} ({each}){' OVER' if all3 > 3 else ''}")
+    print(" | ".join(said), flush=True)

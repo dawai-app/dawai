@@ -154,7 +154,7 @@ impl<const V: usize> Node<V> for State<V> {
                 *sound = sound.each(|side, x| {
                     let x = number(x);
                     let low = lows[side] + (x - lows[side]) * cut;
-                    lows[side] = unless_tiny(low, 1e-20);
+                    lows[side] = low.unless_tiny();
                     (x - low) * feedback
                 });
             }
@@ -213,9 +213,9 @@ fn number<const V: usize>(x: Wide<V>) -> Wide<V> {
     x.map(|x| if x.is_finite() { x } else { 0.0 })
 }
 
-/// Exactly 0 once it's this small. Fading for ever would take a processor many times as long.
-fn unless_tiny<const V: usize>(x: Wide<V>, tiny: f32) -> Wide<V> {
-    x.abs().below(tiny).pick(0.0, x)
+/// Exactly 0 once nobody can hear it: -180 dB. That's well before `Wide::unless_tiny` would.
+fn unless_quiet<const V: usize>(x: Wide<V>) -> Wide<V> {
+    x.abs().below(1e-9).pick(0.0, x)
 }
 
 /// Delay's limit, for the two lines at once: together they're no louder than its one. Up to +12 dB it changes nothing,
@@ -227,8 +227,8 @@ fn together<const V: usize>(odd: Stereo<V>, even: Stereo<V>) -> [Stereo<V>; 2] {
     };
     let (left, right) = (less(odd.left, even.left), less(odd.right, even.right));
     [odd, even].map(|sound| Stereo {
-        left: unless_tiny(sound.left * left, 1e-9),
-        right: unless_tiny(sound.right * right, 1e-9),
+        left: unless_quiet(sound.left * left),
+        right: unless_quiet(sound.right * right),
     })
 }
 
