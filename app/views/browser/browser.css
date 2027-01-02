@@ -2,22 +2,34 @@
 /* A press on a row may carry it into the song, so it selects no words. */
 .sounds li[id^="sound-"] { user-select: none; touch-action: none; }
 
+/* Rows of one height with no lines between them. Names are in ordinary weight, so the headings and the open song stand out,
+   and what a row says of itself stands at its right edge. A search's row has that under its name. */
+.browser .sounds .list > li { box-sizing: border-box; min-height: 28px; }
+.browser .sounds .list > li.line { padding-block: 2px; border-bottom: 0; border-image: none; }
+.sounds .line .what .name { font-weight: var(--weight-normal); }
+.sounds .line .what > :is(.dim, .says) { margin-left: auto; }
+.sounds .found .line .what > :is(.dim, .says) { margin-left: 0; }
+.sounds li[id^="folder-"] .what > .count { justify-self: end; }
+.sounds li[id^="sound-rack-"] .rest > .holds { text-align: right; }
+.sounds .found li[id^="sound-rack-"] .rest > .holds { text-align: left; }
+
 /* Devices and Files, half the width each. */
 .sounds .choices { display: flex; gap: 2px; margin: 0 0 6px; padding: 0; background: none; }
 .sounds .choices button { flex: 1; min-height: var(--size-control); }
 
 /* A heading that folds, the whole width of the list, and the rows that stand under a deeper one. */
-.browser .sounds .list > li.day.fold { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; padding-block: 8px 2px; color: var(--ink); }
-.browser .sounds .list > li.day.fold[style*="--depth: 1"] { padding-block: 2px; padding-left: 21px; font-weight: var(--weight-normal); }
-.browser .sounds .list > li.day.fold.is-song { padding-block: 2px; }
-.sounds .fold > button { flex: 1 1 0; min-width: 0; min-height: var(--size-small); display: flex; align-items: center; gap: 7px; padding: 0; background: none; text-align: left; font-weight: inherit; }
+.browser .sounds .list > li.day.fold { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; padding-block: 10px 0; color: var(--ink); }
+.browser .sounds .list > li.day.fold:first-child { padding-top: 0; }
+.browser .sounds .list > li.day.fold[style*="--depth: 1"] { padding-block: 0; padding-left: 21px; font-weight: var(--weight-normal); }
+.browser .sounds .list > li.day.fold.is-song { padding-block: 0; }
+.sounds .fold > button { flex: 1 1 0; min-width: 0; min-height: 28px; display: flex; align-items: center; gap: 7px; padding: 0; background: none; text-align: left; font-weight: inherit; }
 .sounds .fold .icon { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .sounds .fold .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sounds .fold .at-end { flex: none; margin-left: auto; color: var(--dim); font-size: var(--text-small); font-weight: var(--weight-normal); font-variant-numeric: tabular-nums; }
 .sounds .fold .where { flex-basis: 100%; padding-left: 22px; color: var(--dim); font-size: var(--text-small); }
 .browser .sounds .list > li.line:has([data-under]), .browser .sounds .list > li.dim.under { padding-left: 34px; }
 .browser .sounds .list > li.dim.none:not(.under) { padding-left: 27px; }
-.sounds .list > li.dim.none { padding-block: 4px; font-size: var(--text-small); }
+.sounds .list > li.dim.none { padding-block: 5px; font-size: var(--text-small); }
 .sounds .list > li.show-more { padding-left: 34px; }
 .sounds .show-more button { min-height: var(--size-small); padding: 0; background: none; color: var(--dim); }
 .sounds .show-more button:hover { color: var(--ink); }

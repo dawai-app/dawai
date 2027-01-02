@@ -31,6 +31,7 @@ import { closes, type Act, type Arriving, type FoldersHere, type Heard, type Imp
 
 export interface Search { text: string }
 const HALVES: readonly Half[] = ["Devices", "Files"];
+const HINTS: Record<Half, string> = { Devices: "Instruments, effects and racks", Files: "Your song, and folders of your own" };
 /** As many of the song's sounds show before "Show 7 more". */
 const FIRST = 10;
 type Group = "Instruments" | "Effects" | "Racks" | "Song" | "Folders";
@@ -502,7 +503,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
         {act.find && <div className="finds">
           <Field search hideLabel label="Search everything" placeholder="Search everything" value={text} problem={searching && "wrong" in got ? got.wrong : undefined} onChange={(text) => setSearch({ text })} />
         </div>}
-        {!searching && <Choices label="Show" options={HALVES} value={half} onChoose={show} />}
+        {!searching && <Choices label="Show" options={HALVES} value={half} hints={HINTS} onChoose={show} />}
         {/* Each sentence is one piece of text: the contrast check can't judge one in several pieces over a list that has
             scrolled under it. */}
         <p className="goes" role="status">{to ? `Adds to ${to.name}` : has && inside ? `Add makes a new track. Right-click to use it on ${has.name}.` : has ? <><span className="wide"><span>{`Use puts it on ${has.name}.`}</span> <span>Add makes a new track.</span></span><span className="narrow">{`Add makes a new track. Right-click to use it on ${has.name}.`}</span></> : "Add makes a new track."}</p>
