@@ -373,14 +373,23 @@ versions/3/version.json   {"dawai":"version","version":1,"change":412,"date":179
 - **An older dawai** opens a song that has versions, and leaves them alone.
 - If someone deletes the newest version's folder in Finder, its number can come again.
 
-### Coming: songs as projects
+### Save as
 
-Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). Until then it's as above, and whoever builds a part moves its lines there. Nothing in the files above changes for it.
+"Save as" makes a song of its own and brings everything along: History, Undo, people, versions, and every recording that one of them or a private try needs. You go on in the new song, with all that waits and all you can undo, and the old one stays as it was at one change. For the sound nothing happens.
 
-**Save as** ([#2266](https://github.com/dawai-app/dawai/issues/2266)) makes a song of its own and brings everything along: History, Undo, people, versions, and every recording that one of them or a private try needs. It takes the place of the copy that starts with an empty history.
-- The recordings are copied first, while everybody goes on. Then the thread that saves stops at one change, copies the song's own files, gives the new folder its name, locks it and goes on there. Only then does it let go of the old one. So no change is ever in neither, and the music plays on.
-- If it fails or is cancelled, the person is in the old song as if nothing had been, and the half copy goes. 1 GB of the disk stays free.
-- It also works when the old song can't be saved. It says which recordings couldn't come along.
+1. **The new song is made under a hidden name,** `.Name.dawai.<number>.new`, beside where it will be. Its recordings and versions are copied while everybody goes on, without taking room where the disk can do that. All the rest is written from memory, so it also works when the old song can't be saved. Each recording is read and held against its name, and only what's right is brought along.
+2. **For the last of them no recording comes in.** One that's on its way waits until the song has gone over, and then it comes into the new one.
+3. **The thread that saves does the step, between two changes.** It saves the old song up to there, as far as it can. The new folder gets everything it hasn't got yet, and the same change is its last. All of it is synced. Then it gets its name, in one step that refuses if anything has that, and the folder it's in is synced.
+4. **From then on it's the open song:** for the thread that saves, for recordings, for the newest songs and the one that opens at the next start. It was locked from the beginning. What comes later goes there alone.
+5. **The old song is closed** on another thread, which nobody waits for. Only then is its lock let go.
+
+- **Until the new folder has its name, nothing is taken from the old song,** and after any error it goes on as if nothing had been. What there is of the new one goes. If the name can't be synced, the folder gets its hidden one back before it's removed. Only a disk that can never sync a folder is no reason to stop.
+- **So after a crash** the old song has everything up to the step, and after the step the new one has all of that and what came later. Before the step there can be a hidden folder left over, which nobody removes yet.
+- **The name** is a change by dawai itself, so nobody's Undo takes it. `name.json` in the new folder has the name from before until that's saved. So if dawai stops between, the song gets its folder's name when it's opened.
+- **Numbers:** the new folder sets aside as many as the old one had, and then as far again as always. So no number is given out twice, whichever of them goes on.
+- **What can't be read isn't brought along,** and whoever asked is told what it's called, also a version. An error in the new folder ends the whole thing. `beside.jsonl` from a newer dawai is copied as it is. Files that were set aside because nobody could read them stay with the old song.
+- **1 GB of the disk stays free.** It can be stopped until the step. Opening another song and quitting stop it too. Only one goes on at a time.
+- **Not solved:** a disk that hangs in the middle of the step. Nothing is saved until it goes on, as with any other save, and the window says so.
 
 ### A saved rack
 

@@ -518,7 +518,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 ## Coming: songs in any folder
 
-Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161), [#2251](https://github.com/dawai-app/dawai/issues/2251)). Until then songs are as above. [Versions](song-format.md#versions) can be made, listed, named and opened. "Save as" is in [song-format.md](song-format.md#coming-songs-as-projects). The messages with the window are [on the ticket](https://github.com/dawai-app/dawai/issues/2161#issuecomment-8293742539) until they're in `messages.ts`.
+Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161), [#2251](https://github.com/dawai-app/dawai/issues/2251)). Until then songs are as above. [Versions](song-format.md#versions) can be made, listed, named and opened. ["Save as"](song-format.md#save-as) works too, and the window gets its menu in [#2274](https://github.com/dawai-app/dawai/issues/2274). The messages with the window are [on the ticket](https://github.com/dawai-app/dawai/issues/2161#issuecomment-8293742539) until they're in `messages.ts`.
 
 ## Not proven yet
 

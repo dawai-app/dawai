@@ -31,6 +31,11 @@ pub enum OfSongs {
     Recent,
     /// A name that no song has in this folder, or in the one used last. `save_as`: for another one of the open song.
     FreeName { save_as: bool, at: Option<InFolder> },
+    /// "Save as": the one that's open goes on under this name, in this folder or the one used last. It's answered at the end, however long
+    /// that takes.
+    SaveAs { name: String, at: Option<InFolder> },
+    /// Whoever wants that doesn't any more.
+    StopSaveAs,
     /// A copy of the one that's open, under this name. It opens in place of it.
     Copy(String),
     /// A file of the one that's open.
@@ -179,6 +184,8 @@ impl OfSongs {
             }
             "open_song" => Some(name().map(OfSongs::Open)),
             "new_song" => Some(name().and_then(|name| Ok(OfSongs::New { name, at: at()? }))),
+            "save_as" => Some(name().and_then(|name| Ok(OfSongs::SaveAs { name, at: at()? }))),
+            "stop_save_as" => Some(Ok(OfSongs::StopSaveAs)),
             "copy_song" => Some(name().map(OfSongs::Copy)),
             "export" => {
                 let wants = WantsExport::read(ask).map(OfSongs::Export);
@@ -255,12 +262,19 @@ impl OfSongs {
         }
     }
 
+    /// Whether it takes as long as it takes, so that nobody is told that the disk is slow. It can be stopped.
+    pub(crate) fn can_be_long(&self) -> bool {
+        matches!(self, OfSongs::SaveAs { .. })
+    }
+
     /// What's said once it has taken too long. `open`: the song that's open. The words are chief-designer-1's (#1003).
     pub(crate) fn too_slow(&self, open: &str) -> String {
         let stays = format!("The disk isn't answering, so “{open}” stays open.");
         match self {
             OfSongs::List | OfSongs::Recent => "The disk isn't answering, so dawai can't list your songs.".into(),
             OfSongs::Open(_) | OfSongs::OpenNumber { .. } => stays,
+            // Nobody is ever told this of the first: it can take long.
+            OfSongs::SaveAs { .. } | OfSongs::StopSaveAs => stays,
             OfSongs::FreeName { .. } => "The disk isn't answering, so dawai can't look in that folder.".into(),
             OfSongs::New { name, at: Some(_) } => format!("{stays} “{name}” may turn up in that folder later."),
             OfSongs::Export(_) => "The disk isn't answering, so nothing is exported.".into(),
@@ -305,6 +319,12 @@ impl SongsAsked {
         move || wanted.strong_count() > 0
     }
 
+    /// For [`Windows::save_as_is_at`](crate::Windows::save_as_is_at): how far the recordings are copied, from 0 to 1.
+    pub fn is_at(&self) -> impl Fn(f64) -> SaveAsIsAt + Send + Sync + 'static {
+        let (line, ask) = (self.line, self.ask);
+        move |done| SaveAsIsAt { line, ask, done }
+    }
+
     /// For [`Windows::answers`](crate::Windows::answers). There's no answer once another song is open: then every window comes to
     /// that one.
     pub fn went(self, went: SongsWent) -> SongsAnswer {
@@ -314,6 +334,14 @@ impl SongsAsked {
             went,
         }
     }
+}
+
+/// How far a "Save as" is, for the window that asked.
+#[derive(Clone, Copy, Debug)]
+pub struct SaveAsIsAt {
+    pub(crate) line: u64,
+    pub(crate) ask: u64,
+    pub(crate) done: f64,
 }
 
 pub enum SongsWent {
@@ -328,6 +356,8 @@ pub enum SongsWent {
     FreeName { name: String, lies_in: String },
     /// Nothing is open or made. `wrong`: in whole sentences, for a person. `why`: one of the words in messages.ts.
     CantOpen { wrong: String, why: &'static str },
+    /// The song goes on in another folder, and has this number now. `left_out`: what couldn't be brought along, by name.
+    SavedAs { song: u64, left_out: Vec<String> },
     /// The number of the export that was taken on.
     Exports(u64),
     /// No folder has the number that an export was to go in, or it wasn't picked for that.

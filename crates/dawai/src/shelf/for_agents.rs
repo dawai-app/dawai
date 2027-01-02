@@ -6,10 +6,14 @@
 //! - **A song is made** beside the open one, in the songs folder, or in one of the others that has a song right in it. People added
 //!   the rest for their sounds.
 //! - **No path** gets into what's given here. See `listed` in `known.rs`.
-use super::{NO_FOLDER, There, cant_keep_in, is_gone, last_part, lock, looks_beside, songs_in};
+use super::{
+    NO_FOLDER, SavingAs, There, cant_keep_in, is_gone, last_part, lock, looks_beside, songs_in,
+};
 use crate::browser::{Browser, InFolders};
 use crate::for_a_person::say;
 use crate::known::KeepsIn;
+use crate::open_song::saves_as;
+use crate::owner::Back;
 use crate::picked;
 use crate::songs::ENDS;
 use link::CantPick;
@@ -32,6 +36,9 @@ const WAITS: Duration = Duration::from_secs(4);
 /// How often it looks again when a song got another name while it looked.
 const MOST_LOOKS: usize = 3;
 
+/// How often it looks whether a song is saved under its other name, and whether the agent still waits for that.
+const LOOKS_ON: Duration = Duration::from_millis(20);
+
 /// The folder for exports, in the songs folder. There are never songs in it.
 const EXPORTS: &str = "Exports";
 
@@ -44,6 +51,8 @@ pub(crate) struct ForAgents {
     browser: Option<Arc<Browser>>,
     /// What the agent is called.
     name: String,
+    /// The way to the song's thread, and which song this is about, of those since dawai started.
+    back: (Back, u64),
 }
 
 /// What's right in a folder.
@@ -86,11 +95,17 @@ fn apart(name: &str) -> (Option<&str>, &str) {
 }
 
 impl ForAgents {
-    pub(crate) fn new(there: There, browser: Option<Arc<Browser>>, name: &str) -> ForAgents {
+    pub(crate) fn new(
+        there: There,
+        browser: Option<Arc<Browser>>,
+        name: &str,
+        back: (Back, u64),
+    ) -> ForAgents {
         ForAgents {
             there,
             browser,
             name: name.into(),
+            back,
         }
     }
 
@@ -396,6 +411,38 @@ impl Songs for ForAgents {
         let real = self.looks_at(&self.place_for(folder)?)?;
         let copied = self.there.copies_to(&real, song, goes_on);
         copied.map_err(|why| No::Cant(why.into()))
+    }
+
+    /// Here too the folder that the person used last stays that.
+    fn saves_as(&self, name: &str, goes_on: &dyn Fn() -> bool) -> Result<Vec<String>, No> {
+        let (folder, song) = apart(name);
+        let goes = self.place_for(folder)?;
+        let real = self.looks_at(&goes)?;
+        if let KeepsIn::Songs(songs) = &goes.folder {
+            let made = fs::create_dir_all(songs);
+            made.map_err(|e| No::Cant(cant_keep_in(&last_part(songs), e.into())))?;
+        }
+        let to = self.there.place(&real, song);
+        let to = to.map_err(|why| No::Cant(why.into()))?;
+        let saving = Arc::new(SavingAs::new(song, |_| {}));
+        let (back, run) = &self.back;
+        let went = thread::scope(|scope| {
+            let does = saving.clone();
+            let saves = scope.spawn(move || saves_as(back, *run, does, |_, _| Ok((None, to))));
+            // Nobody waits for the answer any more once the agent's time is up.
+            while !saves.is_finished() {
+                if !goes_on() {
+                    saving.stops();
+                }
+                thread::sleep(LOOKS_ON);
+            }
+            saves.join()
+        });
+        let went = went.unwrap_or_else(|_| {
+            let why = "there was a fault in dawai".to_string();
+            Err(No::Cant(why.into()))
+        });
+        went.map(|went| went.left_out)
     }
 
     fn renames(&self, one: &Listed, to: &str) -> Result<String, No> {

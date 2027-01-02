@@ -92,6 +92,10 @@ impl Beside {
         self.edition
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.all.is_empty()
+    }
+
     pub(super) fn is_left_alone(&self) -> bool {
         self.left_alone
     }

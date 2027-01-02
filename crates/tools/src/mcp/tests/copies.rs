@@ -24,11 +24,17 @@ impl Songs for Shelf {
         Err(No::Cant(Cant::from("nothing else is there".to_string())))
     }
 
-    fn makes(&self, _: &str) -> Result<Other, No> {
-        Err(No::Cant(Cant::from("nothing is made here".to_string())))
+    fn copies(&self, _: &str, _: &dyn Fn() -> bool) -> Result<Other, No> {
+        Err(No::Cant(Cant::from("only a window copies".to_string())))
     }
 
-    fn copies(&self, _: &str, _: &dyn Fn() -> bool) -> Result<Other, No> {
+    fn saves_as(&self, name: &str, goes_on: &dyn Fn() -> bool) -> Result<Vec<String>, No> {
+        assert!(goes_on());
+        // Here it's someone else who changes it at the same time.
+        self.makes(name).map(|_| vec!["rain.wav".into()])
+    }
+
+    fn makes(&self, _: &str) -> Result<Other, No> {
         // The song isn't held while this runs, or this would wait for ever.
         let mut stand = self.stand.lock().unwrap();
         let newest = stand.stage.song().since(0).next_back();
@@ -57,8 +63,8 @@ fn a_copy_that_lacks_the_newest_change_isnt_opened() {
             let stand = its.clone();
             Box::new(Shelf { stand, is_changed })
         }));
-        let copy = json!({"me": "Juniper", "do": "copy", "name": "Try"});
-        let (text, is_error) = call(&desk, "project", copy);
+        let new = json!({"me": "Juniper", "do": "new", "name": "Try"});
+        let (text, is_error) = call(&desk, "project", new);
         let run = stand.lock().unwrap().run;
         // So that it's let go of: the shelf has the stand, and the stand the shelf.
         stand.lock().unwrap().songs = None;
@@ -76,6 +82,25 @@ fn a_copy_that_lacks_the_newest_change_isnt_opened() {
             );
         }
     }
+}
+
+/// Whatever somebody does meanwhile, and also while it plays: it's the same song for everybody, and no other is opened.
+#[test]
+fn to_copy_is_to_go_on_under_another_name() {
+    let (desk, stand) = desk();
+    look(&desk, json!({"me": "Juniper"}));
+    let its = stand.clone();
+    stand.lock().unwrap().songs = Some(Box::new(move || {
+        let (stand, is_changed) = (its.clone(), true);
+        Box::new(Shelf { stand, is_changed })
+    }));
+    let copy = json!({"me": "Juniper", "do": "copy", "name": "Try"});
+    let (text, is_error) = call(&desk, "project", copy);
+    let run = stand.lock().unwrap().run;
+    stand.lock().unwrap().songs = None;
+    assert_eq!((is_error, run), (false, 0), "{text}");
+    assert!(text.starts_with("\"Try\" is open now, with everything that \"Rain\" has"));
+    assert!(text.contains("so it isn't in it: \"rain.wav\"."), "{text}");
 }
 
 /// The song before is closed by this, so whatever isn't on the disk then would be gone.
@@ -99,8 +124,8 @@ fn nothing_opens_before_the_last_song_is_saved() {
                 Box::new(Shelf { stand, is_changed })
             }));
         }
-        let copy = json!({"me": "Juniper", "do": "copy", "name": "Try"});
-        let (text, is_error) = call(&desk, "project", copy);
+        let new = json!({"me": "Juniper", "do": "new", "name": "Try"});
+        let (text, is_error) = call(&desk, "project", new);
         let mut stand = stand.lock().unwrap();
         stand.songs = None;
         // It asked until it heard that all of it is, or that it can't be.

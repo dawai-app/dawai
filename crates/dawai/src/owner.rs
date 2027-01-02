@@ -1,7 +1,7 @@
 //! The one thread that has the song. Whoever wants something of it asks here, and is answered in turn. So there's one
 //! order for everything, and nothing to lock. When nobody asks anything, it works out what held edits wait for.
 use crate::{OpenSong, for_a_person};
-use link::{Fault, Heard, Saving, SongsAnswer, Windows};
+use link::{Fault, Heard, SaveAsIsAt, Saving, SongsAnswer, Windows};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
@@ -56,6 +56,8 @@ enum Work {
     Window(Heard),
     /// What a window asked about other songs.
     Songs(SongsAnswer),
+    /// How far a "Save as" is that one of them asked for.
+    Far(SaveAsIsAt),
     Stop(Sender<Result<(), String>>),
 }
 
@@ -106,6 +108,7 @@ impl Owner {
         let its_cut = cut.clone();
         let own = move || {
             let mut song = make();
+            song.has_back(back.clone());
             kept.store(song.saving() != Saving::Never, Ordering::Release);
             // Another song that's opened later has the same device.
             let _ = its_cut.set(song.cut_from_anywhere());
@@ -210,7 +213,6 @@ pub(crate) struct Back(Weak<Sender<Work>>);
 
 impl Back {
     /// Nobody has a song.
-    #[cfg(test)]
     pub(crate) fn to_nobody() -> Back {
         Back(Weak::new())
     }
@@ -221,6 +223,13 @@ impl Back {
         job: impl FnOnce(&mut OpenSong) -> T + Send + 'static,
     ) -> Result<T, String> {
         ask(&*self.0.upgrade().ok_or(GONE)?, job)
+    }
+
+    /// The same for how far a "Save as" is.
+    pub fn tells_far(&self, far: SaveAsIsAt) {
+        if let Some(to) = self.0.upgrade() {
+            let _ = to.send(Work::Far(far));
+        }
     }
 
     /// Tells the window that asked, and doesn't wait.
@@ -274,6 +283,7 @@ fn keep(
                 }
             }
             Some(Work::Songs(answer)) => windows.answers(&answer, song),
+            Some(Work::Far(far)) => windows.save_as_is_at(far, song),
             Some(Work::Stop(told)) => return stop(song, windows, &told),
         }
         news |= song.wake();
@@ -355,7 +365,7 @@ fn after_a_fault(
     let (mut now, mut fails) = (FAULT, false);
     for work in asked {
         match work {
-            Work::Job(_) | Work::Songs(_) => {}
+            Work::Job(_) | Work::Songs(_) | Work::Far(_) => {}
             Work::Window(heard) if heard.wants_quiet() && !now.quiet => {
                 // It's tried each time, but once it has failed nobody can say any more that it's quiet.
                 fails |= catch_unwind(AssertUnwindSafe(|| cut(song))).is_err();

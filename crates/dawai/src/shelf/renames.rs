@@ -3,7 +3,8 @@
 //!
 //! **No folder is moved onto anything,** nor one that somebody has open, here or in another dawai.
 use super::{
-    MAY_NOT_WRITE, There, is_nowhere, lock, looks_beside, names_but, not_there, without_path,
+    MAY_NOT_WRITE, There, is_nowhere, lock, lock_by, looks_beside, names_but, not_there,
+    without_path,
 };
 use crate::bring_in::reason;
 use crate::follows::{NotMoved, leads_to, moves};
@@ -86,14 +87,18 @@ impl There {
         let mut free = None;
         while self.known.is_closing(number) {
             let at = self.numbered(number)?;
-            if saving::is_in_use(&at) {
+            // Looking takes its lock for a moment, and whoever gives its folder another name needs that.
+            let places = lock_by(&self.places, until);
+            let is_in_use = places.is_none() || saving::is_in_use(&at);
+            drop(places);
+            if is_in_use {
                 free = None;
             } else if free.get_or_insert_with(Instant::now).elapsed() > GETS_ITS_NAME {
                 break;
             }
             if Instant::now() >= until {
                 let name = folder_name(&at);
-                let said = format!("“{name}” is still being closed. Try it again in a moment.");
+                let said = format!("“{name}” is still being closed. Try again in a moment.");
                 return Err(No::Cant(Cant::because(Because::Failed, &said)));
             }
             thread::sleep(Duration::from_millis(5));

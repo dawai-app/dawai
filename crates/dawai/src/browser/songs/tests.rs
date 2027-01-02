@@ -230,7 +230,7 @@ fn an_agent_hears_no_more_of_a_binned_song_and_makes_none_in_dawais_own_folder()
         assert_eq!(reads(&browser, folder), FolderIs::Read);
     }
     let there = || shelf.there("Rain", None);
-    let agents = ForAgents::new(there(), Some(browser), "Fern");
+    let agents = ForAgents::new(there(), Some(browser), "Fern", (Back::to_nobody(), 0));
     let names = || {
         let all = agents.all().unwrap().into_iter();
         all.map(|one| one.name).collect::<Vec<_>>()

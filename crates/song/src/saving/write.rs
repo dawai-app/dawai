@@ -15,7 +15,7 @@ use super::versions::{
 };
 use super::{BESIDE, HISTORY, NUMBERS, PEOPLE, SONG, VERSION, is_full};
 use crate::aside::Numbers;
-use crate::{Change, People, Records};
+use crate::{Change, People, Records, Song};
 use std::io;
 use std::sync::Arc;
 
@@ -36,6 +36,32 @@ pub(super) struct Start {
     pub beside: Beside,
     /// The same for the lines beside the history.
     pub beside_unread: Option<Vec<u8>>,
+}
+
+/// All of a song that isn't only in its folder, as it was at one change. It has everything its files have, but for those that couldn't
+/// be read. Taking it copies no change, so the song's own thread can.
+#[derive(Clone, Debug)]
+pub struct Whole {
+    pub(super) records: Records,
+    /// The change its history starts after, and all that came since.
+    pub(super) after: u64,
+    pub(super) changes: Vec<Arc<Change>>,
+    pub(super) given: Numbers,
+    pub(super) people: People,
+    pub(super) beside: Beside,
+}
+
+impl Whole {
+    pub fn of(song: &Song, people: &People, beside: &Beside) -> Whole {
+        Whole {
+            records: song.records().clone(),
+            after: song.starts_after(),
+            changes: song.shared_since(0).cloned().collect(),
+            given: song.given(),
+            people: people.clone(),
+            beside: beside.clone(),
+        }
+    }
 }
 
 /// A history that isn't right, or that may not all be on disk.
@@ -83,16 +109,34 @@ impl<D: Disk> Writer<D> {
 
     /// Everything a new song has, in an empty folder. Its history starts after this change.
     pub fn make(disk: D, records: Records, after: u64, numbers: Numbers) -> io::Result<Writer<D>> {
-        let history = history_starts(after);
-        let start = Start {
+        let whole = Whole {
             records,
-            last: after,
-            in_song: after,
+            after,
+            changes: vec![],
+            given: numbers,
+            people: People::default(),
+            beside: Beside::default(),
+        };
+        Writer::make_whole(disk, whole, numbers)
+    }
+
+    /// The same, with its history and everything else. Lines beside that which only a newer dawai can read aren't written.
+    pub fn make_whole(disk: D, whole: Whole, numbers: Numbers) -> io::Result<Writer<D>> {
+        let (mut history, mut last) = (history_starts(whole.after), whole.after);
+        for change in &whole.changes {
+            put_change(&mut history, last, change);
+            history.push(b'\n');
+            last = change.number;
+        }
+        let start = Start {
+            records: whole.records,
+            last,
+            in_song: last,
             history: history.len() as u64,
             mend: None,
-            people: People::default(),
+            people: whole.people,
             people_unread: None,
-            beside: Beside::default(),
+            beside: whole.beside,
             beside_unread: None,
         };
         let mut writer = Writer::new(disk, start);
@@ -100,8 +144,56 @@ impl<D: Disk> Writer<D> {
         writer.write_people()?;
         swap_in(&mut writer.disk, HISTORY, &history)?;
         writer.synced = true;
+        let beside = &writer.now.beside;
+        if !beside.is_empty() && !beside.is_left_alone() {
+            let all = beside.written();
+            swap_in(&mut writer.disk, BESIDE, all.as_bytes())?;
+        }
+        writer.saw(whole.changes.iter().map(|change| &**change));
         writer.write_song()?;
         Ok(writer)
+    }
+
+    /// This one was made of `old` before, and gets all that came since: `more` are the changes after its last. Once this returns, all of it
+    /// is on disk, and `old` is as it was. Gives the versions that can't be read there, by their names. Any other error is this disk's.
+    pub fn catches_up(
+        &mut self,
+        old: &mut Writer<impl Disk>,
+        more: &[Arc<Change>],
+        numbers: Numbers,
+    ) -> io::Result<Vec<String>> {
+        self.set_aside(numbers)?;
+        self.set_people(old.people().clone());
+        self.write_people()?;
+        // Before the changes, as always: one of those can undo the opening of a version.
+        self.set_beside(old.beside().clone());
+        self.add(more)?;
+        self.write_beside()?;
+        self.find_versions()?;
+        let left_out = self
+            .versions
+            .takes_over(&mut self.disk, &old.versions, &mut old.disk)?;
+        self.follow_versions();
+        self.write_song()?;
+        Ok(left_out)
+    }
+
+    /// The same writer with its disk as another sort of thing.
+    pub fn on<E>(self, disk: impl FnOnce(D) -> E) -> Writer<E> {
+        Writer {
+            disk: disk(self.disk),
+            now: self.now,
+            synced: self.synced,
+            done: self.done,
+            people_saved: self.people_saved,
+            beside_saved: self.beside_saved,
+            versions: self.versions,
+        }
+    }
+
+    /// The song as it's being saved.
+    pub fn records(&self) -> &Records {
+        &self.now.records
     }
 
     pub fn last(&self) -> u64 {

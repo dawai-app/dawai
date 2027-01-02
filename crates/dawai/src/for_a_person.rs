@@ -6,9 +6,9 @@
 use crate::OpenSong;
 use crate::bring_in::reason;
 use crate::browser::Browser;
-use crate::open_song::opens as opens_version;
+use crate::open_song::{SavedAs, opens as opens_version, saves_as};
 use crate::owner::Back;
-use crate::shelf::There;
+use crate::shelf::{SavingAs, There};
 use crate::you::NotRenamed;
 use link::{CutInto, InFolder, OfSongs, OfVersions, SongsAsked, SongsWent, WantsExport};
 use serde_json::Map;
@@ -42,13 +42,17 @@ struct Person<W> {
 /// On the song's thread, as soon as it's asked. `song`: the one it's about.
 pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
     let person = Person {
-        back,
+        back: back.clone(),
         who: song.you.who.clone(),
         run: song.run(),
         until: Instant::now() + MOST,
         is_wanted: asked.is_wanted(),
     };
     // As the rack or the song is now, not as it is once the disk has time.
+    if asked.wants == OfSongs::StopSaveAs {
+        song.stops_saving_as();
+        return back.answers(asked.went(SongsWent::Done));
+    }
     let begun = match &asked.wants {
         OfSongs::Racks(wants) => song.does_to_racks(wants.clone()),
         OfSongs::Versions(OfVersions::Open(_)) => None,
@@ -63,9 +67,18 @@ pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
             let _ = mac::only_reads();
         }
         let back = person.back.clone();
-        let went = match begun {
-            Some(does) => Some(does()),
-            None => does(&person, &asked.wants),
+        let went = match (begun, &asked.wants) {
+            (Some(does), _) => Some(does()),
+            (None, OfSongs::SaveAs { name, at }) => {
+                let (far, tells) = (asked.is_at(), back.clone());
+                let saving = SavingAs::new(name, move |done| tells.tells_far(far(done)));
+                let went = saves_as(&back, person.run, Arc::new(saving), |there, browser| {
+                    there.saves_as_in(name, *at, browser)
+                });
+                let done = |SavedAs { song, left_out }| SongsWent::SavedAs { song, left_out };
+                Some(went.map_or_else(cant_open, done))
+            }
+            (None, wants) => does(&person, wants),
         };
         if let Some(went) = went {
             back.answers(asked.went(went));
@@ -81,6 +94,7 @@ fn is_about_folders(wants: &OfSongs) -> bool {
             | OfSongs::Open(_)
             | OfSongs::OpenNumber { .. }
             | OfSongs::New { .. }
+            | OfSongs::SaveAs { .. }
             | OfSongs::FreeName { .. }
     )
 }
@@ -124,8 +138,8 @@ fn does(
             let is_wanted = person.is_wanted.clone();
             return Some(opens_version(&person.back, person.run, *number, is_wanted));
         }
-        // The others of a version have begun already.
-        OfSongs::Racks(_) | OfSongs::Versions(_) => {
+        // The others of a version have begun already, and whoever calls this does a "Save as".
+        OfSongs::Racks(_) | OfSongs::Versions(_) | OfSongs::SaveAs { .. } | OfSongs::StopSaveAs => {
             return Some(SongsWent::NotDone {
                 wrong: "This dawai has no saved racks".into(),
                 fix: "Quit dawai and open it again".into(),

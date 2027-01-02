@@ -73,6 +73,11 @@ impl History {
         }
     }
 
+    /// The last change that isn't in it.
+    pub fn starts_after(&self) -> u64 {
+        self.after
+    }
+
     pub fn change(&self, number: u64) -> Option<&Change> {
         self.logged(number).map(|l| &*l.change)
     }

@@ -165,6 +165,7 @@ impl OpenSong {
     ///
     /// The work that's left can wait for the disk, so it's done elsewhere.
     pub(crate) fn opens(&mut self, ready: Ready, by: &Who, name: &str) -> Closing {
+        self.stops_saving_as();
         // If it can't be paused, there's no player to stop.
         let _ = self.pause();
         self.drops_its_player();
@@ -181,6 +182,9 @@ impl OpenSong {
         let mut old = std::mem::replace(self, next);
 
         self.run = old.run + 1;
+        self.back = old.back.clone();
+        // There's no other "Save as" before nothing is left of that one, and quitting waits for it too.
+        self.saving_as = std::mem::take(&mut old.saving_as);
         // Goes on, so that nothing late about the last song fits this one.
         self.turn = old.turn + 1;
         self.runs = old.runs.for_another_song();
@@ -283,6 +287,9 @@ impl OpenSong {
     /// song.
     pub(crate) fn other_song(&mut self, who: &Who) -> Option<OtherSong> {
         let shelf = self.shelf.as_ref()?;
+        if shelf.is_going_over() {
+            return None;
+        }
         let now = shelf.open();
         let knows = *self.knows.get(who).filter(|knows| **knows != now)?;
         let told = OtherSong {
@@ -309,7 +316,19 @@ impl OpenSong {
         let Some(shelf) = &self.shelf else {
             return false;
         };
-        let InFinder { has_moved, name } = shelf.in_finder();
+        let is_going = self.saving_as.upgrade().is_some_and(|one| one.is_going());
+        if is_going && !shelf.is_going_over() {
+            // It can still be about the song before. If the "Save as" doesn't come about it's taken after that.
+            return false;
+        }
+        let InFinder {
+            has_moved,
+            name,
+            gone_over,
+        } = shelf.in_finder();
+        if let Some(before) = gone_over {
+            self.has_gone_over(before);
+        }
         let Some(name) = name.filter(|name| check_name(name).is_ok()) else {
             return has_moved;
         };

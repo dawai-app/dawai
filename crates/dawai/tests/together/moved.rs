@@ -19,7 +19,7 @@ fn moves(place: &Place, from: &str, to: &str) {
     fs::rename(place.at(from), place.at(to)).unwrap();
 }
 
-fn is_saved(dawai: &mut Dawai) {
+pub(super) fn is_saved(dawai: &mut Dawai) {
     until("it's saved", || {
         let how = dawai.does(HOW);
         (&how["saved"], &how["saving"]) == (&json!(true), &json!("yes"))
@@ -27,7 +27,7 @@ fn is_saved(dawai: &mut Dawai) {
 }
 
 /// What dawai's own files say, so what a start after a crash goes by: the song that was open last, and the newest songs.
-fn written_down(place: &Place) -> (PathBuf, Vec<PathBuf>) {
+pub(super) fn written_down(place: &Place) -> (PathBuf, Vec<PathBuf>) {
     let read = |name: &str| -> Value {
         serde_json::from_slice(&fs::read(place.at("data").join(name)).unwrap()).unwrap()
     };
@@ -37,7 +37,7 @@ fn written_down(place: &Place) -> (PathBuf, Vec<PathBuf>) {
     (path(&read("last-song.json")["song"]), all)
 }
 
-fn really(place: &Place, at: &str) -> PathBuf {
+pub(super) fn really(place: &Place, at: &str) -> PathBuf {
     fs::canonicalize(place.at(at)).unwrap()
 }
 
