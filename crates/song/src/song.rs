@@ -24,6 +24,8 @@ pub struct Who(Arc<str>);
 impl Who {
     /// Every dawai called its person this before they had ids of their own. Whose it was isn't known any more.
     pub const ANY_PERSON: &str = "p1";
+    /// dawai itself: neither a person nor an agent, so nobody's undo takes what it did for their own.
+    pub const DAWAI: &str = "d1";
 
     pub fn new(id: &str) -> Who {
         Who(id.into())
@@ -427,6 +429,43 @@ impl Song {
             was: now.clone(),
             now,
         });
+    }
+
+    /// Becomes another state of this same song, such as one of its versions, in one change that's called `title`: everything but
+    /// the song's name. What's the same in both isn't touched, and ids stay what they were there. `None` if nothing is different.
+    ///
+    /// An edit can't do this, because it never makes something with an id that was used before. So only whoever opens a version
+    /// may call it, and never with steps or records from outside.
+    pub fn becomes(
+        &mut self,
+        those: &Records,
+        title: &str,
+        by: By,
+    ) -> Result<Option<u64>, Refusal> {
+        self.check_by(&by)?;
+        let facts = self.records.to_become(those);
+        let put = |draft: &mut Draft| facts.into_iter().try_for_each(|fact| draft.put(fact));
+        let facts = self.records.change(put)?;
+        if facts.is_empty() {
+            return Ok(None);
+        }
+        // They were all given out in this song. But if its counts were lost since, nothing new may get one of these.
+        let highest = self.records.iter().map(|(id, _)| id.number()).max();
+        self.next_id = self.next_id.max(highest.unwrap_or(0) + 1);
+        let lines = what_was_done(&self.records, &facts, None).lines;
+        let number = self.new_number();
+        self.log(Change {
+            number,
+            by,
+            group: None,
+            title: title.into(),
+            lines,
+            undoes: vec![],
+            ends: None,
+            moved_bars: vec![],
+            facts,
+        });
+        Ok(Some(number))
     }
 
     /// The next number from the one count that changes, cues and landings share. Never given out

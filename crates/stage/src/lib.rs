@@ -46,6 +46,7 @@ mod marker;
 mod moments;
 mod moved_bars;
 mod moving;
+mod opening;
 mod performing;
 mod played;
 mod players;
@@ -83,6 +84,7 @@ pub use moving::{
 pub use note_tools::{
     Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
 };
+pub use opening::{Opening, Opens};
 pub use performing::{OnTrack, TrackPlays};
 pub use played::{PlayedSince, Since};
 pub use players::{

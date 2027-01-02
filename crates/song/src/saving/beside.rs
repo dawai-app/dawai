@@ -4,6 +4,7 @@
 //! ```text
 //! {"dawai":"beside","version":1}
 //! {"after":412,"date":1798453200000,"who":"a7","name":"Moss","saved_rack":"Growl 2"}
+//! {"after":431,"date":1798453260000,"who":"p3","opened_version":2,"change":431}
 //! ```
 //!
 //! Whatever is in the file, the song opens. "Saving" in plan/song-format.md has the rules.
@@ -35,6 +36,9 @@ pub struct BesideLine {
 pub enum Did {
     /// Saved a rack to the browser, which called it this.
     SavedRack(String),
+    /// Opened this version, with this change. The change has a line in History itself, so this is only for telling which version
+    /// the song is on.
+    OpenedVersion { version: u64, change: u64 },
 }
 
 /// All of a song's. It's saved with the song, by [`Saver::save_beside`](super::Saver::save_beside).
@@ -63,6 +67,14 @@ impl Beside {
     pub fn lines(&self) -> impl Iterator<Item = (u64, &BesideLine)> {
         let all = self.all.iter();
         all.filter_map(|kept| Some((kept.id, kept.line.as_ref()?)))
+    }
+
+    /// Each change that opened a version, with that version.
+    pub fn opened_versions(&self) -> impl Iterator<Item = (u64, u64)> {
+        self.lines().filter_map(|(_, line)| match line.did {
+            Did::OpenedVersion { version, change } => Some((change, version)),
+            Did::SavedRack(_) => None,
+        })
     }
 
     /// Puts one at the end.
@@ -128,19 +140,30 @@ impl BesideLine {
         let text = |text: &str| Json::from(text).to_string();
         let name = self.name.as_ref();
         let name = name.map(|name| format!(",\"name\":{}", text(name)));
-        let Did::SavedRack(rack) = &self.did;
+        let did = match &self.did {
+            Did::SavedRack(rack) => format!("\"saved_rack\":{}", text(rack)),
+            Did::OpenedVersion { version, change } => {
+                format!("\"opened_version\":{version},\"change\":{change}")
+            }
+        };
         format!(
-            "{{\"after\":{},\"date\":{},\"who\":{}{},\"saved_rack\":{}}}",
+            "{{\"after\":{},\"date\":{},\"who\":{}{},{did}}}",
             self.after,
             self.date,
             text(self.who.id()),
             name.unwrap_or_default(),
-            text(rack),
         )
     }
 
     fn read(mut line: Line) -> Result<BesideLine, NotRead> {
-        let did = Did::SavedRack(line.text("saved_rack")?);
+        let did = match line.may_have("opened_version") {
+            Some(version) => Did::OpenedVersion {
+                version: { version.as_u64() }
+                    .ok_or_else(|| format!("there's no version {version}"))?,
+                change: line.number("change")?,
+            },
+            None => Did::SavedRack(line.text("saved_rack")?),
+        };
         let who = Who::new(&line.text("who")?);
         let name = line.may_have("name").map(as_text).transpose()?;
         let read = BesideLine {

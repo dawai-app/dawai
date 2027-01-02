@@ -29,6 +29,8 @@ pub enum OfVersions {
     /// One of the song as it is when it's asked, with this name.
     New(Option<String>),
     Name(u64, String),
+    /// The song becomes what's in this one.
+    Open(u64),
 }
 
 impl OfVersions {
@@ -43,6 +45,11 @@ impl OfVersions {
                 (true, None) => Err("a version's name is text"),
                 (_, name) => Ok(OfVersions::New(name)),
             }),
+            "open_version" => {
+                let version = ask.get("version").and_then(Json::as_u64);
+                let wants = version.map(OfVersions::Open);
+                Some(wants.ok_or("it doesn't say which version"))
+            }
             "name_version" => {
                 let version = ask.get("version").and_then(Json::as_u64);
                 let both = version.zip(name());
@@ -142,6 +149,7 @@ mod tests {
                 "window-name_version",
                 OfVersions::Name(3, "Chorus with strings".into()),
             ),
+            ("window-open_version", OfVersions::Open(2)),
         ] {
             let wants = OfSongs::Versions(wants);
             assert_eq!(read(&example(name)), Some(Ok(wants)), "{name}");
@@ -152,6 +160,7 @@ mod tests {
             json!({"is": "new_version", "ask": 1, "name": 4}),
             json!({"is": "name_version", "ask": 1, "name": "Warm"}),
             json!({"is": "name_version", "ask": 1, "version": 4}),
+            json!({"is": "open_version", "ask": 1}),
         ] {
             assert!(matches!(read(&wrong), Some(Err(_))), "{wrong}");
         }

@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- Songs are listed in the folders of Files, and a closed one can be renamed there. ([#2307](https://github.com/dawai-app/dawai/pull/2307))
+- An agent can make a version of the song and see which versions there are. Opening one stays the person's. ([#2306](https://github.com/dawai-app/dawai/pull/2306))
+- A folder opens in its place in the browser, like in a code editor, and no longer takes over the list. ([#2308](https://github.com/dawai-app/dawai/pull/2308))
+- A song can be kept as a version, named, and its versions listed. Nothing shows in the window yet. ([#2297](https://github.com/dawai-app/dawai/pull/2297))
 - A song can be in any folder the person chooses on the Mac, not only in the dawai folder. ([#2299](https://github.com/dawai-app/dawai/pull/2299))
 - For building dawai: the code that reads and writes a song is built optimised, so the tests take half a minute less. ([#2298](https://github.com/dawai-app/dawai/pull/2298))
 - The open song can be renamed in the window, from Songs or the Mac's File menu. ([#2280](https://github.com/dawai-app/dawai/pull/2280))

@@ -4,7 +4,7 @@ use super::samples::{add, put_back};
 use super::write::Writer;
 use super::{
     Begun, Beside, CantOpen, CantVersion, Disk, Ending, MadeVersion, NewVersion, Note, Opened,
-    Versions, begin, open_on,
+    ReadVersion, Versions, begin, open_on,
 };
 use crate::aside::{LOT, Numbers};
 use crate::{Nodes, People, Song};
@@ -84,7 +84,9 @@ impl<D: Disk> Steps<D> {
     /// Adds everything new to the history.
     pub fn add(&mut self, song: &Song) -> io::Result<()> {
         let new: Vec<_> = song.shared_since(self.writer.last()).cloned().collect();
-        self.writer.add(&new)
+        let added = self.writer.add(&new);
+        self.writer.follow_versions();
+        added
     }
 
     pub fn write_people(&mut self) -> io::Result<()> {
@@ -94,7 +96,14 @@ impl<D: Disk> Steps<D> {
 
     pub fn write_beside(&mut self) -> io::Result<()> {
         self.writer.set_beside(self.beside.clone());
-        self.writer.write_beside()
+        let went = self.writer.write_beside();
+        self.writer.follow_versions();
+        went
+    }
+
+    /// The song in a version, to open it.
+    pub fn read_version(&mut self, number: u64) -> Result<ReadVersion, CantVersion> {
+        self.writer.read_version(number)
     }
 
     /// Puts a recording in, and gives its file's name.
