@@ -13,6 +13,7 @@ fn it_stands_right_after_whether_its_playing_in_one_of_three_sentences() {
                 tracks: tracks.to_vec(),
             }),
             tries: None,
+            versions: None,
             stage: &made.stage,
             is_playing: true,
             volume: None,

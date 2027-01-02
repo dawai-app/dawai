@@ -6,7 +6,7 @@ use crate::you::You;
 use link::{AtVersion, OfVersions, SongsWent, VersionRow, VersionsNow};
 use song::saving::{
     BesideLine, CantUse, CantVersion, Did, MadeVersion, NewVersion, Opened, ReadVersion, Saver,
-    Version, version_name,
+    Version, Versions, version_name,
 };
 use song::{By, Change, People, Who};
 use stage::{Ask, Opens, Refused};
@@ -41,6 +41,11 @@ impl OpenSong {
         let new = new_version(name, who, called);
         let song = self.stage.song();
         Some(self.saver.as_mut()?.make_version(song, new))
+    }
+
+    /// All of them, as far as the thread that saves knows them yet.
+    pub(crate) fn saved_versions(&self) -> Option<Arc<Versions>> {
+        self.saver.as_ref()?.versions()
     }
 
     /// What a window wants of them, begun here and now: a new one has the song as it is when it's asked.
