@@ -3786,6 +3786,7 @@ mod tests {
             failed: example["failed"].clone(),
             measuring: example["measuring"].clone(),
             louder: example["louder"].clone(),
+            versions: Arc::default(),
             your_name: example["your_name"].clone(),
         };
         let answers = [
