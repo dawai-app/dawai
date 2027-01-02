@@ -217,7 +217,7 @@
     },
     {
       "name": "project",
-      "description": "The songs in dawai. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`.\nexport: a WAV file of this song, or of `bars`\nstems: the same, but a folder with a file for each track that goes to Master\ncancel: stop an export of yours, by its name in the list\nsave rack: a rack of this song, to the browser, for every song. `name` is the rack, such as \"bass/growl\"\n\n`open`, `new` and `copy` open that song for everyone, and the one before is saved. Refused while the song plays. Use these and `save rack` only if the person asked for it or agreed.\n\nAn export is what the timeline plays, with every edit up to now.",
+      "description": "The songs in dawai. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`.\nversion: keeps how this song is now, for the person to go back to. `name` or none\nexport: a WAV file of this song, or of `bars`\nstems: the same, but a folder with a file for each track that goes to Master\ncancel: stop an export of yours, by its name in the list\nsave rack: a rack of this song, to the browser, for every song. `name` is the rack, such as \"bass/growl\"\n\n`open`, `new` and `copy` open that song for everyone, and the one before is saved. Refused while the song plays. Use these and `save rack` only if the person asked for it or agreed.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -237,6 +237,7 @@
               "open",
               "new",
               "copy",
+              "version",
               "export",
               "stems",
               "cancel",

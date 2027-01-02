@@ -112,6 +112,7 @@ fn a_node_that_failed_can_still_be_restarted() {
         cant_save: None,
         busy: None,
         tries: None,
+        versions: None,
         stage: &made.stage,
         is_playing: true,
         volume: None,
