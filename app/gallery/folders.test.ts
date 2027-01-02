@@ -213,6 +213,9 @@ test("of thousands of sounds only the rows in sight are drawn and asked for, and
   assert.ok((await drawn()) < 150, `${await drawn()} drawn`);
   const asked = (await ofFolders(page)).flatMap((m) => (m.is === "rows" ? [m.from ?? 0] : []));
   assert.ok(asked.includes(4800) && asked.every((from) => from === 0 || from >= 4600), `${asked}`);
+  // Checked from the top: scrolled, the rows pass under what stays put, and its contrast can't be judged there.
+  await page.locator(".browser > .scrolls").evaluate((e) => { e.scrollTop = 0; });
+  await row(page, "Take 1.wav").waitFor();
   await clean(page);
   await field(page).fill("take");
   await panel(page).getByText("5,000 found").waitFor();
