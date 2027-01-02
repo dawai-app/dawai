@@ -39,7 +39,7 @@ export function openingActs({ dawai, ask, here, reason, pick }: { dawai: Dawai; 
     recentSongs: anywhere
       ? () => ask("recent_songs", {}).then((o) => (o.is === "done" ? o.recent_songs?.songs.filter((s) => s.song !== dawai.known().song) : refused(o)))
       : () => songs().then((got) => (!got || "wrong" in got ? got : got.filter((s) => !s.open).map((s) => ({ name: s.name })))),
-    // Until Files has been seen on a Mac (#2271), Open Recent has the rest of the songs folder too. That folder is number 1, and a free
+    // Until Files shows songs (#2271), Open Recent has the rest of the songs folder too. That folder is number 1, and a free
     // name in it says what it's called. A dawai from before songs could be anywhere already lists them all above.
     ...(anywhere && {
       otherSongs: () => Promise.all([songs(), ask("free_name", { for: "new", at: { save_in: 1 } })]).then(([got, free]) => (!got || "wrong" in got ? got
