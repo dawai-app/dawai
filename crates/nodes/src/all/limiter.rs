@@ -69,7 +69,7 @@ impl<const V: usize> Node<V> for State<V> {
             let need = 1.0 - set.ceiling.at(i).from_db() / peaks[i].max(1e-6);
             let deepest = self.deepest.next(need.max(0.0));
             // Down at once and slowly back.
-            self.cut = deepest.max(self.cut * stays);
+            self.cut = deepest.max((self.cut * stays).unless_tiny());
             sum = sum + self.cut - self.recent[self.at];
             self.recent[self.at] = self.cut;
             self.at = (self.at + 1) % self.recent.len();

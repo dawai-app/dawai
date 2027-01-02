@@ -42,7 +42,9 @@ impl<const V: usize> Node<V> for State<V> {
             let over = (heard.to_db() - set.threshold.at(i)).max(0.0);
             let want = over - over / set.ratio.at(i);
             let speed = want.above(self.cut).pick(down, up);
-            self.cut = self.cut + (want - self.cut) * speed;
+            // It stops once it's all but there. Tiny steps would be slow to work with.
+            let left = (want - self.cut).unless_tiny();
+            self.cut = self.cut + left * speed;
             io.sound[i] = io.sound[i] * (set.makeup.at(i) - self.cut).from_db();
         }
         io.show(Shows::turned_down, self.cut);

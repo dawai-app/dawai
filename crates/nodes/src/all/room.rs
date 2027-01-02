@@ -202,7 +202,7 @@ impl<const V: usize> Node<V> for State<V> {
                     let next = self.lines[j].between(now.next[j] - 1.0);
                     end = end * (1.0 - now.turned[j]) + next * now.turned[j];
                 }
-                self.lows[j] = self.lows[j] + less(end, self.lows[j]) * now.split;
+                self.lows[j] = (self.lows[j] + less(end, self.lows[j]) * now.split).unless_tiny();
                 ends[j] = end * now.highs[j] + self.lows[j] * (now.left[j] - now.highs[j]);
                 // Heard before it's turned down, or a short `decay` in a large room would be silent.
                 heard = heard + signs(end, j & 1, j & 2);

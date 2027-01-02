@@ -154,7 +154,7 @@ impl<const V: usize> Node<V> for State<V> {
                 *sound = sound.each(|side, x| {
                     let x = number(x);
                     let low = lows[side] + (x - lows[side]) * cut;
-                    lows[side] = unless_tiny(low, 1e-20);
+                    lows[side] = low.unless_tiny();
                     (x - low) * feedback
                 });
             }

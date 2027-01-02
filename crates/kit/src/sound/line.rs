@@ -44,7 +44,7 @@ impl<const V: usize> Line<V> {
     pub fn add(&mut self, ago: usize, x: Stereo<V>) {
         if ago <= self.longest && self.since.iter().any(|since| ago < *since) {
             let place = self.place(ago);
-            self.kept[place] = self.kept[place] + x;
+            self.kept[place] = (self.kept[place] + x).unless_tiny();
         }
     }
 
@@ -54,7 +54,7 @@ impl<const V: usize> Line<V> {
         if self.at == self.kept.len() {
             self.at = 0;
         }
-        self.kept[self.at] = x;
+        self.kept[self.at] = x.unless_tiny();
         for since in &mut self.since {
             *since = since.saturating_add(1);
         }

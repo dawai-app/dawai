@@ -92,8 +92,8 @@ impl<const V: usize> Filter<V> {
             let new = x[side] - self.low[side];
             let band = edge.stays * self.band[side] + edge.to_band * new;
             let low = self.low[side] + edge.to_band * self.band[side] + edge.to_low * new;
-            self.band[side] = band * 2.0 - self.band[side];
-            self.low[side] = low * 2.0 - self.low[side];
+            self.band[side] = (band * 2.0 - self.band[side]).unless_tiny();
+            self.low[side] = (low * 2.0 - self.low[side]).unless_tiny();
             [low, band, x[side] - edge.k * band - low]
         });
         let [low, band, high] = from_fn(|part| Stereo {

@@ -5,6 +5,9 @@ use std::ops::{Add, AddAssign, Div, Mul, MulAssign, Neg, Sub, SubAssign};
 /// How many samples a node handles at a time.
 pub const BLOCK: usize = 32;
 
+/// Nearer to 0 than this is nothing: -400 dB, far below anything that can be heard.
+const TINY: f32 = 1e-20;
+
 /// One number for each voice. The maths is written once, and works for one voice or eight.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Wide<const V: usize>(pub [f32; V]);
@@ -69,6 +72,13 @@ impl<const V: usize> Wide<V> {
     /// 0 for these voices, and as it was for the rest.
     pub fn clear(&mut self, which: Which<V>) {
         *self = which.pick(0.0, *self);
+    }
+
+    /// Exactly 0 for what's nearer to 0 than 1e-20, and the rest just as it was. Whatever remembers sound keeps it through
+    /// this. A sound that dies away never gets to 0 by itself, and some processors take many times as long for numbers that
+    /// are smaller still.
+    pub fn unless_tiny(self) -> Self {
+        self.map(|x| if x.abs() < TINY { 0.0 } else { x })
     }
 
     /// The part after the point: from 0 up to 1, never 1. For -0.25 it's 0.75, so a cycle goes on evenly below 0.
@@ -224,6 +234,11 @@ impl<const V: usize> Stereo<V> {
     /// How far from silence the louder side is.
     pub fn loudest(self) -> Wide<V> {
         self.left.abs().max(self.right.abs())
+    }
+
+    /// Exactly 0 for what's nearer to 0 than 1e-20, as [`Wide::unless_tiny`].
+    pub fn unless_tiny(self) -> Self {
+        self.each(|_, x| x.unless_tiny())
     }
 
     /// Does the same to each side. It's told which: 0 is left, 1 is right.
