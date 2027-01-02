@@ -74,6 +74,7 @@ const TAKES = [
   "make_sample",
   "turn",
   "undo",
+  "bin_songs",
   "cancel",
   "stop_agents",
   "play",
@@ -356,6 +357,8 @@ export class Pretend {
   #songsNamed = 0;
   /** For a folder in them that lies in another: that one, by the inner one's number. The others are right in a picked one. */
   folderIn: Record<number, { id: number; name: string }> = {};
+  /** Why a song can't go into the Bin, by its name. */
+  binCant?: Record<string, { wrong: string; fix?: string; why?: Why }>;
   readonly heardOfFolders: (HelloFolders | AskOfFolders | OnScreen)[] = [];
   #ofFolders: Hears | undefined;
   /** The connection for folders. */
@@ -375,7 +378,6 @@ export class Pretend {
     }
     if (m.is === "on_screen") return;
     if (m.is === "inside") return this.#inside(m);
-    if (m.is === "bin_song" || m.is === "show_song") return; // the window's part of them brings the answers
     if (m.is === "find_songs") {
       const words = (m.for ?? "").toLowerCase().split(/\s+/), read = this.picked.filter((f) => f.sounds !== undefined).map((f) => f.folder);
       const all = this.songsInFolders.filter((s) => read.includes(s.folder) && words.every((w) => `${s.name} ${s.in?.name ?? ""}`.toLowerCase().includes(w)));
@@ -391,6 +393,18 @@ export class Pretend {
       this.sayOfFolders({ is: "answer", ask: m.ask });
       this.#songsNamed++;
       return this.picks(this.picked);
+    }
+    if (m.is === "show_song" || m.is === "bin_song") {
+      const it = this.songsInFolders.find((s) => s.song === m.song), open = m.song === this.songNumber(this.called);
+      const why = m.is === "bin_song" ? this.binCant?.[this.#numbered[m.song - 1]!] : undefined;
+      if (why) return this.sayOfFolders({ is: "refused", ask: m.ask, ...why });
+      if (!it && !open) return this.sayOfFolders({ is: "refused", ask: m.ask, wrong: "That song can't be found.", why: "not_there" });
+      if (m.is === "bin_song" && open) return this.sayOfFolders({ is: "refused", ask: m.ask, wrong: "That song is open", why: "open" });
+      this.sayOfFolders({ is: "answer", ask: m.ask });
+      if (m.is === "show_song") return;
+      this.songsInFolders = this.songsInFolders.filter((s) => s !== it);
+      this.#songsNamed++;
+      return this.picks(this.picked.map((f) => (f.folder === it!.folder && f.songs !== undefined ? { ...f, songs: f.songs - 1 } : f)));
     }
     const at = m.folder === undefined ? undefined : this.picked.find((f) => f.folder === m.folder);
     if (m.folder !== undefined && !at) return this.sayOfFolders({ is: "refused", ask: m.ask, wrong: "That folder isn't in the list any more", fix: "Add it again", why: "not_there" });
@@ -502,6 +516,12 @@ export class Pretend {
     this.#letsGo();
     a?.closed();
     b?.closed();
+  }
+  /** The connection for folders breaks. */
+  cutFolders() {
+    const to = this.#ofFolders;
+    this.#ofFolders = undefined;
+    to?.closed();
   }
   /** It stopped, and everything with it. */
   restart(song: readonly Thing[]) {

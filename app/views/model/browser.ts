@@ -89,6 +89,8 @@ export const insideKey = (song: number, version?: number) => (version === undefi
  *  with it. `tree`: what's in each folder that stands open, by its key, see link/folder-keys.ts. `found`: the rows a search
  *  found. `unpicked`: why a folder wasn't taken. */
 export interface FoldersState {
+  /** How often the connection has broken. A menu or a field from before then may hold another song's number by now. */
+  dropped?: number;
   list?: readonly PickedFolder[];
   wrong?: string;
   fix?: string;
@@ -116,6 +118,13 @@ export interface FoldersActs {
   remove: (folder: number) => Promise<boolean>;
   /** A song that's closed, by its number. It gives back why it couldn't, if it couldn't. */
   renameSong: (song: number, name: string) => Promise<string | void>;
+  /** A song that's closed goes into the Mac's Bin. It gives back why it couldn't, if it couldn't. Only with `takesBin`,
+   *  as the next. */
+  binSong: (song: number, name: string) => Promise<string | void>;
+  /** Shows a song's folder in Finder, the open one's too. It gives back why it couldn't, if it couldn't. */
+  showSong: (song: number) => Promise<string | void>;
+  /** dawai can put a song in the Bin and show one in Finder. */
+  takesBin?: boolean;
   /** Opens or folds something in a song that's shown, by a name of the row's own. */
   unfold: (key: string, open: boolean) => void;
   /** Reads what's in a song, or the sounds that one of its versions uses. Only for a dawai that has `takesInside`. */
