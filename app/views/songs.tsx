@@ -63,8 +63,13 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
     choosing(false);
     act.notOpened?.(got.name, wrong);
   };
-  /** One from "Open Recent" in the Mac's menu. */
-  const openRecent = async (row: RecentSong) => {
+  /** One from "Open Recent" in the Mac's menu. Its list can be from before dawai was started anew, and a number is only good
+   *  until it stops: so it's looked up again, by the name and folder too. One that isn't there any more: the list is shown. */
+  const openRecent = async (was: RecentSong) => {
+    const got = await act.recentSongs!();
+    if (!got || "wrong" in got) return show("recent");
+    const same = got.filter((s) => s.name === was.name && s.in === was.in), row = same.find((s) => s.song === was.song) ?? same[0];
+    if (!row) return show("recent");
     choosing(true);
     const wrong = await act.openSong!(row.song === undefined ? row.name : { song: row.song });
     if (!wrong) return;

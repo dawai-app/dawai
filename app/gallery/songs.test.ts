@@ -120,8 +120,12 @@ test("the Mac’s menu: Open Recent has the others with their folders, and Expor
   await pretend(page, (p) => { p.missing.add("Night bus"); });
   assert.equal(await ask("dawai-recent", list[0]), true);
   await panel(page).getByText("Can’t be found").waitFor();
+  await pretend(page, (p) => { p.missing.delete("Night bus"); });
   assert.equal(await ask("dawai-recent", list[1]), true);
   await says(page, "You opened “Rain 2”.");
+  // A list from before dawai was started anew: the number is another song's now.
+  assert.equal(await ask("dawai-recent", { ...list[0]!, song: 99 }), true);
+  await says(page, "You opened “Night bus”.");
   await page.waitForFunction(() => window.dawaiRecent);
   assert.equal(await ask("dawai-export"), true);
   await page.getByRole("dialog", { name: "Loudness" }).waitFor(); // Export is in it
