@@ -134,9 +134,9 @@ fn a_song_in_a_chosen_folder_opens_again_after_a_restart() {
     let opens = |name: &str| json!({"do": "open", "name": name, "anyway": true});
     fern.does("project", opens("First song"));
     let list = fern.does("project", json!({"do": "list"}));
-    assert!(list.lines().any(|line| line == "Rain (in Album)"), "{list}");
+    assert!(list.lines().any(|line| line == "Album/Rain"), "{list}");
     assert!(!list.contains(&place.at("").display().to_string()));
-    fern.does("project", opens("Rain (in Album)"));
+    fern.does("project", opens("Album/Rain"));
     assert_eq!(files(&place, "Album"), ["Rain.dawai", "words.txt"]);
     assert_eq!(fs::read(place.at("Album/words.txt")).unwrap(), b"mine");
 }

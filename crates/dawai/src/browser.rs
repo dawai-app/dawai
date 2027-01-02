@@ -31,6 +31,7 @@ mod hears;
 mod songs;
 
 pub(crate) use hears::{Beginning, CantHear, Kept, Reading, Rests};
+pub(crate) use songs::InFolders;
 
 /// How many lengths are on their way at once.
 const AT_ONCE: usize = 4;

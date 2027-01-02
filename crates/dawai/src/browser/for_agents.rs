@@ -41,7 +41,7 @@ impl Folders for Browser {
     }
 }
 
-fn added(one: ListedFolder) -> AddedFolder {
+pub(super) fn added(one: ListedFolder) -> AddedFolder {
     use link::FolderIs as Is;
     let (is, so_far) = match one.is {
         Is::NotRead => (FolderIs::NotRead, 0),

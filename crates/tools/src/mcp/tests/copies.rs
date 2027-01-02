@@ -1,6 +1,6 @@
 //! What happens to the song while a copy of it is being made, which can take a while.
 use super::*;
-use crate::{Cant, Listed, Other, Saved, Songs};
+use crate::{Cant, Listed, No, Other, Saved, Songs};
 use song::By;
 use std::path::Path;
 
@@ -16,18 +16,19 @@ impl Songs for Shelf {
             name: "Rain".into(),
             at: "Rain.dawai".into(),
             is_open: true,
+            known_as: None,
         }])
     }
 
-    fn opens(&self, _: &Path) -> Result<Other, Cant> {
-        Err(Cant::from("nothing else is there".to_string()))
+    fn opens(&self, _: &Path) -> Result<Other, No> {
+        Err(No::Cant(Cant::from("nothing else is there".to_string())))
     }
 
-    fn makes(&self, _: &str) -> Result<Other, String> {
-        Err("nothing is made here".into())
+    fn makes(&self, _: &str) -> Result<Other, No> {
+        Err(No::Cant(Cant::from("nothing is made here".to_string())))
     }
 
-    fn copies(&self, _: &str, _: &dyn Fn() -> bool) -> Result<Other, String> {
+    fn copies(&self, _: &str, _: &dyn Fn() -> bool) -> Result<Other, No> {
         // The song isn't held while this runs, or this would wait for ever.
         let mut stand = self.stand.lock().unwrap();
         let newest = stand.stage.song().since(0).next_back();

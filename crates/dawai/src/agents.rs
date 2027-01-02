@@ -4,7 +4,7 @@ use crate::keys;
 use crate::memory::Full;
 use crate::open_song::tries::why;
 use crate::recordings::State;
-use crate::shelf::Ready;
+use crate::shelf::{ForAgents, Ready};
 use crate::{OpenSong, Owner, Render, Rendering, What};
 use song::saving::{CantVersion, MadeVersion, Versions};
 use song::{By, Id, Records, Song, Step, Who};
@@ -395,6 +395,11 @@ impl tools::Dawai for OpenSong {
     fn songs(&self, copies: bool) -> Result<Box<dyn Songs>, String> {
         let there = self.there(copies)?;
         Ok(Box::new(there))
+    }
+
+    fn songs_for_agents(&self, copies: bool, name: &str) -> Result<Box<dyn Songs>, String> {
+        let there = self.there(copies)?;
+        Ok(Box::new(ForAgents::new(there, self.folders(), name)))
     }
 
     fn exporter(
