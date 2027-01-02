@@ -810,7 +810,8 @@ fn with_main_it_is_the_whole_mix_and_only_what_was_named_has_a_line() {
     let said = hears(&mut dawai, json!({"bars": "2", "what": ["main", "bass"]})).unwrap();
     assert_eq!(asked_of(&dawai), (1, false));
     assert_eq!(lines_of(&said), ["Bass"], "{said}");
-    let rest = "\n21 other tracks weren't measured by themselves, so nothing is said of them or of their clashes.";
+    let rest =
+        "\n21 other tracks weren't measured by themselves, so nothing is said of them or of their clashes.";
     assert!(said.contains(rest), "{said}");
     assert!(!said.contains("To compare"), "{said}");
 
@@ -849,7 +850,7 @@ fn what_is_soloed_is_what_main_alone_hears_of_what_plays() {
         .song
         .made
         .stage
-        .cue("solo", vec![solo], ask())
+        .cue("solo", vec![solo], Ask::agent(by("Fern")).at(When::Now))
         .unwrap();
     hears(&mut dawai, json!({"what": ["main"]})).unwrap();
     let Some(ToHear::Now { tracks, only, .. }) = &dawai.was_asked else {
