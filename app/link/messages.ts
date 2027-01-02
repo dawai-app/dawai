@@ -869,6 +869,10 @@ export interface SongInNow { is: "song_in"; song_in: string | null }
 export interface SongNumberNow { is: "song_number"; song_number: number | null }
 /** How far the recordings of a `save_as` are copied, from 0 to 1. Only while they're being copied. */
 export interface SavingAsNow { is: "saving_as"; done: number }
+/** Somebody's `save_as` is through, and everyone goes on in the new song: after the new name and number, and before the answer to
+ *  whoever asked. `before`: the song as `songs` lists it, so `open_song` with its number opens it. `left_out`: what couldn't come
+ *  along, as in that answer. Only as it happens: it's never in `whole`. */
+export interface SavedAs { is: "saved_as"; by: string; name: string; before: { song: number; name: string }; left_out?: string[] }
 /** The name others see for the person at this Mac, in songs they're sent. In `people` they're "You". Agents never get it. */
 export interface YourNameNow { is: "your_name"; your_name: string }
 export interface PeopleNow { is: "people"; people: Someone[] }
@@ -1015,6 +1019,7 @@ export type FromDawai =
   | SavingAsNow
   | SongInNow
   | SongNumberNow
+  | SavedAs
   | MeasuringNow
   | Answer
   | Refused

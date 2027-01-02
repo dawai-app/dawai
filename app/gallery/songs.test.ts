@@ -1,5 +1,5 @@
 // Another song from the window: the name in the top bar and its menu, a new one and the folder it's saved in, the last ones,
-// “Save as”,
+// “Save as”, also somebody else’s,
 // what the Mac's menu asks, what's refused, and the notice after it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -304,6 +304,7 @@ test("Save as: from the menu and by Shift Cmd S, under a free name, refused wher
   await newField(page).fill("Radio edit");
   await save(page).click();
   await says(page, `You’re in “Radio edit” now. “${was}” is as it was.`);
+  assert.equal(await page.locator(".notice", { hasText: "saved this song" }).count(), 0, "this window asked");
   await shut(page);
   await onName(page, "Radio edit");
   assert.deepEqual(await saved(page), [["Rain 2", undefined], ["Radio edit", { save_in: 2 }]]);
@@ -434,4 +435,28 @@ test("“Rename…” in the Mac’s menu opens the form, and “Rename” rests
   await newName(page).fill("Dusk");
   await newName(page).press("Enter");
   assert.deepEqual(await renames(page), []);
+});
+
+test("an agent’s “Save as” is said in this window, with the way back to the song before", async () => {
+  const { page, faults } = await open(), was = (await name(page).textContent())!;
+  const number = await page.evaluate((was) => (window as unknown as Its).pretend.songNumber(was), was);
+  await pretend(page, (p) => p.goesOn("a2", "Dusk"));
+  await says(page, `Moss saved this song as “Dusk”. You’re in “Dusk” now. “${was}” is as it was.`);
+  await onName(page, "Dusk");
+  assert.deepEqual(await problems(page), []);
+  await page.locator(".notice button", { hasText: `Open ${was}` }).click();
+  await says(page, `You opened “${was}”. “Dusk” is saved.`);
+  await onName(page, was);
+  assert.deepEqual(await asked(page), [{ is: "open_song", song: number }]);
+  assert.deepEqual(faults, []);
+});
+
+test("what couldn’t be brought along is named, and then the notice waits to be closed", async () => {
+  const { page, faults } = await gallery.own("view=Song&pretend", (page) => page.clock.install()), was = (await name(page).textContent())!;
+  await pretend(page, (p) => { p.leftOut = ["rain.wav", "Version 3"]; p.goesOn("a2", "Dusk"); });
+  const said = `Moss saved this song as “Dusk”. You’re in “Dusk” now. “${was}” is as it was. Couldn’t be brought along: rain.wav and Version 3.`;
+  await says(page, said);
+  await page.clock.runFor(30_000);
+  assert.equal(await page.locator(".notice", { hasText: said }).count(), 1);
+  assert.deepEqual(faults, []);
 });

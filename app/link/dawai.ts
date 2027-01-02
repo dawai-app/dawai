@@ -7,7 +7,7 @@ import { channels } from "../views/model.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately, clipsIn } from "./changed.ts";
 import { Held, made, needs, renamed, withField, type Heard } from "./held.ts";
-import { VERSION, type Answer, type Ask, type Busy, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Failed, type FindingPush, type Measuring, type Louder, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type Older, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type PlayMarker, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Beside, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble, type Recorded, type Recording, type WaveformNow, type Racks, type SavedWithout, type Watches, type VersionsNow, type RecentSongs, type AtVersion } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type Busy, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Failed, type FindingPush, type Measuring, type Louder, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type Older, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type PlayMarker, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Beside, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble, type Recorded, type Recording, type WaveformNow, type Racks, type SavedWithout, type Watches, type VersionsNow, type RecentSongs, type AtVersion, type SavedAs } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
 import { besides, KEPT, listed, MOST, Paging, theirsAfter, type History } from "./history.ts";
@@ -56,6 +56,7 @@ export interface Known {
   yourName?: string; // the name others see in songs they're sent
   songIn?: string; // what the folder is called that the open song is in
   savingAs?: number; // how far the recordings of a "Save as" are copied, from 0 to 1
+  savedAs?: SavedAs; // the last "Save as" that this window heard of and didn't ask for
   song?: number; // its number, by which `recent_songs` lists it
   versions?: Pick<VersionsNow, "versions" | "on">; // from a dawai that has them
   there: boolean; // something that is dawai answered the last time it was tried
@@ -740,6 +741,7 @@ export class Dawai {
       case "song_in": return this.#tell({ songIn: m.song_in ?? undefined });
       case "song_number": return this.#tell({ song: m.song_number ?? undefined });
       case "saving_as": return this.#tell({ savingAs: m.done });
+      case "saved_as": return this.#asked(m.by, "save_as") ? undefined : this.#tell({ savedAs: m });
       case "next": return this.#tell({ next: m.next });
       case "answer":
         this.#held.answer({ ask: this.#keyOf(m.ask), ids: m.ids }); // it was already as asked
@@ -752,6 +754,9 @@ export class Dawai {
       default: return; // from a newer dawai, and nothing this window needs
     }
   }
+
+  /** Whether this window asked for what `by` did, and hasn't had its answer, which comes after the message about it. */
+  #asked(by: string, is: Ask["is"]) { return by === this.#known.you && [...this.#pending, ...this.#plain].some((p) => p.ask !== undefined && p.plain?.is === is); }
 
   #other() {
     this.#tell({ saving: undefined }); // what an earlier one said isn't about this one
