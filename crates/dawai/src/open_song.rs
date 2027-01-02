@@ -51,6 +51,7 @@ mod tempo;
 mod tests;
 mod tried_notes;
 pub(crate) mod tries;
+mod versions;
 
 pub(crate) use compares::ToCompare;
 
@@ -2981,6 +2982,10 @@ impl link::Dawai for OpenSong {
         self.racks.as_ref()?.now(known)
     }
 
+    fn versions(&self, known: u64) -> Option<(u64, link::VersionsNow)> {
+        self.versions_for_windows(known)
+    }
+
     fn brought(&self, line: u64) -> Option<link::Brought> {
         Some(match self.came.get(&line)?.one.get()? {
             CameIn::File(one) => {
@@ -3209,6 +3214,7 @@ impl link::Dawai for OpenSong {
                 false => &one.name,
             }),
             before: one.map(|one| one.before.as_str()),
+            song: self.number(),
             notes: &self.notes,
         }
     }
@@ -3330,6 +3336,10 @@ impl link::Dawai for OpenSong {
 
     fn your_name(&self) -> &str {
         &self.you.name
+    }
+
+    fn song_in(&self) -> Option<String> {
+        self.lies_in()
     }
 
     fn exports(&self) -> Vec<link::Export> {

@@ -1203,7 +1203,16 @@ fn what_a_window_asks_about_other_songs_holds_nothing_up() {
     one.until(ask);
     let asked = desk.songs();
     let wants: Vec<OfSongs> = asked.iter().map(|one| one.wants.clone()).collect();
-    assert_eq!(wants, [OfSongs::List, OfSongs::New("Rain".into())]);
+    assert_eq!(
+        wants,
+        [
+            OfSongs::List,
+            OfSongs::New {
+                name: "Rain".into(),
+                at: None
+            }
+        ]
+    );
 
     // Only one at a time: for each window, and for opening among all of them.
     let refused = |window: &mut Window, what: Value| {
@@ -3252,6 +3261,59 @@ fn a_window_hears_how_loading_goes_now_and_then_and_always_how_it_ended() {
             .len(),
         2
     );
+}
+
+/// Whoever made one finds it in the list when the answer comes. Until they're known, nobody hears of any.
+#[test]
+fn a_new_version_is_in_the_list_before_the_answer() {
+    let row = |version, name: Option<&str>| link::VersionRow {
+        version,
+        name: name.map(String::from),
+        date: 1_798_453_200_000,
+        by: "You".into(),
+        cant: None,
+    };
+    let desk = Desk::new();
+    let [mut one, mut two] = [desk.window(), desk.window()];
+    (one.hears_versions, two.hears_versions) = (true, true);
+    one.greet(SECRET, None);
+    two.greet(SECRET, None);
+    desk.does(|dawai| dawai.versions = Some((1, link::VersionsNow::default())));
+    let none = json!({"is": "versions", "versions": []});
+    assert_eq!(
+        [one.hears("versions"), two.hears("versions")],
+        [none.clone(), none]
+    );
+
+    let make = one.asks(common::example("window-new_version"));
+    // One at a time for each window.
+    let busy = one.asks(common::example("window-name_version"));
+    let busy = one.until(busy).pop().unwrap()["wrong"].to_string();
+    assert!(busy.contains("busy with the last version"), "{busy}");
+    let asked = desk.songs().remove(0);
+    let wants = OfSongs::Versions(link::OfVersions::New(Some("Warmer bass".into())));
+    assert_eq!(asked.wants, wants);
+    let went = SongsWent::Version {
+        version: 1,
+        same: false,
+    };
+    let all = vec![row(1, Some("Warmer bass"))];
+    desk.answers_with(asked, went, move |dawai| {
+        let on = Some((1, false));
+        dawai.versions = Some((2, link::VersionsNow { all, on }));
+    });
+    let said = one.until(make);
+    assert_eq!(are(&said), ["versions", "answer"]);
+    assert_eq!(said[0]["on"], json!({"version": 1, "changed": false}));
+    assert_eq!(said[1]["version"], 1);
+    assert_eq!(said[1].get("same"), None);
+    assert_eq!(two.hears("versions"), said[0]);
+
+    // A new window gets them right after the song.
+    let mut three = desk.window();
+    three.hears_versions = true;
+    three.greet(SECRET, None);
+    assert_eq!(three.hears("versions"), said[0]);
 }
 
 /// Whoever saved it finds it in the list when the answer comes. Until they've been read, nobody is told that there are none.

@@ -6,7 +6,7 @@
 //! - `files` takes in a sound file, on a connection of its own.
 //! - `browse` is about the folders of sounds a person picked, on a connection of its own too.
 //! - `picks` takes a folder that a person picked, from the Mac app alone.
-//! - `racks` is about the racks that are saved for every song.
+//! - `racks` is about the racks that are saved for every song, and `versions` about those of the song.
 //! - `messages` writes what dawai says. `edits` puts together what a window asks for: `steps` reads the plain steps, and `actions` the larger ones. `line` is what waits to be sent.
 //!
 //! It stands on the stage. The rest of what it needs, it asks for in [`Dawai`].
@@ -29,6 +29,7 @@ mod racks;
 mod songs;
 mod sounds;
 mod steps;
+mod versions;
 mod windows;
 
 pub use browse::{
@@ -48,10 +49,13 @@ pub use picks::{App, CantPick, PickFor};
 pub use racks::{
     BringsRack, BroughtRack, CantUse, Instead, OfRacks, RackSaved, RacksNow, SavedRow,
 };
-pub use songs::{CutInto, OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
+pub use songs::{
+    CutInto, InFolder, OfSongs, RecentSong, SongsAnswer, SongsAsked, SongsWent, WantsExport,
+};
 pub use sounds::{
     Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_saved, add_sound, swap_node, use_sound,
 };
+pub use versions::{OfVersions, VersionRow, VersionsNow};
 pub use windows::{Busy, Failed, HowBusy, NotHere, Playback, Saving, Volume, Windows};
 
 use song::saving::Trouble;
@@ -374,12 +378,20 @@ pub trait Dawai {
     fn your_name(&self) -> &str {
         ""
     }
+    /// What the folder is called that this song is in, and never where that is. None if it's kept nowhere.
+    fn song_in(&self) -> Option<String> {
+        None
+    }
     /// What the person has chosen now, in the window that said so last, or nothing any more. It's only there to be told: it's no
     /// edit, and it's never saved.
     fn chooses(&mut self, _what: Option<Chosen>) {}
     /// The racks that are saved for every song, if there's news since `known`: the number that this gave with them the last time, and
     /// 0 at first. Windows are told all of them then. It never waits for the disk.
     fn racks(&self, _known: u64) -> Option<(u64, RacksNow)> {
+        None
+    }
+    /// The song's versions, if there's news since `known`, in the same way.
+    fn versions(&self, _known: u64) -> Option<(u64, VersionsNow)> {
         None
     }
     /// The files being made, of this song or one before, and the last ones that ended.

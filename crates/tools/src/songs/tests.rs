@@ -70,6 +70,7 @@ fn a_person_reads_only_whats_wrong() {
         No::Cant(Cant {
             why: why.into(),
             said: said.map(String::from),
+            because: None,
         })
     };
     let full = || No::NotSaved("the disk is full.".into());

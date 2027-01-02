@@ -2,17 +2,16 @@
 use super::{OpenSong, OpenedBy};
 use crate::exports::FromSong;
 use crate::from_window::no_more_files;
-use crate::shelf::{Closed, Ready, Shelf};
+use crate::shelf::{Closed, Ready, Shelf, There};
 use crate::{Export, Exports, Moves, What};
 use link::{Apart, ExportIs, Saving};
+use song::saving::Saver;
 use song::{Id, Song, Step, Who};
 use stage::{Ask, Refused};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use time::Ticks;
-use tools::{
-    Closing, Exporter, Exporting, HowItIs, No, OtherSong, Refusal, Saved, Songs, check_new_name,
-};
+use tools::{Closing, Exporter, Exporting, HowItIs, No, OtherSong, Refusal, Saved, check_new_name};
 
 impl OpenSong {
     /// From here on another song can be opened.
@@ -115,8 +114,8 @@ impl OpenSong {
         all.find(|one| one.number() == number)
     }
 
-    /// `copies`: if this song is to be copied.
-    pub(crate) fn songs(&self, copies: bool) -> Result<Box<dyn Songs>, String> {
+    /// The other songs there are. `copies`: if this one is to be copied.
+    pub(crate) fn there(&self, copies: bool) -> Result<There, String> {
         let (Some(shelf), Some(samples)) = (&self.shelf, &self.samples) else {
             return Err(
                 "this song isn't kept in a folder, so dawai can't go from it to another".into(),
@@ -124,10 +123,20 @@ impl OpenSong {
         };
         // Without its history, which can be long.
         let song = copies.then(|| self.stage.song().without_history());
-        Ok(Box::new(shelf.there(
+        Ok(shelf.there(
             self.calls_itself(),
             song.map(|song| (song, samples.clone(), self.newest())),
-        )))
+        ))
+    }
+
+    /// What windows know this song by, and what its folder is in. None if it's kept nowhere.
+    pub(crate) fn number(&self) -> Option<u64> {
+        let shelf = self.shelf.as_ref()?;
+        Some(shelf.open() as u64 + 1)
+    }
+
+    pub(crate) fn lies_in(&self) -> Option<String> {
+        self.shelf.as_ref().map(Shelf::lies_in)
     }
 
     /// Whether everything is on the disk, and the song before is closed: until then that one can't be opened again. It doesn't wait.
@@ -138,6 +147,8 @@ impl OpenSong {
         match self.saving() {
             Saving::Never => Saved::Cant("it isn't kept in a folder".into()),
             Saving::Failing(why) => Saved::Cant(why),
+            // Whoever asked for a version hears of it first.
+            Saving::Yes if self.saver.as_ref().is_some_and(Saver::is_at_a_version) => Saved::NotYet,
             Saving::Yes if self.is_saved() && self.closing.strong_count() == 0 => Saved::All,
             Saving::Yes => Saved::NotYet,
         }
@@ -157,6 +168,7 @@ impl OpenSong {
             reader,
             at,
             is_told,
+            instead,
         } = ready;
         let moves = std::mem::replace(&mut self.moves, Moves::Nothing);
         let next = OpenSong::opened(opened, moves, self.you.clone()).read_by(reader);
@@ -188,7 +200,7 @@ impl OpenSong {
         let (mut before, mut remembers) = (String::new(), None);
         if let Some(mut shelf) = old.shelf.take() {
             let was = shelf.open();
-            remembers = Some(shelf.opens(at, old.calls_itself(), self.run));
+            remembers = Some(shelf.opens(at, instead, old.calls_itself(), self.run));
             before = shelf.called(was, self.calls_itself());
             // One that hasn't been told of the last song still thinks of the one before that.
             for one in old.people.iter().filter(|one| !one.is_person) {

@@ -21,6 +21,7 @@ use crate::performs;
 use crate::racks;
 use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
+use crate::versions;
 use crate::{Dawai, Heard, Line, NotHeard, Of, Silent, TryInFolder, TryNote, TrySound, Waveform};
 use serde_json::{Map, Value as Json, json};
 use song::{By, Id, Kind, Step, Who};
@@ -83,6 +84,7 @@ const TAKES: &[&str] = &[
     "open_song",
     "new_song",
     "copy_song",
+    "songs_anywhere",
     "find",
     "older",
     "would_keep",
@@ -103,6 +105,7 @@ const TAKES: &[&str] = &[
     "here",
     "racks",
     "readings",
+    "versions",
     "your_name",
     "swings",
 ];
@@ -283,6 +286,8 @@ pub struct Windows {
     loading_told: Option<Instant>,
     /// Which list of saved racks they were told last.
     racks_known: u64,
+    /// The same for the song's versions.
+    versions_known: u64,
     /// The edition of the lines beside the song's history that they were told last.
     beside_known: Option<u64>,
     /// More has loaded since then.
@@ -327,6 +332,11 @@ struct Window {
     hands: BTreeMap<String, Vec<Step>>,
     /// Is there while the songs are being listed for it.
     listing: Weak<()>,
+    /// And the newest ones.
+    recent: Weak<()>,
+    /// Each is there while a folder is looked in for a free name. A person can go on to another folder before the first has
+    /// answered.
+    looking: [Weak<()>; 4],
     /// Is there while an export is being taken on for it.
     exporting: Weak<()>,
     /// Is there while Finder is asked to show an export for it.
@@ -336,6 +346,8 @@ struct Window {
     cutting: Weak<()>,
     /// Is there while a rack is saved, removed or brought back for it.
     racks: Weak<()>,
+    /// The same for a version.
+    versions: Weak<()>,
     /// An edit of its that waits until the old sound is measured.
     uses: Option<Uses>,
 }
@@ -354,6 +366,12 @@ struct Uses {
 struct Given {
     ask: u64,
     answer: Said,
+}
+
+/// One that nothing goes on with, or else any.
+fn free_one(all: &mut [Weak<()>; 4]) -> &mut Weak<()> {
+    let free = all.iter().position(|one| one.strong_count() == 0);
+    &mut all[free.unwrap_or(0)]
 }
 
 enum Said {
@@ -455,6 +473,7 @@ impl Windows {
             loading_told: None,
             owes_loading: false,
             racks_known: 0,
+            versions_known: 0,
             beside_known: None,
             told: None,
             names: 0,
@@ -725,11 +744,14 @@ impl Windows {
                 watches: vec![],
                 hands: BTreeMap::new(),
                 listing: Weak::new(),
+                recent: Weak::new(),
+                looking: Default::default(),
                 exporting: Weak::new(),
                 showing: Weak::new(),
                 making: Weak::new(),
                 cutting: Weak::new(),
                 racks: Weak::new(),
+                versions: Weak::new(),
                 uses: None,
             });
             (self.windows.len() - 1, 0)
@@ -784,6 +806,9 @@ impl Windows {
         let text = Text::new(shared).ending(messages::whole_ends(missed()));
         if let Some(to) = &window.to {
             to.whole(text.answering(missed().next().map(|a| a.ask)));
+            if let Some(versions) = self.now.of_versions() {
+                let _ = to.say(Text::new(versions.into())); // nothing else waits there, so it fits
+            }
         }
     }
 
@@ -842,6 +867,7 @@ impl Windows {
             louder: messages::louder(stage.song().records().final_mix_louder()),
             failed: messages::failed(&dawai.failed()),
             your_name: dawai.your_name().into(),
+            song_in: dawai.song_in().into(),
             ..self.now.clone()
         };
         // While a song opens, each recording that arrives makes another list of all that are left.
@@ -861,6 +887,10 @@ impl Windows {
         if let Some((known, racks)) = dawai.racks(self.racks_known) {
             now.racks = Arc::new(racks::told(&racks));
             self.racks_known = known;
+        }
+        if let Some((known, all)) = dawai.versions(self.versions_known) {
+            now.versions = Arc::new(versions::told(&all));
+            self.versions_known = known;
         }
         let beside = dawai.beside();
         if self.beside_known != Some(beside.edition()) {
@@ -905,6 +935,8 @@ impl Windows {
         let keeps = now.keeps_since(&self.now);
         let louder = now.louder_since(&self.now);
         let failed = now.failed_since(&self.now);
+        let is_new = now.versions != self.now.versions;
+        let versions = now.of_versions().filter(|_| is_new);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
         if !self.is_anyone_there() {
@@ -934,6 +966,7 @@ impl Windows {
         all.extend(keeps.map(|text| (None, Text::new(text.into()))));
         all.extend(louder.map(|text| (None, Text::new(text.into()))));
         all.extend(failed.map(|text| (None, Text::new(text.into()))));
+        all.extend(versions.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
         all.extend(soloed.map(|text| (None, Text::new(text.into()))));
         let mut behind = vec![];
@@ -1257,6 +1290,15 @@ impl Windows {
         wants: OfSongs,
     ) -> Result<(), &'static str> {
         let (is_busy, why) = match wants {
+            // It waits for no disk, so it isn't held up by one that hangs.
+            OfSongs::Recent => (
+                &mut self.windows[window].recent,
+                "dawai is still looking for your songs.",
+            ),
+            OfSongs::FreeName { .. } => (
+                free_one(&mut self.windows[window].looking),
+                "dawai is still looking in other folders. Try again in a moment.",
+            ),
             OfSongs::List => (
                 &mut self.windows[window].listing,
                 "dawai is still looking for your songs.",
@@ -1281,6 +1323,10 @@ impl Windows {
                 &mut self.windows[window].racks,
                 "dawai is still busy with the last rack. Try again in a moment.",
             ),
+            OfSongs::Versions(_) => (
+                &mut self.windows[window].versions,
+                "dawai is still busy with the last version. Try again in a moment.",
+            ),
             OfSongs::NewKey => (
                 &mut self.making_a_key,
                 "A new key is being made already. Try again in a moment.",
@@ -1289,7 +1335,10 @@ impl Windows {
                 &mut self.naming,
                 "Your name is being changed already. Try again in a moment.",
             ),
-            OfSongs::Open(_) | OfSongs::New(_) | OfSongs::Copy(_) => (
+            OfSongs::Open(_)
+            | OfSongs::OpenNumber { .. }
+            | OfSongs::New { .. }
+            | OfSongs::Copy(_) => (
                 &mut self.opening,
                 "Another song is being opened already. Try again in a moment.",
             ),

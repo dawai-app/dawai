@@ -65,8 +65,8 @@ const files = new Map(readdirSync(page, { recursive: true, withFileTypes: true }
 async function choose(what: PickFor, first: boolean): Promise<string | undefined> {
   const on = window;
   if (!on) return undefined;
-  const words = { browse: "Choose a folder with sounds. dawai only reads what’s in it.", exports: "Choose a folder for your exports." };
-  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: "Choose", properties: what === "exports" ? ["openDirectory", "createDirectory"] : ["openDirectory"], ...(first && { defaultPath: app.getPath("music") }) };
+  const words: Record<PickFor, string> = { browse: "Choose a folder with sounds or songs. dawai only changes its own songs there.", exports: "Choose a folder for your exports.", save_in: "Choose a folder for your songs.", song: "Choose a song. It’s a folder that ends in .dawai." };
+  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: what === "song" ? "Open" : "Choose", properties: what === "exports" || what === "save_in" ? ["openDirectory", "createDirectory"] : ["openDirectory"], ...(first && { defaultPath: app.getPath("music") }) };
   let gone!: () => void;
   const closed = new Promise<undefined>((done) => { gone = () => done(undefined); });
   on.once("closed", gone);
@@ -100,8 +100,12 @@ async function answer(asked: Request): Promise<Response> {
 const press = (to: WebContents, key: string, shift = false) => to.executeJavaScript(`!(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, metaKey: true, shiftKey: ${shift}, bubbles: true, cancelable: true }))`) as Promise<boolean>;
 /** Opens the page with all the keys. Not by pressing "?", which shuts it again and isn't heard while somebody types. */
 const shortcuts = (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new Event("dawai-shortcuts", { cancelable: true }))`) as Promise<boolean>;
+/** Tells the page what was chosen here, where no key does it. False if the page does nothing with it. */
+const tells = (what: string) => (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new Event(${JSON.stringify(what)}, { cancelable: true }))`) as Promise<boolean>;
 /** Master's devices, and back, as Shift M does. */
-const master = (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new Event("dawai-master", { cancelable: true }))`) as Promise<boolean>;
+const master = tells("dawai-master");
+/** The form for the song's new name. */
+const rename = tells("dawai-rename");
 const types = (to: WebContents) => to.executeJavaScript(`!!document.activeElement?.matches("input, textarea, [contenteditable=true]")`) as Promise<boolean>;
 
 /** In Edit. It's about the text while somebody types, and else about the song. The page hears the keys before the menu does, so a
@@ -138,6 +142,7 @@ function menus() {
       { label: "Open…", accelerator: "Cmd+O", click: () => void asks((to) => press(to, "o")) },
       { label: "Save", accelerator: "Cmd+S", click: () => void asks((to) => press(to, "s")) },
       { type: "separator" },
+      { label: "Rename…", click: () => void asks(rename) },
       { label: "Show in Finder", click: () => { const is = song(); if (is) shell.showItemInFolder(is); } },
     ] },
     { label: "Edit", submenu: [

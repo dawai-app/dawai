@@ -347,20 +347,33 @@ The person's name starts as the Mac account's, and they can change it. It's one 
 - **A file is right if a new song takes it.** If not, dawai says which line is wrong. It writes down every setting that matters to the sound, also one at its starting value.
 - `crates/dawai/tests/sounds.rs` plays every file, and holds them all to how loud the first press may be.
 
+### Versions
+
+A version is the whole song as it was at one change ([#2259](https://github.com/dawai-app/dawai/issues/2259)). The owner: "a version is just a version", and none is lost or rewound.
+
+```
+versions/3/song.jsonl     the song, in the form of its own file
+versions/3/version.json   {"dawai":"version","version":1,"change":412,"date":1798453200000,"who":"a7","called":"Moss","name":"Warmer bass","from":2,"bytes":51234,"sum":"9f86d0…"}
+```
+
+- **The small file** has the song's newest change in it, when it was made and by whom. `called` is what an agent was called then, and is never there for a person. `name` is missing until it has one: then it's called by its number. `from` is the version the song had grown from, which nobody is shown yet. `bytes` and `sum` are how long its song file is and that file's SHA-256, so damage is noticed.
+- **Once it's made, nothing in a version changes but its name.** For that the small file is written beside and swapped in. dawai never removes a version, and a new one gets the number after the highest there is, also counting those it can't read.
+- **A damaged one, or one from a newer dawai, is listed as that** and never touched. The list looks at the small file and how long the song file is. The fingerprint is compared whenever a version's song is read.
+- **It has the song with what still waits to land,** but not what's only played, and no private try.
+- **The thread that saves makes it,** so neither the song nor the sound waits. Whoever asked hears when it's on the disk, or why it couldn't be. Edits that come after the asking aren't in it. Closing the song finishes what was asked.
+- **The order is:** every change up to then is in the history, on disk; both files are written in `versions/new` and synced, and so are their names; that folder gets its number; the names in `versions/` are synced. Only then is anyone told. After a crash it's there whole or not at all, and what's left in `versions/new` goes at the next opening. A failed step leaves the song and the other versions as they were.
+- **It shares the song's recordings.** Each is on disk before the edit that uses it, and so before the version. **A recording that any version uses is never cleared away** ([#619](https://github.com/dawai-app/dawai/issues/619)).
+- **Which version the song is on** isn't written down. It's the one with the newest change, of those the song has. So it's the same after a restart.
+- **Whether it has changed since** is told by comparing, record by record, with the song in that version. The thread that saves keeps that up as changes are saved, and looks only at the records they touch. So an edit and its undo is no change. The song's own name doesn't count. If that version can't be read, the song counts as changed.
+- **With nothing changed, none is made,** and the answer says which version has it. That one is read and compared first. If it turns out to be damaged, a new one is made.
+- **An older dawai** opens a song that has versions, and leaves them alone.
+- If someone deletes the newest version's folder in Finder, its number can come again.
+
 ### Coming: songs as projects
 
-Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). Until then it's as above, and whoever builds a part moves its lines there. Nothing in the files above changes for it. An older copy of dawai still opens these songs, and leaves the new folder alone.
+Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). Until then it's as above, and whoever builds a part moves its lines there. Nothing in the files above changes for it.
 
-| In the song's folder | What's in it |
-|---|---|
-| `versions/<number>/` | A version: the whole song as it was, in the form of `song.jsonl`, and a small file with its name, when, who made it and which version the song had grown from |
-
-**Versions** ([#2259](https://github.com/dawai-app/dawai/issues/2259), [#2260](https://github.com/dawai-app/dawai/issues/2260)). The owner: "a version is just a version", and none is lost or rewound.
-- **Once it's made, nothing in a version changes but its name.** dawai never removes one, and a number is never used twice. A damaged one, or one from a newer dawai, is listed as that and never touched.
-- It has the song with what still waits to land, but not what's only played, and no private try.
-- The thread that saves makes it, beside the others, and gives it its number once it's whole on the disk. After a crash it's there whole or not at all.
-- It shares the song's recordings, and each is on disk before a version that names it. **A recording that any version uses is never cleared away** ([#619](https://github.com/dawai-app/dawai/issues/619)).
-- With nothing changed since the version the song is on, none is made. The song's own name doesn't count as a change.
+**Opening a version** ([#2260](https://github.com/dawai-app/dawai/issues/2260)). [Versions](#versions) are made already.
 - **Opening one is one ordinary change,** with one line in History and one Undo. It brings back everything but the song's name. Work that's in no version yet is made one first. If that can't be written, nothing is opened.
 - Agents' changes that still wait are taken out first, and the agents are told. They're in the version that was just made, and Undo doesn't bring them back.
 - Undo never touches a version. Which version the song is on goes back with it.
