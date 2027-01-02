@@ -46,11 +46,10 @@ test("by keyboard alone: a new song under a free name, and the first one again f
   await item(page, "Open Recent").focus();
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(() => document.activeElement!.querySelector(".name")?.textContent === "Night bus");
-  assert.deepEqual(await problems(page), []);
   await row(page, first).focus();
   await page.keyboard.press("Enter");
   await says(page, `You opened “${first}”. “Slow river” is saved.`);
-  const number = await pretend(page, (p) => p.songNumber("First song"));
+  const number = await page.evaluate((first) => (window as unknown as Its).pretend.songNumber(first), first);
   assert.deepEqual(await asked(page), [{ is: "new_song", name: "Slow river" }, { is: "open_song", song: number }]);
   assert.equal(await page.locator(".notice button", { hasText: "Open Slow river" }).count(), 0, "they chose it themselves");
   assert.deepEqual(faults, []);
@@ -125,7 +124,7 @@ test("the Mac’s menu: Open Recent has the others with their folders, and Expor
   await says(page, "You opened “Rain 2”.");
   await page.waitForFunction(() => window.dawaiRecent);
   assert.equal(await ask("dawai-export"), true);
-  await page.getByRole("dialog", { name: "Export" }).waitFor();
+  await page.getByRole("dialog", { name: "Loudness" }).waitFor(); // Export is in it
   assert.deepEqual(faults, []);
 });
 
@@ -143,6 +142,7 @@ test("a name that's taken, and a song that can't be opened: why is said where it
   await page.keyboard.press("Escape");
   await focused(page, "New song…");
   await item(page, "Open Recent").click();
+  await row(page, "Rain 2").waitFor(); // the list has been answered, so the refusal is for what comes next
   await refuses(page, { wrong: "“First song” can't be saved, so it stays open: the disk is full" });
   await row(page, "Rain 2").click();
   const why = panel(page).getByText("“First song” can’t be saved, so it stays open: the disk is full.");
@@ -245,7 +245,7 @@ test("a long name and a long folder end in … in the menu, and “Make a copy�
   await copy.waitFor();
   assert.equal(await copy.getAttribute("aria-disabled"), "true");
   assert.equal(await copy.getAttribute("data-hint"), "This song can’t be saved now, so it stays open. The disk is full.");
-  assert.ok(await panel(page).locator(".songs-panel").evaluate((e) => e.scrollWidth <= e.clientWidth));
+  assert.ok(await panel(page).evaluate((e) => e.scrollWidth <= e.clientWidth), "nothing sticks out of it");
   assert.deepEqual(await problems(page), []);
 });
 

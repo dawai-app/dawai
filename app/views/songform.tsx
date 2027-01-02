@@ -70,7 +70,8 @@ export function SongForm({ asked, song, now, act, saved, onChoosing, onRenamed, 
     onChoosing(false);
     if (!here.current) return asked === "rename" ? act.notRenamed?.(wrong) : act.notOpened?.(to, wrong); // it was closed meanwhile
     go(false);
-    refuse(wrong);
+    // Whatever is wrong with a new name, it stays in the field.
+    refuse(asked === "rename" ? { ...wrong, field: true } : wrong);
   };
   const chooseFolder = async () => {
     if (going) return;
