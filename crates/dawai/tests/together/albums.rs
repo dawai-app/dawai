@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 const SONGS: [&str; 2] = ["--songs", "songs"];
 /// The songs folder's number.
-const OWN: u64 = 1 << 32;
+pub(super) const OWN: u64 = 1 << 32;
 
 /// A window's connection for folders, and the list as it heard it last.
 pub(super) struct Files {
@@ -103,7 +103,7 @@ fn files(at: PathBuf) -> Vec<(PathBuf, Vec<u8>)> {
 }
 
 /// What's in a folder, as it's written there.
-fn names(at: PathBuf) -> Vec<String> {
+pub(super) fn names(at: PathBuf) -> Vec<String> {
     let all = fs::read_dir(at).unwrap();
     let names = all.map(|one| one.unwrap().file_name().into_string().unwrap());
     let mut names: Vec<String> = names.collect();

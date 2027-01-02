@@ -1,5 +1,5 @@
-See which songs there are, open, make or copy one, keep a version of this one, and export it
-also: file save saving version variation keep as it is before changing a lot change snapshot checkpoint backup go back start over blank switch list export wav bounce mixdown render stems separate tracks
+See which songs there are, open, make, copy or rename one, keep a version of this one, and export it
+also: folder album rename song file save saving version variation keep as it is before changing a lot change snapshot checkpoint backup go back start over blank switch list export wav bounce mixdown render stems separate tracks
 
 project {"me": "your name", "do": "list"}
 
@@ -13,11 +13,19 @@ A copy is the way to try something very different without touching the song as i
 
 project {"me": "your name", "do": "copy", "name": "Rain 2"}
 
-`new` makes an empty song, and `open` takes a name from the list. Each of the three opens for everyone, stopped, so do it only if the person asked for it or agreed. If someone is here, `"anyway": true` says that they did.
+`new` makes an empty song, and `open` takes a name from the list. Each of the three opens for everyone, stopped, so do it only if the person asked for it or agreed. The song before is saved first. If someone is here, `"anyway": true` says that they did.
+
+A song in the songs folder is listed as "Rain", and one in any other folder as "Album/Rain". If you were only told "Rain", `open` finds it in whatever folder it is. If a folder isn't read yet, its songs aren't in the list: the person has it read by opening it under Folders in the browser. A new song or a copy goes in the folder of the song that's open. With "Album/Snow" it goes in Album, if a song is right in that folder already. No folder is made.
+
+To give another song a new name, where it is, also while music plays:
+
+project {"me": "your name", "do": "rename", "name": "First song", "to": "Drizzle"}
+
+Do that only if the person asked for it or agreed. `undo` doesn't take it back. The song that's open is renamed with `edit`: {"set": {"song.name": "Snow"}}.
 
 dawai saves by itself, so there's nothing to save. To keep a rack for other songs, see the page "rack".
 
-To give the person a file of the song, export it. With `bars` you get just those, cut so that they loop:
+To give the person a file of the song, export it. With `bars` you get just those, cut so that they loop. Without `name` it gets the song's:
 
 project {"me": "your name", "do": "export", "bars": "1-4"}
 

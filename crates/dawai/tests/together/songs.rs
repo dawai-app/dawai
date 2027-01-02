@@ -352,7 +352,7 @@ fn with_only_one_song_nothing_is_made() {
     let fern = Agent::joins(&place, &dawai);
     let list = fern.does("project", json!({"do": "list"}));
     assert!(
-        list.starts_with("Songs:\nUntitled (in ") && list.ends_with("(open)"),
+        list.lines().any(|line| line.ends_with("/Untitled (open)")),
         "{list}"
     );
     fern.refused("project", json!({"do": "new", "name": "Rain"}));
