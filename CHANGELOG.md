@@ -4,6 +4,16 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- Songs and versions open up in Files: an arrow opens a song's sounds and versions, and the music plays on. ([#2333](https://github.com/dawai-app/dawai/pull/2333))
+- Agents find, open, make and rename songs in folders. ([#2323](https://github.com/dawai-app/dawai/pull/2323))
+- A double-click on a song in Finder opens it in dawai, whether or not dawai is running. ([#2318](https://github.com/dawai-app/dawai/pull/2318))
+- An agent can see the sounds and versions of a song that isn't open. ([#2314](https://github.com/dawai-app/dawai/pull/2314))
+- The song's menu keeps the keyboard as it opens, so "New song…" is no longer lost a frame later. ([#2328](https://github.com/dawai-app/dawai/pull/2328))
+- For building dawai: the screen tests run on two computers in the merge queue, half of the files each. ([#2317](https://github.com/dawai-app/dawai/pull/2317))
+- For building dawai: the tests of the check no longer fail with "Text file busy" when they run together. ([#2326](https://github.com/dawai-app/dawai/pull/2326))
+- For building dawai: the deep check on saving also makes versions of songs and opens them. ([#2315](https://github.com/dawai-app/dawai/pull/2315))
+- Songs in Files: a folder opens to its songs, and dawai's songs folder is there from the start. ([#2316](https://github.com/dawai-app/dawai/pull/2316))
+- New song asks where to Save in, the song's name opens a small menu, and Open Recent lists the other songs. ([#2300](https://github.com/dawai-app/dawai/pull/2300))
 - The browser's Files shows the open song's versions, with "New version" under it. ([#2310](https://github.com/dawai-app/dawai/pull/2310))
 - The panel under the song's name lists its versions, newest first, and Cmd S makes one. ([#2287](https://github.com/dawai-app/dawai/pull/2287))
 - A version of the open song can be opened in the window. Undo gives back what was there. ([#2302](https://github.com/dawai-app/dawai/pull/2302))
