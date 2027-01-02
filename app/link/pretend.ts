@@ -517,6 +517,12 @@ export class Pretend {
     a?.closed();
     b?.closed();
   }
+  /** The connection for folders breaks. */
+  cutFolders() {
+    const to = this.#ofFolders;
+    this.#ofFolders = undefined;
+    to?.closed();
+  }
   /** It stopped, and everything with it. */
   restart(song: readonly Thing[]) {
     this.run += "+";

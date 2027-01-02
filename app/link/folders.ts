@@ -86,7 +86,8 @@ export class Folders {
       // The numbers of the folders in a picked one are good only as long as dawai runs.
       this.#tried.clear();
       this.#news++;
-      this.#tell({ tree: new Map(), unfolded: new Set(), inside: new Map() }); // a song's number is another's once dawai starts again
+      // A song's number is another's once dawai starts again, so nothing that holds one stays.
+      this.#tell({ tree: new Map(), unfolded: new Set(), inside: new Map(), found: undefined, dropped: (this.#state.dropped ?? 0) + 1 });
       for (const done of [...this.#pending.values()]) done();
       this.#pending.clear();
       this.#clock.later(() => { if (this.#uses && !this.#line) this.#open(); }, 1000);

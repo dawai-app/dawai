@@ -69,6 +69,16 @@ test("by keyboard: Move to Bin takes the row away, says so, and the keyboard goe
   assert.deepEqual(faults, []);
 });
 
+test("a song's menu shuts when the connection breaks, as its number may be another song's after", async () => {
+  const { page, faults } = await open();
+  await song(page, "Night bus").click({ button: "right" });
+  await item(page, "Move to Bin").waitFor();
+  await pretend(page, (p) => { p.cutFolders(); });
+  await item(page, "Move to Bin").waitFor({ state: "hidden" });
+  assert.deepEqual(await asked(page), []);
+  assert.deepEqual(faults, []);
+});
+
 test("a song that can't go into the Bin or be shown stays, and its row says why", async () => {
   const { page, faults } = await open();
   await pretend(page, (p) => { p.binCant = { "Night bus": { wrong: "Another dawai has this song open", fix: "Close it there", why: "in_use" } }; });

@@ -25,6 +25,7 @@ export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefin
   const [going, go] = useState<string>(), [long, slow] = useState(false), [no, refuse] = useState<{ row: string; text: string }>();
   const [menu, setMenu] = useState<Of & { x: number; y: number }>(), [renaming, setRenaming] = useState<string>();
   const [own, setOwn] = useState<{ x: number; y: number }>();
+  useEffect(() => { setMenu(undefined); setOwn(undefined); setRenaming(undefined); }, [folders?.dropped]);
   const here = useRef(true), rows = useRef(new Map<string, Of>());
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   useEffect(() => {

@@ -89,6 +89,8 @@ export const insideKey = (song: number, version?: number) => (version === undefi
  *  with it. `tree`: what's in each folder that stands open, by its key, see link/folder-keys.ts. `found`: the rows a search
  *  found. `unpicked`: why a folder wasn't taken. */
 export interface FoldersState {
+  /** How often the connection has broken. A menu or a field from before then may hold another song's number by now. */
+  dropped?: number;
   list?: readonly PickedFolder[];
   wrong?: string;
   fix?: string;
