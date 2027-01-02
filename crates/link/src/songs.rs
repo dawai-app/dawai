@@ -274,6 +274,7 @@ impl OfSongs {
             OfSongs::Racks(OfRacks::Replace { .. }) => "The disk isn't answering. The rack may still be replaced later.".into(),
             // So does the list of these.
             OfSongs::Versions(OfVersions::New(_)) => "The disk isn't answering. The new version may still turn up later.".into(),
+            OfSongs::Versions(OfVersions::Open(_)) => "The disk isn't answering. The version isn't opened, but your latest work may turn up as one later.".into(),
             OfSongs::Versions(OfVersions::Name(..)) => "The disk isn't answering. The version may still get its new name later.".into(),
             // It may just have been made.
             OfSongs::New { name, at: None } | OfSongs::Copy(name) => format!("{stays} “{name}” may turn up in your songs later."),

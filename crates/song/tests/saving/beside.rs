@@ -569,6 +569,7 @@ fn saved_rack(after: u64, who: &str, rack: &str) -> BesideLine {
 fn racks(beside: &Beside) -> Vec<&str> {
     let lines = beside.lines().map(|(_, line)| match &line.did {
         Did::SavedRack(rack) => &**rack,
+        other => panic!("it's {other:?}"),
     });
     lines.collect()
 }
