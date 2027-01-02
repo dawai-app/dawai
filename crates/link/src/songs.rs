@@ -18,7 +18,14 @@ pub enum OfSongs {
     List,
     /// Another one in place of the one that's open, by its name in the list.
     Open(String),
-    New(String),
+    /// `at`: None for the folder used last.
+    New { name: String, at: Option<InFolder> },
+    /// By its number, wherever it is. `instead`: the one that it takes the place of among the newest songs.
+    OpenNumber { song: u64, instead: Option<u64> },
+    /// The songs that were open last, and the folder used last.
+    Recent,
+    /// A name that no song has in this folder, or in the one used last. `save_as`: for another one of the open song.
+    FreeName { save_as: bool, at: Option<InFolder> },
     /// A copy of the one that's open, under this name. It opens in place of it.
     Copy(String),
     /// A file of the one that's open.
@@ -34,10 +41,7 @@ pub enum OfSongs {
         tail: Option<String>,
     },
     /// A sample's slices, set all at once.
-    Cut {
-        sample: Id,
-        into: CutInto,
-    },
+    Cut { sample: Id, into: CutInto },
     /// For agents, in place of the one they have. It isn't about a song, but waits for the disk too.
     NewKey,
     /// The name that goes with the person's songs from now on. Not about one song either.
@@ -46,6 +50,33 @@ pub enum OfSongs {
     Racks(OfRacks),
     /// The versions of the one that's open.
     Versions(OfVersions),
+}
+
+/// Where a new song goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InFolder {
+    /// The number of a folder that was picked for songs.
+    SaveIn(u64),
+    /// A folder in Files, or one in that.
+    InFiles { folder: u64, inner: Option<u64> },
+}
+
+impl InFolder {
+    fn read(at: &Json) -> Option<InFolder> {
+        let number = |field: &str| at.get(field).map(Json::as_u64);
+        match (number("save_in"), number("folder"), number("in")) {
+            (Some(Some(number)), None, None) => Some(InFolder::SaveIn(number)),
+            (None, Some(Some(folder)), None) => Some(InFolder::InFiles {
+                folder,
+                inner: None,
+            }),
+            (None, Some(Some(folder)), Some(Some(inner))) => Some(InFolder::InFiles {
+                folder,
+                inner: Some(inner),
+            }),
+            _ => None,
+        }
+    }
 }
 
 /// Where a sample is to be cut.
@@ -105,7 +136,36 @@ impl OfSongs {
             let name = ask.get("name").and_then(Json::as_str);
             name.map(String::from).ok_or("it doesn't say which song")
         };
+        const WHICH_FOLDER: &str = "it doesn't say which folder";
+        let at = || match ask.get("at") {
+            Some(at) => InFolder::read(at).map(Some).ok_or(WHICH_FOLDER),
+            None => Ok(None),
+        };
         match ask.get("is")?.as_str()? {
+            "recent_songs" => Some(Ok(OfSongs::Recent)),
+            "free_name" => {
+                let save_as = match ask.get("for").and_then(Json::as_str) {
+                    Some("new") => false,
+                    Some("save_as") => true,
+                    _ => return Some(Err("it doesn't say what the name is for")),
+                };
+                Some(at().map(|at| OfSongs::FreeName { save_as, at }))
+            }
+            "open_song" if ask.contains_key("song") => {
+                let song = ask["song"].as_u64();
+                let instead = ask.get("instead").map(Json::as_u64);
+                Some(match (song, instead) {
+                    (Some(song), None) => Ok(OfSongs::OpenNumber {
+                        song,
+                        instead: None,
+                    }),
+                    (Some(song), Some(Some(instead))) => Ok(OfSongs::OpenNumber {
+                        song,
+                        instead: Some(instead),
+                    }),
+                    _ => Err("it doesn't say which song"),
+                })
+            }
             "songs" => Some(Ok(OfSongs::List)),
             "new_key" => Some(Ok(OfSongs::NewKey)),
             "your_name" => {
@@ -114,7 +174,7 @@ impl OfSongs {
                 Some(wants.ok_or("it doesn't say which name"))
             }
             "open_song" => Some(name().map(OfSongs::Open)),
-            "new_song" => Some(name().map(OfSongs::New)),
+            "new_song" => Some(name().and_then(|name| Ok(OfSongs::New { name, at: at()? }))),
             "copy_song" => Some(name().map(OfSongs::Copy)),
             "export" => {
                 let wants = WantsExport::read(ask).map(OfSongs::Export);
@@ -195,8 +255,10 @@ impl OfSongs {
     pub(crate) fn too_slow(&self, open: &str) -> String {
         let stays = format!("The disk isn't answering, so “{open}” stays open.");
         match self {
-            OfSongs::List => "The disk isn't answering, so dawai can't list your songs.".into(),
-            OfSongs::Open(_) => stays,
+            OfSongs::List | OfSongs::Recent => "The disk isn't answering, so dawai can't list your songs.".into(),
+            OfSongs::Open(_) | OfSongs::OpenNumber { .. } => stays,
+            OfSongs::FreeName { .. } => "The disk isn't answering, so dawai can't look in that folder.".into(),
+            OfSongs::New { name, at: Some(_) } => format!("{stays} “{name}” may turn up in that folder later."),
             OfSongs::Export(_) => "The disk isn't answering, so nothing is exported.".into(),
             OfSongs::ShowExport(_) => "The disk isn't answering, so Finder can't show it.".into(),
             OfSongs::MakeSample { .. } => "That took too long, so there's no new sample. Try fewer bars.".into(),
@@ -215,7 +277,7 @@ impl OfSongs {
             OfSongs::Versions(OfVersions::Open(_)) => "The disk isn't answering. The version isn't opened, but your latest work may turn up as one later.".into(),
             OfSongs::Versions(OfVersions::Name(..)) => "The disk isn't answering. The version may still get its new name later.".into(),
             // It may just have been made.
-            OfSongs::New(name) | OfSongs::Copy(name) => format!("{stays} “{name}” may turn up in your songs later."),
+            OfSongs::New { name, at: None } | OfSongs::Copy(name) => format!("{stays} “{name}” may turn up in your songs later."),
         }
     }
 }
@@ -253,6 +315,15 @@ impl SongsAsked {
 pub enum SongsWent {
     /// Each name, and whether it's the one that's open.
     Listed(Vec<(String, bool)>),
+    /// The newest first. `save_in`: the folder used last, by its number, and what it's called.
+    Recent {
+        songs: Vec<RecentSong>,
+        save_in: Option<(u64, String)>,
+    },
+    /// `lies_in`: what the folder is called that it's free in.
+    FreeName { name: String, lies_in: String },
+    /// Nothing is open or made. `wrong`: in whole sentences, for a person. `why`: one of the words in messages.ts.
+    CantOpen { wrong: String, why: &'static str },
     /// The number of the export that was taken on.
     Exports(u64),
     /// No folder has the number that an export was to go in, or it wasn't picked for that.
@@ -290,8 +361,69 @@ pub enum SongsWent {
     },
 }
 
+/// One of the newest songs, as it was last known. Nothing of it was looked up.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecentSong {
+    pub number: u64,
+    pub name: String,
+    /// What the folder is called that it's in.
+    pub lies_in: String,
+}
+
 pub struct SongsAnswer {
     pub(crate) line: u64,
     pub(crate) ask: u64,
     pub(crate) went: SongsWent,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(ask: &str) -> Option<Result<OfSongs, &'static str>> {
+        OfSongs::read(serde_json::from_str::<Json>(ask).unwrap().as_object()?)
+    }
+
+    #[test]
+    fn songs_in_any_folder_are_asked_for_as_in_the_examples() {
+        macro_rules! example {
+            ($name:literal) => {
+                read(include_str!(concat!("../messages/", $name, ".json")))
+            };
+        }
+        let new = |at| OfSongs::New {
+            name: "Night bus".into(),
+            at: Some(at),
+        };
+        let inner = InFolder::InFiles {
+            folder: 3,
+            inner: Some(41),
+        };
+        let open = |instead| OfSongs::OpenNumber { song: 4, instead };
+        assert_eq!(example!("window-open_song-number"), Some(Ok(open(None))));
+        assert!(matches!(
+            example!("window-open_song-instead"),
+            Some(Ok(OfSongs::OpenNumber {
+                instead: Some(_),
+                ..
+            }))
+        ));
+        let save_in = InFolder::SaveIn(2);
+        assert_eq!(example!("window-new_song-save-in"), Some(Ok(new(save_in))));
+        assert_eq!(example!("window-new_song-in-folder"), Some(Ok(new(inner))));
+        assert_eq!(example!("window-recent_songs"), Some(Ok(OfSongs::Recent)));
+        let free = |save_as, at| Some(Ok(OfSongs::FreeName { save_as, at }));
+        assert_eq!(example!("window-free_name"), free(false, None));
+        assert_eq!(example!("window-free_name-in"), free(true, Some(save_in)));
+        // What makes no sense isn't taken for something else.
+        for wrong in [
+            r#"{"is": "open_song", "song": "4", "name": "Rain"}"#,
+            r#"{"is": "open_song", "song": 4, "instead": -1}"#,
+            r#"{"is": "new_song", "name": "Rain", "at": {}}"#,
+            r#"{"is": "new_song", "name": "Rain", "at": {"save_in": 2, "folder": 3}}"#,
+            r#"{"is": "free_name"}"#,
+        ] {
+            assert!(matches!(read(wrong), Some(Err(_))), "{wrong}");
+        }
+    }
 }

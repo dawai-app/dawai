@@ -17,4 +17,4 @@
 - **A rule that's asked at an edit's end** (`check_edit`) also needs `fits_as_one` in `src/random/mod.rs`.
 - **Before a test removes a sample,** it removes the entries that name it (`naming_of`).
 - **Versions are only reached through the saving thread's own `Disk`,** by names inside the song's folder, and never by a path: the folder can get another place while the song is open. Whatever reads a version's song goes through `read_whole` in `src/saving/versions.rs`, which compares its fingerprint.
-- **After a change to versions,** also run `checks/deep/song-saving`, or its tests with `SAVING_VERSIONS=1`.
+- **After a change to versions,** run the random sessions in `tests/saving.rs` with `SAVING_VERSIONS=1`.

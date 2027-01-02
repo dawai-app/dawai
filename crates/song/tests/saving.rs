@@ -7,7 +7,8 @@
 //! file begins or ends, and one in 97 between. With `SAVING_EVERY=1`, `SAVING_PARTS=40 SAVING_PART=0` is only the first
 //! of 40 parts of the crashes, so that a run of hours can go on where it was stopped. The parts together are the whole, and
 //! every part also has the two crashes that leave an end of a file empty, or only its second half.
-//! `SAVING_VERSIONS=1` also makes versions of the songs and opens some of them, and looks after each crash whether they're there and as they were.
+//! `SAVING_VERSIONS=1` also makes versions of the songs and opens some of them, and looks after each crash whether they're
+//! there and as they were.
 //! `SAVING_VERSIONS=2` does that with half of the songs.
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, nodes_with_a_macro, set};
@@ -253,8 +254,9 @@ impl Work {
                 Err(e) => assert!(tries < 8, "{e}"),
             }
         }
-        // Without the dice, so a song is the same with versions and without until one is opened.
-        if self.makes_versions && handed % 3 == 0 {
+        // Without the dice, so a song is the same with versions and without until one is opened. Three are enough: with more
+        // of them each opening takes longer, and nothing else happens.
+        if self.makes_versions && self.versions.len() < 3 && handed % 3 == 0 {
             self.makes_a_version(steps);
         } else if self.makes_versions && handed % 3 == 1 && !self.versions.is_empty() {
             self.opens_a_version(steps, handed % self.versions.len() as u64 + 1);

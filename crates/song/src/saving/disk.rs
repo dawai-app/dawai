@@ -119,10 +119,12 @@ impl Folder {
         if there.is_ok_and(|there| (there.dev(), there.ino()) == (ours.dev(), ours.ino())) {
             return Ok(());
         }
-        let path = self.path.display();
+        // Windows and agents are told this, and neither ever gets a path.
+        let lay_in = self.path.parent().and_then(Path::file_name);
+        let lay_in = lay_in.unwrap_or_default().to_string_lossy();
         Err(io::Error::new(
             ErrorKind::NotFound,
-            format!("the song's folder isn't at {path} any more"),
+            format!("the song's folder isn't in “{lay_in}” any more"),
         ))
     }
 

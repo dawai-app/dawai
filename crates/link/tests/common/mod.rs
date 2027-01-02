@@ -111,6 +111,7 @@ impl Dawai for Program {
         link::Opened {
             by: (self.run > 0).then_some("Moss"),
             before: (self.run > 0).then_some("First song"),
+            song: None,
             notes: &[],
         }
     }

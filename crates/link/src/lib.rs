@@ -49,7 +49,9 @@ pub use picks::{App, CantPick, PickFor};
 pub use racks::{
     BringsRack, BroughtRack, CantUse, Instead, OfRacks, RackSaved, RacksNow, SavedRow,
 };
-pub use songs::{CutInto, OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
+pub use songs::{
+    CutInto, InFolder, OfSongs, RecentSong, SongsAnswer, SongsAsked, SongsWent, WantsExport,
+};
 pub use sounds::{
     Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_saved, add_sound, swap_node, use_sound,
 };
@@ -375,6 +377,10 @@ pub trait Dawai {
     /// The name that others see for the person at this Mac, in songs they're sent. Windows are told when that changes.
     fn your_name(&self) -> &str {
         ""
+    }
+    /// What the folder is called that this song is in, and never where that is. None if it's kept nowhere.
+    fn song_in(&self) -> Option<String> {
+        None
     }
     /// What the person has chosen now, in the window that said so last, or nothing any more. It's only there to be told: it's no
     /// edit, and it's never saved.
