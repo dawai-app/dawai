@@ -179,3 +179,18 @@ test("a song with hundreds of sounds draws only the rows near what's in sight, a
   }
   assert.deepEqual(faults, []);
 });
+
+test("the line at the bottom keeps what stands at a heading's right apart from its name", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend=");
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  await half(page, "Files").click();
+  const line = async (row: string) => {
+    await page.locator(row).hover();
+    await settled(page);
+    return page.locator(".about-bar p > :is(b, span)").allInnerTexts();
+  };
+  const name = await page.locator("#fold-song .name").innerText();
+  assert.deepEqual(await line("#fold-song"), [name, "Open now"]);
+  assert.deepEqual(await line("#fold-sounds"), ["Sounds", "Now"]);
+  assert.deepEqual(faults, []);
+});

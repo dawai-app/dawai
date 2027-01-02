@@ -25,6 +25,7 @@ import { useCarry } from "../graph/move.tsx";
 import { aimFor, type Drop } from "./carry.ts";
 import { Foot, type Listened } from "./foot.tsx";
 import { found as finds, headings, RackRow, rackName } from "./saved.tsx";
+import { Matching } from "./matching.tsx";
 import { counted, holds, listSays, NotRead, PickedRow, useScreen } from "./folders.tsx";
 import { useSongRows } from "./songrows.tsx";
 import { fromKey } from "../../link/folder-keys.ts";
@@ -52,7 +53,7 @@ const length = (seconds: number) => { const s = Math.max(1, Math.round(seconds))
 /** `selected`: the track that's chosen, if any. `onBack`: the keyboard goes back to where it was. `onAdded`: a new track.
  *  `onEffect`: a new box, last on a track. `search`: what's typed and what the menu shows. `importing`: the files on their way
  *  in, which stand under the song's sounds. `folders`: the folders of sounds, if dawai has them. */
-export function SoundsPanel({ song, playing = false, selected, act, search: [{ text }, setSearch], onBack, onAdded, onEffect, importing, folders, rackAdds, listened: [last, setLast], shown, onShown }: { song: Song; playing?: boolean; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void; importing?: Importing; folders?: FoldersHere; rackAdds?: RacksAdding; listened: [Listened | undefined, Dispatch<SetStateAction<Listened | undefined>>]; shown?: number; onShown?: () => void }) {
+export function SoundsPanel({ song, playing = false, selected, act, search: [{ text }, setSearch], onBack, onAdded, onEffect, importing, folders, rackAdds, listened: [last, setLast], used: [using, setUsing], shown, onShown }: { song: Song; playing?: boolean; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void; importing?: Importing; folders?: FoldersHere; rackAdds?: RacksAdding; listened: [Listened | undefined, Dispatch<SetStateAction<Listened | undefined>>]; used: [ReadonlySet<string>, Dispatch<SetStateAction<ReadonlySet<string>>>]; shown?: number; onShown?: () => void }) {
   // An effect goes on any track, and on Master. Anything else makes a new track rather than go on Master.
   const master = selected === "main" ? song.master : undefined, track = song.tracks.find((t) => t.id === selected), on = master ?? track, to = track?.free ? track : undefined;
   const { half, show, open, fold, inside, openFolder } = useBrowser();
@@ -87,9 +88,12 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
   };
   /** Add, or Use with `instead`, on the chosen track. `drop`: it was dragged there, and what it's on is chosen. */
   const add = async (i: Item, instead = false, drop?: Drop) => {
+    const effect = i.group === "Effects", row = i.id, at = drop ? drop.to : (effect ? on : instead ? has : to)?.id;
+    // The same "Use" again, while dawai is still at it, does nothing more. One from a folder is held by the folders.
+    const use = instead && !i.file ? `${row} ${at}` : undefined;
+    if (use && using.has(use)) return;
     hush();
     setRefused(undefined);
-    const effect = i.group === "Effects", row = i.id, at = drop ? drop.to : (effect ? on : instead ? has : to)?.id;
     const landed = (made: string) => {
       if (!at) return onAdded(made);
       if (drop) onAdded(at);
@@ -101,7 +105,9 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
       if (got?.id) landed(got.id);
       return;
     }
+    if (use) setUsing((now) => new Set(now).add(use));
     const made = await act.addSound(i.what as Exclude<Heard, { in_folder: number } | { saved: number }>, at, instead, drop?.place, drop?.row);
+    if (use) setUsing((now) => new Set([...now].filter((u) => u !== use)));
     if (made?.wrong) setRefused({ row, text: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });
     else if (made?.id) landed(made.id);
   };
@@ -267,8 +273,10 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
       ? <Rename label={`Name of ${i.name}`} name={i.name} onDone={(to) => closes(to && to !== i.name ? act.renameSample!(i.id, to) : undefined, () => setRenaming(undefined))} />
       : <span className="name" data-hint={i.name}>{i.name}</span>;
     const at = chosen?.id === i.id ? chosen : undefined;
+    const matching = going ? going.landing && going.instead : [...using].some((u) => u.startsWith(`${i.id} `));
+    const usual = at && says && !going ? <span className={at.plays ? (own || i.file ? "says unseen" : "says") : "says dim"}>{says}</span> : about && <span className={!sought && (own || i.file) && !going ? "dim long" : "dim"} data-hint={about}>{about}</span>;
     return (
-      <Row key={i.id} id={`sound-${i.id}`} depth={depth} flat title="" past={!!i.cant} what={<><Icon name={effect ? "effect" : own || i.file ? "sample" : "instrument"} />{name}{at && says && !going ? <span className={at.plays ? (own || i.file ? "says unseen" : "says") : "says dim"}>{says}</span> : about && <span className={!sought && (own || i.file) && !going ? "dim long" : "dim"} data-hint={about}>{about}</span>}{own && !searching && <i data-under hidden />}{at && <i data-chosen hidden />}{going && <i data-coming hidden />}</>}
+      <Row key={i.id} id={`sound-${i.id}`} depth={depth} flat title="" past={!!i.cant} what={<><Icon name={effect ? "effect" : own || i.file ? "sample" : "instrument"} />{name}{matching ? <Matching>{usual}</Matching> : usual}{own && !searching && <i data-under hidden />}{at && <i data-chosen hidden />}{going && <i data-coming hidden />}</>}
         hint={i.cant ?? i.name} refusal={why}
         actions={going ? (going.landing ? [] : [{ name: "Cancel", label: `Cancel adding ${i.name}`, onPress: () => folders!.close(i.file!.sound) }]) : [
           { name: "Add", label: `Add ${i.name}`, cannot: i.cant ?? (effect && !on ? "Select a track first." : undefined), onPress: () => void add(i) },
@@ -364,7 +372,7 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
     // No Use here, so the name has its room: it's in the menu.
     const add = rackAdds && !r.wrong ? [{ name: "Add", label: `Add ${name}`, cannot: noTrack(r), onPress: () => void addRack(r) }] : [];
     return (
-      <RackRow key={id} rack={r} searching={searching} chosen={chosen?.id === id} refusal={why} coming={!!going}
+      <RackRow key={id} rack={r} searching={searching} chosen={chosen?.id === id} refusal={why} coming={!!going} matching={!!going?.instead}
         says={chosen?.id === id ? says : undefined} plays={chosen?.plays}
         naming={naming ? <Rename label={`Name of ${name}`} name={name} onDone={(to) => closes(to && to !== name ? act.renameSavedRack!(r.saved, to) : undefined, () => setRenaming(undefined))} /> : undefined}
         actions={naming ? [] : going ? (going.landing ? [] : [{ name: "Cancel", label: `Cancel adding ${name}`, onPress: () => rackAdds!.close(r.saved) }])
