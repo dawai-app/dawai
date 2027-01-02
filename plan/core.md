@@ -497,7 +497,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 ## Coming: songs in any folder
 
-Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161), [#2251](https://github.com/dawai-app/dawai/issues/2251)). Until then songs are as above. What's in a song's folder, versions and "Save as" are in [song-format.md](song-format.md#coming-songs-as-projects). The messages with the window are [on the ticket](https://github.com/dawai-app/dawai/issues/2161#issuecomment-8293742539) until they're in `messages.ts`.
+Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161), [#2251](https://github.com/dawai-app/dawai/issues/2251)). Until then songs are as above. [Versions](song-format.md#versions) can be made, listed and named. Opening one and "Save as" are in [song-format.md](song-format.md#coming-songs-as-projects). The messages with the window are [on the ticket](https://github.com/dawai-app/dawai/issues/2161#issuecomment-8293742539) until they're in `messages.ts`.
 
 - **A song can be in any folder that the person chose** ([#2261](https://github.com/dawai-app/dawai/issues/2261)), by the rules for a folder for exports. Without a choice it's the folder used last, and `~/Music/dawai` at first or if that one is gone. An album is an ordinary folder with songs in it, and dawai puts nothing of its own in there. It never makes a chosen folder that's gone.
 - **A window never gets a path.** A song has one number, wherever it's listed, until dawai stops.

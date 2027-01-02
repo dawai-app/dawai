@@ -9,8 +9,9 @@ use song::saving::{
 };
 use song::*;
 use std::path::Path;
+use std::sync::Arc;
 
-fn new(name: Option<&str>) -> NewVersion {
+pub fn new(name: Option<&str>) -> NewVersion {
     NewVersion {
         name: name.map(String::from),
         date: 1_798_453_200_000,
@@ -38,11 +39,11 @@ fn files(disk: &mut Pretend, number: u64) -> Option<[Vec<u8>; 2]> {
 }
 
 /// The song in a file like that.
-fn song_in(file: &[u8]) -> Records {
-    let mut steps = Steps::make(Pretend::default(), &Song::new(all_nodes())).unwrap();
+pub fn song_in(file: &[u8], nodes: Arc<Nodes>) -> Records {
+    let mut steps = Steps::make(Pretend::default(), &Song::new(nodes.clone())).unwrap();
     *steps.disk().file("song.jsonl") = file.to_vec();
     steps.disk().remove("history.jsonl");
-    let (song, ..) = open(steps.disk().clone()).unwrap();
+    let (song, ..) = Steps::open(steps.disk().clone(), nodes).unwrap();
     song.records().clone()
 }
 
@@ -89,7 +90,7 @@ fn a_crash_leaves_a_whole_version_or_none() {
     assert_eq!(steps.make_version(&new(None)), made(2, false));
     let told = steps.disk().moments.as_ref().unwrap().len();
     let [second, _] = files(steps.disk(), 2).unwrap();
-    assert!(song_in(&second) == *song.records());
+    assert!(song_in(&second, all_nodes()) == *song.records());
     let (mut with, mut without) = (0, 0);
     for (n, moment) in steps.disk().moments.take().unwrap().iter().enumerate() {
         let unsure = moment.unsure();
@@ -141,7 +142,7 @@ fn a_disk_that_says_no_loses_no_version() {
             let is_there = files(steps.disk(), 2).is_some();
             assert_eq!(steps.make_version(&new(None)), made(2, is_there));
             let [second, _] = files(steps.disk(), 2).unwrap();
-            assert!(song_in(&second) == *song.records());
+            assert!(song_in(&second, all_nodes()) == *song.records());
             // And so does naming one.
             let from = steps.disk().steps() + at;
             steps.disk().fails = from..from + long;
@@ -180,7 +181,7 @@ fn a_full_disk_has_no_half_of_a_version() {
             assert_eq!(steps.make_version(&new(None)), made(2, false));
         }
         let [second, _] = files(steps.disk(), 2).unwrap();
-        assert!(song_in(&second) == *song.records());
+        assert!(song_in(&second, all_nodes()) == *song.records());
         assert_eq!(files(steps.disk(), 1).unwrap(), first);
     }
     assert!(refused > 3, "{refused}");
@@ -353,7 +354,7 @@ fn a_version_made_while_edits_come_is_the_song_at_one_change() {
     for (n, (told, then)) in (1..).zip(asked) {
         assert_eq!(told.recv().unwrap(), made(n, false));
         let its = std::fs::read(folder.join(format!("versions/{n}/song.jsonl"))).unwrap();
-        assert!(song_in(&its) == then, "{n}");
+        assert!(song_in(&its, all_nodes()) == then, "{n}");
     }
     let opened = song::saving::open(&folder, all_nodes()).unwrap();
     assert_eq!(opened.notes, []);

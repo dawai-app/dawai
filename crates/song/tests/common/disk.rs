@@ -44,6 +44,8 @@ pub struct Says {
     pub handed: u64,
     /// The last change and id that may have been given out.
     pub given: (u64, u64),
+    /// How many versions are said to be there.
+    pub versions: usize,
 }
 
 #[derive(Clone, Debug, Default)]
