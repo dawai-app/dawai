@@ -124,8 +124,8 @@ mod tests {
     use crate::folder;
     use crate::known::News;
     use crate::library::tests::Place;
-    use song::Song;
-    use song::saving::{self, Ending};
+    use song::saving::{self, Ending, Found, NewVersion};
+    use song::{By, Id, Song, Step, Who};
     use std::fs;
 
     /// It lands where another song was that's in the list too.
@@ -167,5 +167,83 @@ mod tests {
         assert!(!shelf.in_finder().has_moved);
         assert!(!not_remembered.load(Ordering::Relaxed));
         open.saver.close(&open.song).unwrap();
+    }
+
+    /// Somebody can move it between any two things that are done there. None of them fails or takes its files for gone, and
+    /// nothing is left behind.
+    #[test]
+    fn a_song_thats_moved_again_and_again_while_its_saved_loses_nothing() {
+        let place = Place::new();
+        let [a, b] = ["A", "B"].map(|name| place.sounds().join(name));
+        let at = |folder: &Path| folder.join(format!("Rain.{ENDS}"));
+        for folder in [&a, &b] {
+            fs::create_dir(folder).unwrap();
+        }
+        let mut open = saving::make_from(&at(&a), Song::new(translator::nodes())).unwrap();
+        let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
+        let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
+        shelf.keeps_up(Arc::default());
+        let known = shelf.known();
+        let is_over = AtomicBool::new(false);
+        let moved = std::thread::scope(|all| {
+            let moves = all.spawn(|| {
+                let (mut from, mut to, mut moved) = (at(&a), at(&b), 0_u64);
+                while !is_over.load(Ordering::Relaxed) {
+                    fs::rename(&from, &to).unwrap();
+                    moved += 1;
+                    while open.place.at() != to && !is_over.load(Ordering::Relaxed) {
+                        std::thread::yield_now();
+                    }
+                    // So that it falls into another step each time. On a slow disk everybody needs longer to hear of the one before, and
+                    // this takes as long.
+                    known.save();
+                    std::thread::sleep(Duration::from_micros(1000 + moved * 370 % 6000));
+                    std::mem::swap(&mut from, &mut to);
+                }
+                moved
+            });
+            let samples = open.samples.clone();
+            let (song, saver) = (&mut open.song, &mut open.saver);
+            let went = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                for n in 0..150_i64 {
+                    let take = format!("take {n}");
+                    let take = samples.add(take.as_bytes(), Ending::Flac).unwrap();
+                    let found = samples.find(&take).unwrap();
+                    assert!(matches!(found, Found::At(_)), "{n}: {found:?}");
+                    let step = Step::set(Id::SONG, "name", format!("Rain {n}"));
+                    song.edit(vec![step], By::new(&Who::new("p1"), n, 1))
+                        .unwrap();
+                    saver.save(song);
+                    let state = saver.wait();
+                    assert_eq!((state.trouble, state.warning), (None, None), "{n}");
+                    if n % 50 == 49 {
+                        let new = NewVersion {
+                            name: None,
+                            date: n,
+                            who: Who::new("p1"),
+                            called: None,
+                        };
+                        let made = saver.make_version(song, new).recv().unwrap().unwrap();
+                        assert_eq!(made.version as i64, n / 50 + 1);
+                    }
+                }
+            }));
+            is_over.store(true, Ordering::Relaxed);
+            let moved = moves.join().unwrap();
+            went.unwrap_or_else(|why| std::panic::resume_unwind(why));
+            moved
+        });
+        assert!(moved > 20, "only {moved}");
+        open.saver.close(&open.song).unwrap();
+        let (now, left) = match at(&a).exists() {
+            true => (at(&a), &b),
+            false => (at(&b), &a),
+        };
+        assert_eq!(fs::read_dir(left).unwrap().count(), 0);
+        let again = saving::open(&now, translator::nodes()).unwrap();
+        assert!(again.notes.is_empty());
+        assert!(again.song.records().iter().eq(open.song.records().iter()));
+        assert!(again.song.since(0).eq(open.song.since(0)));
+        assert_eq!(fs::read_dir(now.join("samples")).unwrap().count(), 150);
     }
 }

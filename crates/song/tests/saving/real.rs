@@ -374,11 +374,12 @@ impl Finder {
         *self.says.lock().unwrap() = at.into();
     }
 
-    /// Moves it, as somebody does in Finder.
+    /// Moves it, as somebody does in Finder. Whoever asks meanwhile is told where it is by then, as on a Mac.
     fn moves(&self, from: &Path, to: &Path) {
         fs::create_dir_all(to.parent().unwrap()).unwrap();
+        let mut says = self.says.lock().unwrap();
         fs::rename(from, to).unwrap();
-        self.says(to);
+        *says = to.into();
     }
 
     fn told(&self) -> Vec<(PathBuf, PathBuf)> {
@@ -401,7 +402,7 @@ impl KeepsUp for Finder {
     }
 }
 
-/// Until the saving thread has written everything it was asked for. In the middle of that a move can make one try fail.
+/// Until the saving thread has written everything it was asked for.
 fn is_at_rest(saver: &mut Saver) {
     let no_such = saver.name_version(99, None).recv().unwrap();
     assert!(no_such.is_err());
@@ -417,8 +418,8 @@ fn a_song_thats_moved_while_its_open_is_saved_where_it_is() {
     let finder = Finder::default();
     made.place.is_kept_up_by(finder.clone());
     let take = made.samples.add(&b"a take"[..], Ending::Flac).unwrap();
-    is_at_rest(&mut made.saver);
 
+    // The saving thread may still be writing, each time.
     finder.moves(&at[0], &at[1]);
     // Whoever reads first finds out just as well.
     let found = Found::At(at[1].join("samples").join(&take));
@@ -447,7 +448,6 @@ fn a_song_thats_moved_while_its_open_is_saved_where_it_is() {
     assert_eq!(version.recv().unwrap().unwrap().version, 1);
     assert!(at[2].join("versions/1/song.jsonl").is_file());
     made.saver.agrees("Dusk");
-    is_at_rest(&mut made.saver);
 
     // And back to the first place, which is a move like any other.
     finder.moves(&at[2], &at[0]);
@@ -486,6 +486,7 @@ fn a_song_thats_nowhere_to_be_saved_waits_until_it_is() {
         let mut made = make(&at, all_nodes()).unwrap();
         let finder = Finder::default();
         made.place.is_kept_up_by(finder.clone());
+        // A file that's open goes along, also into the Bin, and what was being written comes into it. So not in the middle of that.
         is_at_rest(&mut made.saver);
         finder.moves(&at, &away);
         if away.starts_with(here.join("other disk")) {

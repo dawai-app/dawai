@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// What a recording is called until it's all there. Only then is its fingerprint known.
@@ -147,21 +147,17 @@ impl Samples {
         let Some(its) = fingerprint_in(file) else {
             return Ok(Found::Missing);
         };
-        let (mut found, folder) = (Found::Missing, self.folder());
-        for name in Ending::ALL.map(|ending| name(its, ending)) {
-            let path = folder.join(name);
-            // In a song from someone else it could also be a pipe that never answers, or a link to something without an end.
-            // Only a file is opened.
-            let is_file = match fs::metadata(&path) {
-                Err(e) if e.kind() == ErrorKind::NotFound => continue,
-                there => there?.is_file(),
-            };
-            if is_file && read_through(File::open(&path)?, |_| Ok(()))? == its {
-                return Ok(Found::At(path));
+        let found = self.reads.reads(|at| {
+            match find_in(&at.join(SAMPLES), its)? {
+                // So that it's looked for again if the song has just been moved.
+                Found::Missing => Err(ErrorKind::NotFound.into()),
+                found => Ok(found),
             }
-            found = Found::Changed;
+        });
+        match found {
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Found::Missing),
+            found => found,
         }
-        Ok(found)
     }
 
     /// What stands where [`find`](Self::find) would look for this one. It's quick however long the file is, so whoever misses
@@ -222,6 +218,25 @@ impl Samples {
         let mut disk = self.disk.lock().unwrap_or_else(PoisonError::into_inner);
         put_back(&mut *disk, file, contents)
     }
+}
+
+/// `its`: the fingerprint.
+fn find_in(folder: &Path, its: &str) -> io::Result<Found> {
+    let mut found = Found::Missing;
+    for name in Ending::ALL.map(|ending| name(its, ending)) {
+        let path = folder.join(name);
+        // In a song from someone else it could also be a pipe that never answers, or a link to something without an end.
+        // Only a file is opened.
+        let is_file = match fs::metadata(&path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            there => there?.is_file(),
+        };
+        if is_file && read_through(File::open(&path)?, |_| Ok(()))? == its {
+            return Ok(Found::At(path));
+        }
+        found = Found::Changed;
+    }
+    Ok(found)
 }
 
 /// Gives its name, and whether it wasn't there before.

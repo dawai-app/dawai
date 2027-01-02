@@ -78,6 +78,9 @@ struct Where {
     looks: Mutex<()>,
 }
 
+/// So often in a row something is done again because the folder was moved in the middle of it. Nobody does that faster.
+const MOVES: usize = 5;
+
 /// What a file is, whatever its path: its disk, and its number there.
 type Which = (u64, u64);
 
@@ -136,21 +139,23 @@ impl Place {
     fn looks(&self, in_use: &File, its: Which) -> Option<PathBuf> {
         let keeps_up = self.0.keeps_up.get()?;
         let _one_at_a_time = lock(&self.0.looks);
-        let from = self.at();
-        // Another thread has just found it, or it's back.
-        if is_it(&from, its) {
-            return Some(from);
+        for _ in 0..MOVES {
+            let from = self.at();
+            // Another thread has just found it, or it's back. And telling everybody can take a while, so it's looked at after that.
+            if is_it(&from, its) {
+                return Some(from);
+            }
+            let file = keeps_up.where_is(in_use).ok()?;
+            let to = file.parent()?;
+            // Where a song isn't opened it isn't saved either, such as in the other app's folders.
+            let may_be = !is_in_a_bin(to) && folders::ours(to).is_ok_and(|real| real == to);
+            if !may_be || !is_it(to, its) {
+                return None;
+            }
+            self.is_now(to.into());
+            keeps_up.has_moved(&from, to);
         }
-        let file = keeps_up.where_is(in_use).ok()?;
-        let to = file.parent()?;
-        // Where a song isn't opened it isn't saved either, such as in the other app's folders.
-        let may_be = !is_in_a_bin(to) && folders::ours(to).is_ok_and(|real| real == to);
-        if !may_be || !is_it(to, its) {
-            return None;
-        }
-        self.is_now(to.into());
-        keeps_up.has_moved(&from, to);
-        Some(to.into())
+        Some(self.at())
     }
 }
 
@@ -213,8 +218,20 @@ impl Folder {
 
     /// Where to read this file. It asks the disk. If the folder is gone, it's where that was.
     pub fn to_read(&self, name: &str) -> PathBuf {
-        let at = self.finds().unwrap_or_else(|_| self.place.at());
-        at.join(name)
+        self.may_read().join(name)
+    }
+
+    fn may_read(&self) -> PathBuf {
+        self.finds().unwrap_or_else(|_| self.place.at())
+    }
+
+    /// Reads something in the folder, which is here. See [`once_it_rests`].
+    pub fn reads<T>(&self, reads: impl FnMut(&Path) -> io::Result<T>) -> io::Result<T> {
+        once_it_rests(|| Ok(self.may_read()), reads)
+    }
+
+    fn writes<T>(&self, writes: impl FnMut(&Path) -> io::Result<T>) -> io::Result<T> {
+        once_it_rests(|| self.may_write(), writes)
     }
 
     /// It was made under another name.
@@ -264,13 +281,41 @@ impl Folder {
             format!("the song's folder isn't in “{lay_in}” any more"),
         ))
     }
+}
 
-    /// Where to write this file. A folder that's a link would take it somewhere else.
-    fn to_write(&self, name: &str) -> io::Result<PathBuf> {
-        to_write_in(&self.may_write()?, name)
+/// Somebody can move the folder between the look where it is and what's done there. Then nothing is found in the old place, as if it
+/// weren't in the song, so it's done again in the new one. `does` changes nothing if it says that something isn't there.
+fn once_it_rests<T>(
+    finds: impl Fn() -> io::Result<PathBuf>,
+    mut does: impl FnMut(&Path) -> io::Result<T>,
+) -> io::Result<T> {
+    let mut at = finds()?;
+    for _ in 0..MOVES {
+        let done = does(&at);
+        if !done
+            .as_ref()
+            .is_err_and(|e| e.kind() == ErrorKind::NotFound)
+        {
+            return done;
+        }
+        let now = finds()?;
+        if now == at {
+            return done;
+        }
+        at = now;
+    }
+    does(&at)
+}
+
+/// Nothing, if it says that there's no such file.
+fn if_there<T>(read: io::Result<T>) -> io::Result<Option<T>> {
+    match read {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        read => read.map(Some),
     }
 }
 
+/// Where to write this file. A folder that's a link would take it somewhere else.
 fn to_write_in(at: &Path, name: &str) -> io::Result<PathBuf> {
     let mut folder = folder_of(name);
     while !folder.is_empty() {
@@ -307,42 +352,49 @@ impl Drop for Folder {
 
 impl Disk for Folder {
     fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
-        let path = self.to_read(name);
         // In a song from someone else it could also be a pipe that never answers, or a link to something without an end.
-        match fs::metadata(&path) {
-            Ok(there) if !there.is_file() => Err(io::Error::other("it isn't a file")),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-            _ => fs::read(path).map(Some),
-        }
+        if_there(self.reads(|at| {
+            let path = at.join(name);
+            match fs::metadata(&path)?.is_file() {
+                true => fs::read(path),
+                false => Err(io::Error::other("it isn't a file")),
+            }
+        }))
     }
 
     fn size(&mut self, name: &str) -> io::Result<Option<u64>> {
-        match fs::metadata(self.to_read(name)) {
-            Ok(there) if !there.is_file() => Err(io::Error::other("it isn't a file")),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-            there => Ok(Some(there?.len())),
-        }
+        if_there(self.reads(|at| {
+            let there = fs::metadata(at.join(name))?;
+            match there.is_file() {
+                true => Ok(there.len()),
+                false => Err(io::Error::other("it isn't a file")),
+            }
+        }))
     }
 
     fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
-        let path = self.to_write(name)?;
-        // A link would take it somewhere else, and a pipe would wait for ever.
-        if fs::symlink_metadata(&path).is_ok_and(|there| !there.is_file()) {
-            fs::remove_file(&path)?;
-        }
-        let mut file = File::create(path)?;
+        let mut file = self.writes(|at| {
+            let path = to_write_in(at, name)?;
+            // A link would take it somewhere else, and a pipe would wait for ever.
+            if fs::symlink_metadata(&path).is_ok_and(|there| !there.is_file()) {
+                fs::remove_file(&path)?;
+            }
+            File::create(path)
+        })?;
         file.write_all(all)?;
         self.written = Some((name.into(), file));
         Ok(())
     }
 
     fn add(&mut self, name: &str, after: u64, more: &[u8]) -> io::Result<()> {
-        let path = self.to_write(name)?;
-        if path.is_symlink() {
-            return Err(io::Error::other(format!("{name} is a link, not a file")));
-        }
         // Opened by its name each time, so it's noticed if someone has taken the folder away.
-        let mut file = open(&path, name)?;
+        let mut file = self.writes(|at| {
+            let path = to_write_in(at, name)?;
+            if path.is_symlink() {
+                return Err(io::Error::other(format!("{name} is a link, not a file")));
+            }
+            open(&path, name)
+        })?;
         let there = file.metadata()?.len();
         if there < after {
             let less = format!("{name} is shorter than dawai left it: {there} bytes, not {after}");
@@ -358,10 +410,10 @@ impl Disk for Folder {
     }
 
     fn sync(&mut self, name: &str) -> io::Result<()> {
-        let path = self.to_write(name)?;
+        to_write_in(&self.may_write()?, name)?;
         let file = match self.written.take().filter(|(written, _)| written == name) {
             Some((_, file)) => file,
-            None => open(&path, name)?,
+            None => self.writes(|at| open(&to_write_in(at, name)?, name))?,
         };
         // On a Mac this waits until it's on the disk itself, and not only in the disk's own memory.
         file.sync_all()
@@ -369,32 +421,33 @@ impl Disk for Folder {
 
     fn rename(&mut self, from: &str, to: &str) -> io::Result<()> {
         // Both in the same place, wherever that is.
-        let at = self.may_write()?;
-        fs::rename(to_write_in(&at, from)?, to_write_in(&at, to)?)
+        self.writes(|at| fs::rename(to_write_in(at, from)?, to_write_in(at, to)?))
     }
 
     fn remove(&mut self, name: &str) -> io::Result<()> {
-        let path = self.to_write(name)?;
+        self.may_write()?;
         self.written = None;
-        fs::remove_file(path)
+        self.writes(|at| fs::remove_file(to_write_in(at, name)?))
     }
 
     fn sync_names(&mut self, folder: &str) -> io::Result<()> {
-        File::open(self.may_write()?.join(folder))?.sync_all()
+        self.writes(|at| File::open(at.join(folder)))?.sync_all()
     }
 
     fn make_folder(&mut self, name: &str) -> io::Result<()> {
-        let path = self.to_write(&format!("{name}/"))?;
-        match fs::create_dir(&path) {
-            Err(e) if e.kind() == ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
-            done => done,
-        }
+        self.writes(|at| {
+            let path = to_write_in(at, &format!("{name}/"))?;
+            match fs::create_dir(&path) {
+                Err(e) if e.kind() == ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
+                done => done,
+            }
+        })
     }
 
     fn names(&mut self, folder: &str) -> io::Result<Vec<String>> {
-        let files = match fs::read_dir(self.to_read(folder)) {
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(vec![]),
-            files => files?,
+        // Once it's open it's the same folder, wherever it goes.
+        let Some(files) = if_there(self.reads(|at| fs::read_dir(at.join(folder))))? else {
+            return Ok(vec![]);
         };
         let names = files.map(|file| Ok(file?.file_name().into_string()));
         let names: io::Result<Vec<_>> = names.collect();

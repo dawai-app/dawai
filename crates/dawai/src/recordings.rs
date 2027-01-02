@@ -387,9 +387,18 @@ fn read_one(
     stops: &AtomicBool,
     later: &mut bool,
 ) -> Result<Arrived, State> {
-    let path = find(file).map_err(State::CantBeRead)?;
-    let path = path.ok_or(State::Missing)?;
-    let found = SoundFile::open(&path).map_err(|why| cant(&why))?;
+    let finds = || find(file).map_err(State::CantBeRead)?.ok_or(State::Missing);
+    let mut path = finds()?;
+    let found = loop {
+        match SoundFile::open(&path).map_err(|why| cant(&why)) {
+            // Somebody can just have moved the song. It would stay missing, because it looks the same there as it did here.
+            Err(State::Missing) => match finds()? {
+                now if now == path => return Err(State::Missing),
+                now => path = now,
+            },
+            opened => break opened?,
+        }
+    };
     let rate = found.rate;
     // Without waiting for what still plays a spare, because others can be read meanwhile.
     let took = loop {

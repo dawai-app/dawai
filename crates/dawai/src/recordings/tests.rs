@@ -101,6 +101,30 @@ impl Drop for Desk {
     }
 }
 
+/// What stands there looks the same before and after, so nobody would look again.
+#[test]
+fn one_thats_moved_between_finding_and_opening_it_arrives() {
+    let moves = |folder: &Path| {
+        let (folder, asked) = (folder.to_path_buf(), AtomicU32::new(0));
+        Find::once(move |file| {
+            let lies_in = match asked.fetch_add(1, Ordering::Relaxed) {
+                0 => folder.join("before"),
+                _ => folder.clone(),
+            };
+            Ok(Some(lies_in.join(file)))
+        })
+    };
+    let mut desk = Desk::with(1 << 30, moves);
+    desk.file("kick.wav", 1000);
+    desk.sample("kick.wav", 1000);
+    assert_eq!(desk.arrive(1).len(), 1);
+    assert_eq!(*desk.state("kick.wav"), State::Loaded);
+    // One that's nowhere is still missing.
+    desk.sample("gone.wav", 1000);
+    assert_eq!(desk.arrive(1).len(), 0);
+    assert_eq!(*desk.state("gone.wav"), State::Missing);
+}
+
 #[test]
 fn a_recording_arrives_and_what_cannot_be_had_says_why() {
     let mut desk = Desk::new(1 << 30);
