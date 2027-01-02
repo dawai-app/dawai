@@ -318,6 +318,8 @@ pub enum Told {
     },
     /// Everything that agents had waiting or running was ended, and this was theirs. The number is the entry's in the log.
     AgentsStopped { by: Who, yours: Yours },
+    /// A person opened a version of the song, so this was taken out. That version has it.
+    VersionOpened { by: Who, kept_in: u64 },
     /// It would have started, stopped or moved the song, and a person did that first.
     PersonFirst,
     /// The same, and the song came to its end before that.

@@ -11,6 +11,9 @@ use std::sync::Arc;
 mod tests;
 
 /// The nodes and cables of one plan, looked at for this.
+///
+/// `patch` in crates/translator/src/held.rs goes by the same rule for boxes, to tell which tracks have to begin afresh when a
+/// version is opened. Change both together.
 pub(crate) struct Patches<'a> {
     /// Those that aren't in a box, in the order they're given.
     pub nodes: Vec<&'a Node>,

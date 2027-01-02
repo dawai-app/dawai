@@ -485,7 +485,7 @@ impl Stage {
     }
 
     /// While playback is paused, an edit lands at once.
-    fn moment_of_edit(&self, asked: When) -> Result<Option<Ticks>, Refused> {
+    pub(crate) fn moment_of_edit(&self, asked: When) -> Result<Option<Ticks>, Refused> {
         if self.is_playing() {
             self.work_out(asked)
         } else {
@@ -493,7 +493,7 @@ impl Stage {
         }
     }
 
-    fn add_edit(&mut self, number: u64, ask: &Ask, moment: Option<Ticks>) -> Asked {
+    pub(crate) fn add_edit(&mut self, number: u64, ask: &Ask, moment: Option<Ticks>) -> Asked {
         let item = Item {
             person: ask.person,
             asked: ask.moment(),
