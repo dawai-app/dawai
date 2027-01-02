@@ -202,7 +202,7 @@ fn read_numbers(all: &[u8]) -> Result<Numbers, NotRead> {
     })
 }
 
-fn read_people(all: &[u8]) -> Result<People, NotRead> {
+pub(super) fn read_people(all: &[u8]) -> Result<People, NotRead> {
     let mut start = read_start(all, "people")?;
     let people = start.each("people", read_person)?;
     start.is_done()?;
