@@ -262,7 +262,7 @@ export interface Asks {
   new_version: { name?: string };
   name_version: { version: number; name: string };
   /** Puts what's in that version into the song, all but the song's name, as one change: `change` in the answer is the one to
-   *  undo. Work that was in no version yet was made one first, and `made` is its number. What's new in the song comes as any
+   *  undo. Work that was in no version yet was made one first, and `made_version` is its number. What's new in the song comes as any
    *  change does. If it can't be opened it's `refused`. Only for a dawai that has `open_versions` in `takes`. */
   open_version: { version: number };
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this and to `new_key`
@@ -848,7 +848,7 @@ export interface NextNow { is: "next"; next: Next }
  *  something that was there already. `address` is where agents connect, whole, and `key` is the
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
  *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `made`: the person last made a new one
- *  then, in milliseconds since 1970, and the same goes for those. After `open_version` it's a version's number instead.
+ *  then, in milliseconds since 1970, and the same goes for those.
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
  *  `stopped`: what `stop_agents` ended. `recorded`: what was recorded, once that goes off. `export`: the number of the one that `export` began, and `measuring` of what `measure` began. `found`: what a search gave, the best first, and `more` how many others there are that were left out. `keep`: what `would_keep` or `keep` found
  *  or did. `older`: what `older` asked for. `sample`: what `make_sample` made, with its `notes`, sentences without a full stop.
@@ -880,10 +880,11 @@ export interface Answer {
   stopped?: Stopped;
   recorded?: Recorded[];
   silent?: Silent;
-  /** What came of `new_version` (`version`, `same`) and `open_version` (`change`, and `made`, which is a version's number there). */
+  /** What came of `new_version` (`version`, `same`) and `open_version` (`change`, `made_version`). */
   version?: number;
   same?: true;
   change?: number;
+  made_version?: number;
 }
 /** Why nobody hears a note that was tried: nothing on its track plays notes, the track or Master is muted, another track is soloed, or none of
  *  the recordings it plays is there yet, or it wasn't read from its folder in time. */
