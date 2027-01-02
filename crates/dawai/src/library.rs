@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 mod inside;
 pub mod order;
 
-pub use inside::{SongFolder, ToRead};
+pub use inside::{Inside, SongFolder, ToRead};
 
 /// The most sounds that are listed of one picked folder.
 pub const MOST_SOUNDS: usize = 50_000;
