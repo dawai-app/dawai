@@ -62,7 +62,7 @@ pub use windows::{Busy, Failed, HowBusy, NotHere, Playback, Saving, Volume, Wind
 
 use song::saving::Trouble;
 use song::{Id, Song, Step, Who};
-use stage::levels::Measuring;
+use stage::levels::{Measuring, ToFit};
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, RecordingOver, Refused,
     Stage, StoppedAgents, Waits, When,
@@ -230,9 +230,9 @@ pub trait Dawai {
             "Quit dawai and open it again",
         ))
     }
-    /// Begins to measure what the effects in the Notes boxes of this track's instrument take away, for what comes in its place. It
-    /// returns at once. Nothing if there are none that have to be measured.
-    fn measures_old(&mut self, _track: Id, _until: Instant) -> Option<Measuring> {
+    /// Begins to measure how loud a new sound has to be to fit in the old one's place. It returns at once. Nothing if this dawai
+    /// can't.
+    fn fits(&mut self, _of: ToFit, _until: Instant) -> Option<Measuring> {
         None
     }
     /// What came over this connection, for the song as it is now. Nothing if none has been read there, or it's gone.

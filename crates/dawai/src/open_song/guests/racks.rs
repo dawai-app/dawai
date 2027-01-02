@@ -217,6 +217,7 @@ fn make(
             long: Ticks::from_quarters(HELD * of.tempo / 60.0),
         },
         rate: RATE,
+        before_levels: false,
     };
     let mut rendering = render.begin().map_err(|_| fails())?;
     let mut sound = vec![];
