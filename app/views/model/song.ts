@@ -1,6 +1,6 @@
 // The whole song, what moves on every frame, what a person can do, and how it’s going.
 import type { Message, Meter, Person } from "../../look/index.ts";
-import type { Exporting, Found, Racks, SongName } from "../../link/messages.ts";
+import type { Exporting, Found, Racks, SongName, Version, VersionsNow } from "../../link/messages.ts";
 import type { TimeMap } from "../../time/map.ts";
 import type { NoteActs } from "../notes.ts";
 import type { ClipActs, Put } from "../picked.ts";
@@ -14,7 +14,11 @@ import type { Here, Change, Event, Way, InSong, Player, Connection, Paged } from
 import type { Apart, LeftOut, Exports, Measurements, Measures } from "./master.ts";
 import type { Place } from "../graph/places.ts";
 
-export type { SongName };
+export type { SongName, Version };
+/** The song's versions, newest first, and the one that's open now. */
+export type Versions = Pick<VersionsNow, "versions" | "on">;
+/** "Version 4", or the name it's been given. */
+export const versionName = (v: Pick<Version, "version" | "name">) => v.name ?? `Version ${v.version}`;
 
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
  *  Keep that's being changed, by its line in What's happened. */
@@ -89,6 +93,7 @@ export interface Song {
   modules?: readonly Module[]; // and the nodes that can be added by hand, in the order dawai lists them
   recordings?: readonly Sample[]; // in the order they came in
   savedRacks?: Racks; // those saved for every song, from a dawai that saves them
+  versions?: Versions; // from a dawai that has them
   exports?: readonly Exporting[]; // only from a dawai that can export for a window
   measuring?: Measurements; // the same, for measuring
   limiter?: { box: string; push: string }; // the one on Master that dawai would turn up, and its Push
@@ -248,6 +253,12 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   renameSong?: (name: string) => Promise<NotOpened | undefined>;
   /** The panel had closed when the refusal came. */
   notRenamed?: (why: NotOpened) => void;
+  /** Makes a version of the song as it is now, and says what came of it. Without it the panel offers no versions. */
+  newVersion?: () => void;
+  /** Gives back why it wasn't renamed, if it wasn't. */
+  nameVersion?: (version: number, name: string) => Promise<string | undefined>;
+  /** Puts what's in it into the song. Gives back why it wasn't opened, if it wasn't. */
+  openVersion?: (version: number) => Promise<string | undefined>;
   /** Changes the name that goes with the person's songs: see `your_name`. Gives back the words for under the field if it
    *  wasn't changed. */
   yourName?: (name: string) => Promise<string | void>;
