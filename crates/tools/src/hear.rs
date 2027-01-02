@@ -63,6 +63,7 @@ mod say;
 mod side;
 pub(crate) mod silence;
 pub(crate) use say::silent_in;
+mod stutter;
 
 /// What of a song.
 #[derive(Clone, Debug, PartialEq)]
@@ -149,6 +150,11 @@ pub trait Sound {
     }
     /// From the next piece on, it also keeps what these nodes show. The sound stays the same.
     fn reads(&mut self, _: &[Id]) {}
+    /// The same bars rendered again, with what this node gives after the final mix, as [`ToHear::Leaving`] has it. Nothing
+    /// if it can't be done.
+    fn leaves(&mut self, _from: Ticks, _to: Ticks, _node: Id) -> Option<Box<dyn Sound>> {
+        None
+    }
     /// For each number of those nodes, what it did up to now.
     fn shown(&self) -> Vec<Showed> {
         vec![]
@@ -503,6 +509,7 @@ fn some_bars(
     let parts = (only_these && tracks.len() == 1 && !by_itself && playing.is_none())
         .then(|| side::parts(records, names.bars(), to, bars));
     let listened = tracks.clone();
+    let rendered = tracks.clone();
     let unmeasured = every.len() - tracks.len();
     // Without `what` all are measured, and fewer would leave time for more bars.
     let could_fit_more = matches!(listed, Listed::All) && !only_these;
@@ -555,6 +562,11 @@ fn some_bars(
         besides,
     };
     let aim = aimed.as_ref().map(|aimed| (aimed.limiter, aimed.aim));
+    // Only bars of the timeline can be rendered again node by node.
+    let stutters = match round.is_none() {
+        true => stutter::Stutters::of(&names, &rendered, (from, to)),
+        false => stutter::Stutters::default(),
+    };
     let measured = measured(
         dawai,
         song.records,
@@ -564,6 +576,7 @@ fn some_bars(
         None,
         aim,
         reads,
+        stutters,
         called,
     )?;
     Ok(Box::new(move |goes_on| {
@@ -803,6 +816,7 @@ fn one_note(
         Some(ends),
         None,
         reads,
+        stutter::Stutters::default(),
         called,
     )?;
     Ok(Box::new(move |goes_on| {
@@ -862,6 +876,7 @@ fn measured(
     held: Option<f64>,
     aim: Option<((Id, &'static str), f64)>,
     reads: Vec<Id>,
+    stutters: stutter::Stutters,
     called: Instant,
 ) -> Result<Waits, Refusal> {
     let (tell, told) = channel();
@@ -875,6 +890,10 @@ fn measured(
                 let is_wanted = || is_wanted.strong_count() > 0;
                 sound.reads(&reads);
                 in_time::all(sound, cut, among.as_ref(), held, called, MOST, times)
+                    .map(|mut heard| {
+                        heard.repeating = stutters.repeating(sound, &heard, called);
+                        heard
+                    })
                     .and_then(|heard| with_push(sound, heard, aim, called + MOST, &is_wanted))
             }
             Err(why) => Err(Stopped::CantPlay(why)),
@@ -1191,7 +1210,13 @@ impl Words {
             why_silent: match its.silent {
                 None => String::new(),
                 Some(Silence::Broke(_)) => broken_on(heard, its.id).unwrap_or_default(),
-                Some(_) => track.why.says(pitches),
+                Some(silence) => {
+                    let mut repeating = heard.repeating.iter();
+                    match repeating.find(|(track, _)| *track == its.id) {
+                        Some((_, name)) if silence == Silence::Unclear => stutter::says(name),
+                        _ => track.why.says(pitches),
+                    }
+                }
             },
             notes: its.notes,
             on_kick: its.on_kick,

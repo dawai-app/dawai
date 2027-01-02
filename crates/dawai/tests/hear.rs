@@ -225,6 +225,54 @@ fn silence_says_why() {
     assert_eq!(line(&said, &names[1]), off);
 }
 
+/// A kick on a new track, with a Stutter that's held from the start of the song.
+fn held_kick(note: &str) -> Desk {
+    let mut desk = Desk::new();
+    let steps = json!({"steps": [
+        {"add": "track", "name": "Drums"},
+        {"add": "node", "is": "notes", "name": "Kick", "to": "drums", "set": {"until": "The end"},
+         "inside": [{"is": "kick", "name": "Body"}]},
+        {"add": "node", "is": "stutter", "name": "Stutter", "to": "drums"},
+        {"add": "clip", "to": "drums", "name": "Four", "at": "1|1", "loop": "1 bar", "for": "4 bars",
+         "notes": note},
+        {"curve": "drums/stutter.hold", "are": "1|1 on"},
+    ]});
+    desk.with_call(steps, edit).unwrap();
+    desk
+}
+
+#[test]
+fn a_stutter_that_began_in_silence_is_why_its_silent() {
+    // Its first slice is over long before the kick.
+    let mut desk = held_kick("1|3 C2 .25 v110");
+    let said = desk.hears(json!({"bars": "1-2"}));
+    assert_eq!(
+        line(&said, "Drums"),
+        "Drums: silent. Drums/Stutter repeats silence: what it caught when it began had no sound in it. Let it begin \
+         where something sounds"
+    );
+    // A switch's curve can only hold, so it isn't said. "on hold" reads like "paused".
+    let curve = desk.with_call(json!({"at": ["Drums/Stutter.hold"]}), look);
+    let curve = curve.unwrap();
+    assert!(
+        curve.contains("1|1 on") && !curve.contains("on hold"),
+        "{curve}"
+    );
+}
+
+#[test]
+fn a_stutter_that_began_in_sound_is_not_blamed() {
+    let mut desk = held_kick("1|1 C2 .25 v110");
+    let said = desk.hears(json!({"bars": "1-2"}));
+    assert!(!line(&said, "Drums").contains("silent"), "{said}");
+    // Faded away to nothing it's silent too, and it did catch a sound.
+    let steps = json!({"steps": [{"set": {"drums/stutter.fade": "100 %"}}]});
+    desk.with_call(steps, edit).unwrap();
+    let said = desk.hears(json!({"bars": "2"}));
+    let unclear = "Drums: silent, and it isn't clear why";
+    assert!(line(&said, "Drums").starts_with(unclear), "{said}");
+}
+
 /// Its clips go on for two bars. A note by itself is heard in full, wherever the song ends.
 #[test]
 fn after_an_end_that_is_set_it_is_silent_for_that_reason() {
