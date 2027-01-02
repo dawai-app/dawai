@@ -229,7 +229,7 @@ mod tests {
             let after = shelf.opens(hail.place, None, calls_itself, 1);
             // The last of it is saved where it is now.
             open.saver.close(&open.song).unwrap();
-            let there = shelf.there("Hail", None);
+            let there = shelf.there("Hail");
             assert!(there.numbered(rain).is_ok_and(|at| at == now));
             assert!(there.renames(rain, "Snow").is_ok());
             assert!(after(true).followed.is_ok());
@@ -270,7 +270,7 @@ mod tests {
         assert!(after(is_closed).followed.is_ok());
 
         assert!(is_last(&last, &at("Hail")).unwrap());
-        let there = shelf.there("Hail", None);
+        let there = shelf.there("Hail");
         assert!(there.numbered(rain).is_ok_and(|now| now == at("Rain")));
         let is_not_there = |no: No| match no {
             No::Cant(cant) => matches!(cant.because, Some(Because::NotThere)),

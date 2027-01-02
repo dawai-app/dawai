@@ -2,6 +2,7 @@
 use super::agent::{Agent, listed, person, song};
 use super::common::{Dawai, Place};
 use super::has;
+use super::moved::is_open_alone;
 use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -369,7 +370,7 @@ fn with_only_one_song_nothing_is_made() {
 }
 
 #[test]
-fn a_person_copies_the_song_that_plays_with_what_waits_to_land() {
+fn a_person_saves_the_song_that_plays_under_another_name_with_what_waits_to_land() {
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
@@ -395,7 +396,7 @@ fn a_person_copies_the_song_that_plays_with_what_waits_to_land() {
     assert_ne!(waiting, before);
 
     // A name that's taken, however it's written, changes nothing there.
-    let ask = window.asks(json!({"is": "copy_song", "name": "rain"}));
+    let ask = window.asks(json!({"is": "save_as", "name": "rain"}));
     let no = window.until(ask).pop().unwrap();
     assert_eq!(
         (&no["is"], &no["field"]),
@@ -404,12 +405,13 @@ fn a_person_copies_the_song_that_plays_with_what_waits_to_land() {
     );
     assert_eq!(rain(), rains);
 
-    window.asks(json!({"is": "copy_song", "name": "Try"}));
-    while window.hear().is_some() {}
+    let ask = window.asks(json!({"is": "save_as", "name": "Try"}));
+    let said = window.until(ask).pop().unwrap();
+    assert_eq!(said["is"], "answer", "{said}");
     let copy = song(&dawai, &place);
     assert!(has(&copy, "Try"), "{copy}");
     assert_eq!(all_of_it(copy), waiting);
-    let (mut window, _) = person(&dawai, &place);
+    is_open_alone(&place, "songs/Try.dawai");
     window.asks(json!({"is": "open_song", "name": "First song"}));
     while window.hear().is_some() {}
     let first = song(&dawai, &place);

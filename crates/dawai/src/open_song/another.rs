@@ -119,19 +119,14 @@ impl OpenSong {
         all.find(|one| one.number() == number)
     }
 
-    /// The other songs there are. `copies`: if this one is to be copied.
-    pub(crate) fn there(&self, copies: bool) -> Result<There, String> {
-        let (Some(shelf), Some(samples)) = (&self.shelf, &self.samples) else {
+    /// The other songs there are.
+    pub(crate) fn there(&self) -> Result<There, String> {
+        let (Some(shelf), Some(_)) = (&self.shelf, &self.samples) else {
             return Err(
                 "this song isn't kept in a folder, so dawai can't go from it to another".into(),
             );
         };
-        // Without its history, which can be long.
-        let song = copies.then(|| self.stage.song().without_history());
-        Ok(shelf.there(
-            self.calls_itself(),
-            song.map(|song| (song, samples.clone(), self.newest())),
-        ))
+        Ok(shelf.there(self.calls_itself()))
     }
 
     /// What windows know this song by, and what its folder is in. None if it's kept nowhere.

@@ -56,7 +56,7 @@ impl OpenSong {
             let wrong = "This song is being saved under another name already";
             return Err(Refusal::new(wrong, "Wait until that's done").into());
         }
-        let there = self.there(false).map_err(|why| No::Cant(why.into()))?;
+        let there = self.there().map_err(|why| No::Cant(why.into()))?;
         let Some(samples) = self.samples.clone() else {
             return Err(No::Cant(
                 "this song isn't kept in a folder".to_string().into(),

@@ -391,13 +391,13 @@ impl tools::Dawai for OpenSong {
         })
     }
 
-    fn songs(&self, copies: bool) -> Result<Box<dyn Songs>, String> {
-        let there = self.there(copies)?;
+    fn songs(&self) -> Result<Box<dyn Songs>, String> {
+        let there = self.there()?;
         Ok(Box::new(there))
     }
 
-    fn songs_for_agents(&self, copies: bool, name: &str) -> Result<Box<dyn Songs>, String> {
-        let there = self.there(copies)?;
+    fn songs_for_agents(&self, name: &str) -> Result<Box<dyn Songs>, String> {
+        let there = self.there()?;
         Ok(Box::new(ForAgents::new(
             there,
             self.folders(),

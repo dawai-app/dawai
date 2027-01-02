@@ -171,7 +171,7 @@ impl Dawai for Stand {
         self.other.take()
     }
 
-    fn songs(&self, _: bool) -> Result<Box<dyn crate::Songs>, String> {
+    fn songs(&self) -> Result<Box<dyn crate::Songs>, String> {
         let songs = self.songs.as_ref().ok_or("there's only this song")?;
         Ok(songs())
     }
