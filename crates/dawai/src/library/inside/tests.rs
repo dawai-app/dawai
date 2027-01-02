@@ -42,7 +42,7 @@ fn inside<T: Send + 'static>(
 
 /// What's in this file of it. Nothing if it isn't there.
 fn content(at: &Path, name: &'static str) -> Option<String> {
-    let went = inside(at, move |inside| {
+    let went = inside(at, move |inside| -> Result<Option<String>, Why> {
         let found = inside.open(name)?;
         let size = inside.size(name)?;
         assert_eq!(found.as_ref().map(|(_, bytes)| *bytes), size, "{name}");

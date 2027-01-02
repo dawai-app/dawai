@@ -11,7 +11,7 @@
 //! - The sounds in a song have numbers of the same sort: see [`inside`].
 //! - Songs go by the numbers they have everywhere, and by the names they have when somebody asks: see [`songs`].
 use self::brings::Brings;
-use self::inside::{InSongs, Wanted};
+use self::inside::InSongs;
 use self::songs::OfSongs;
 use crate::library::{Asked, Folder, Library, News, Open, Sound, State, Whole, Why, Within, order};
 use crate::picked::{ForExports, ForSongs, Picked, SONGS_FOLDER, Trouble};
