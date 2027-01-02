@@ -43,6 +43,8 @@ test("by keyboard alone: a new song under a free name, and the first one again f
   await onName(page, "Slow river");
   await page.keyboard.press("Enter");
   await focused(page, "New song…");
+  // The menu gives it the keyboard once more a frame later, which would take it back from what's focused here.
+  await page.evaluate(() => new Promise(requestAnimationFrame));
   await item(page, "Open Recent").focus();
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(() => document.activeElement!.querySelector(".name")?.textContent === "Night bus");
