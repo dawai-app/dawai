@@ -16,7 +16,7 @@ const says = (page: Page) => panel(page).locator(".says").allInnerTexts();
 const press = async (page: Page, name: string) => { await row(page, name).locator(".name").click(); await answered(page); };
 const key = async (page: Page, k: string) => { await page.keyboard.press(k); await answered(page); };
 const focused = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement).innerText.replace(/\s+/g, " "));
-const buttons = (page: Page) => panel(page).getByRole("list", { name: "Devices" }).getByRole("button").allInnerTexts();
+const buttons = (page: Page) => panel(page).getByRole("list", { name: "Devices" }).locator("li:not(.fold)").getByRole("button").allInnerTexts();
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
 const open = async () => {
   const got = await gallery.open("view=Song&pretend=");
@@ -132,12 +132,12 @@ test("Playing stands for as long as it's heard: a drum plays at every press, and
   assert.match(await row(page, "Once").innerText(), /0:02/);
   await press(page, "Once");
   await press(page, "Once"); // while it says so, a press stops it
-  assert.deepEqual((await asked(page)).slice(6), ["up", once, "up"]);
+  assert.deepEqual((await asked(page)).slice(5), ["up", once, "up"]);
   await press(page, "Once");
   await gone();
   assert.ok(await row(page, "Once").locator(".dim").evaluate((e) => e.scrollWidth <= e.clientWidth), "the length is whole on the chosen row");
   await press(page, "Once"); // and after that it plays it again
-  assert.deepEqual((await asked(page)).slice(9), [once, "up", once]);
+  assert.deepEqual((await asked(page)).slice(8), [once, "up", once]);
   assert.deepEqual(await says(page), ["Playing"]);
   // One that loops is held, as an instrument is.
   await press(page, "Round");
@@ -158,7 +158,6 @@ test("the halves by keyboard, and the open song with nothing in it", async () =>
   await key(page, "Enter"); // Space stays the song's Play
   assert.equal(await half(page, "Files").getAttribute("aria-checked"), "true");
   const foot = panel(page).locator(".sounds-foot");
-  assert.equal(await foot.count(), 0, "nothing to listen to");
   await panel(page).getByText("No samples in this song yet.").waitFor();
   const chooser = page.waitForEvent("filechooser");
   await panel(page).getByRole("button", { name: "Import…" }).click();
@@ -167,7 +166,6 @@ test("the halves by keyboard, and the open song with nothing in it", async () =>
   await half(page, "Devices").click();
   assert.match(await foot.innerText(), /Click to preview\./);
   await fold(page, "Instruments");
-  assert.equal(await foot.count(), 0, "an effect can't be played");
   await page.getByRole("button", { name: "Browser", exact: true }).click();
   await page.getByRole("button", { name: "Browser", exact: true }).click();
   assert.equal(await heading(page, "Instruments").getAttribute("aria-expanded"), "false", "kept while the browser is shut");

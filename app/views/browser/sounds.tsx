@@ -410,8 +410,6 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   const aloud = says ?? (chosen?.hit ? "Playing" : undefined);
   const choose = importing && (() => chooser.current!.click());
   const where = end ? `At ${end}` : "Select a track first.";
-  // Only where there's something to listen to: an effect can't be played.
-  const previews = act.audition && ([...listedSounds, ...listedFiles].some((i) => i.group !== "Effects") || listedRacks.some((r) => heardRacks.some((i) => i.id === `rack-${r.saved}`)));
   // The sounds of a folder, under the names of the folders in it that they lie in. Its own come first.
   const headed = files.map((i, n) => {
     const lies = i.file!.in, under = lies && lies.id !== files[n - 1]?.file!.in?.id;
@@ -520,7 +518,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
         </li>
       ))}</List>}
       {act.audition && <span className="aloud" role="status">{aloud && `${(heard.find((i) => i.id === chosen!.id) ?? footed)?.name}: ${aloud}`}</span>}
-      {(previews || last) && <Foot hint={previews} listened={last && !removed ? { name: footed!.name, wave: last.wave, plays: chosen?.id === footed!.id && !!chosen.plays } : undefined} onPreview={() => press(footed!)} onStop={hush} />}
+      {act.audition && <Foot hint listened={last && !removed ? { name: footed!.name, wave: last.wave, plays: chosen?.id === footed!.id && !!chosen.plays } : undefined} onPreview={() => press(footed!)} onStop={hush} />}
       {dragged}
       {menued && <ActionsAt at={menu!} label={menued.name} items={lines(menued)} onClose={() => setMenu(undefined)} />}
       {rackMenued && <ActionsAt at={menu!} label={rackName(rackMenued)} items={rackLines(rackMenued)} onClose={() => setMenu(undefined)} />}

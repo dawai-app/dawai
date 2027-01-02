@@ -173,13 +173,13 @@ test("a sample on an empty slot of a track with no sound gives the track the sam
 test("a sample that's a hair over a bar gets one bar, and it takes no clip where there's a sound or for an instrument", async () => {
   const { page, faults } = await open("Clips");
   const { vox, brk, rows } = await voice(page);
-  await half(page, "Files").click();
   const bass = await track(page, "Bass"), instrument = await sound(page, "instrument");
   await hold(page, await rowOf(page, "instrument"), slot(page, vox, 0));
   assert.match(await ghost(page).innerText(), /To Vox/);
   await page.locator(".move-around").waitFor();
   await page.keyboard.press("Escape");
   await page.mouse.up();
+  await half(page, "Files").click();
   await hold(page, panel(page).locator(`#sound-${brk}`), slot(page, bass, rows.length ? rows.length - 1 : 0));
   assert.match(await ghost(page).innerText(), /Replaces the sound on Bass/);
   await page.keyboard.press("Escape");
@@ -192,6 +192,7 @@ test("a sample that's a hair over a bar gets one bar, and it takes no clip where
   const [, clip] = await edits(page);
   assert.equal(clip!.steps![0]!.loop, 4);
   await page.evaluate(() => { (window as unknown as Its).pretend.heard.length = 0; });
+  await half(page, "Devices").click();
   await hold(page, await rowOf(page, "instrument"), slot(page, bass, 0));
   await page.mouse.up();
   await answered(page);
