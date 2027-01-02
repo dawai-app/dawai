@@ -66,7 +66,7 @@ The steps are in [AGENTS.md](../AGENTS.md). A rule on main refuses anything that
 
 ## Checks stay fast
 
-The quick check runs where the builder works. The full check runs on GitHub, in the merge queue, by itself. The deep check runs there or on the Mac, when someone starts it. They're the same checks everywhere: GitHub only calls `./check`. There the full check is done by three computers side by side: two for half of the screen tests each, one for everything else. Its machines cost nothing, because the repository is public, and they're slower, so they have limits of their own in `checks/limits.json`. When they're down, the full check runs on the Mac. How it all goes is in [AGENTS.md](../AGENTS.md).
+The quick check runs where the builder works. The full check runs on GitHub, in the merge queue, by itself. The deep check runs there or on the Mac, when someone starts it. They're the same checks everywhere: GitHub only calls `./check`. There the full check is done by four computers side by side: two for half of the screen tests each, one for the Rust tests, one for everything else. Its machines cost nothing, because the repository is public, and they're slower, so they have limits of their own in `checks/limits.json`. When they're down, the full check runs on the Mac. How it all goes is in [AGENTS.md](../AGENTS.md).
 
 | | When | Limit |
 |---|---|---|
