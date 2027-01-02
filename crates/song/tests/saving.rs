@@ -19,6 +19,7 @@ use song::*;
 use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::time::Instant;
 use time::Ticks;
 
 #[path = "saving/beside.rs"]
@@ -102,6 +103,7 @@ struct Work {
     /// The song's file in each version that was made, by its number less one.
     versions: Vec<Vec<u8>>,
     makes_versions: bool,
+    saves: usize,
 }
 
 impl Work {
@@ -117,6 +119,7 @@ impl Work {
             gone: vec![],
             versions: vec![],
             makes_versions: with_versions(seed),
+            saves: 0,
         }
     }
 
@@ -147,6 +150,7 @@ impl Work {
             gone,
             versions: vec![],
             makes_versions: work.makes_versions,
+            saves: 0,
         }
     }
 
@@ -255,10 +259,12 @@ impl Work {
             }
         }
         // Without the dice, so a song is the same with versions and without until one is opened. Three are enough: with more
-        // of them each opening takes longer, and nothing else happens.
-        if self.makes_versions && self.versions.len() < 3 && handed % 3 == 0 {
+        // of them each opening takes longer, and nothing else happens. By counting the saves, every song gets to both, with some
+        // work between.
+        self.saves += 1;
+        if self.makes_versions && self.versions.len() < 3 && self.saves.is_multiple_of(3) {
             self.makes_a_version(steps);
-        } else if self.makes_versions && handed % 3 == 1 && !self.versions.is_empty() {
+        } else if self.makes_versions && self.saves % 3 == 1 && !self.versions.is_empty() {
             self.opens_a_version(steps, handed % self.versions.len() as u64 + 1);
         }
     }
@@ -623,11 +629,22 @@ fn sessions(every: usize, usual: Range<u64>, fails: fn(u64, usize) -> Range<usiz
             if seed >= end {
                 return count;
             }
+            let began = Instant::now();
             let run = || session(seed, every, |step| fails(seed, step));
             let Ok(more) = std::panic::catch_unwind(run) else {
                 next.store(end, Ordering::Relaxed); // the others can stop
                 panic!("run it again with {}", again(seed, every));
             };
+            println!(
+                "song {seed}, {} versions: {} crashes in {:.0} s",
+                if with_versions(seed) {
+                    "with"
+                } else {
+                    "without"
+                },
+                more.crashes,
+                began.elapsed().as_secs_f64()
+            );
             count.add(more);
         }
     });
