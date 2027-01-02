@@ -343,6 +343,7 @@ impl Disk for Pretend {
             is_only_online: at.to_str().unwrap().contains("online"),
             is_hidden: false,
             which: (1, 1),
+            bytes: 1,
         })
     }
 
@@ -619,7 +620,7 @@ fn letting_go_of_it_all_waits_for_no_disk() {
 /// Whoever adds a line that touches a disk in another way has to say so here.
 #[test]
 fn it_only_lists_looks_and_opens() {
-    let own = include_str!("../library.rs");
+    let own = concat!(include_str!("../library.rs"), include_str!("inside.rs"));
     let uses = |what: &str| -> Vec<&str> {
         let after = own.split(what).skip(1);
         let mut all: Vec<&str> = after
@@ -637,6 +638,7 @@ fn it_only_lists_looks_and_opens() {
         uses("fs::"),
         [
             "",
+            "File",
             "FileType",
             "Metadata",
             "MetadataExt",
@@ -646,7 +648,14 @@ fn it_only_lists_looks_and_opens() {
     );
     assert_eq!(
         uses("folders::"),
-        ["", "is_only_online", "open_found", "really"]
+        [
+            "",
+            "NotOpened",
+            "is_only_online",
+            "open_found",
+            "ours",
+            "really"
+        ]
     );
     assert_eq!(uses("File::"), Vec::<&str>::new());
     assert!(!own.contains("OpenOptions") && !own.contains("Command"));

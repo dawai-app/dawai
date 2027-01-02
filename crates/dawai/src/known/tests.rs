@@ -66,10 +66,10 @@ fn agents_can_tell_two_of_one_name_apart_without_a_path() {
     }
     let called = |place| known.called(place, 9, "");
     assert_eq!(called(0), "Rain");
-    assert_eq!(called(1), "Rain (in Album, song 2)");
-    assert_eq!(called(2), "Rain (in Album, song 3)");
-    assert_eq!(called(3), "Hail (in Album)");
-    assert_eq!(known.called(3, 3, "Snow"), "Snow (in Album)");
+    assert_eq!(called(1), "Album/Rain (song 2)");
+    assert_eq!(called(2), "Album/Rain (song 3)");
+    assert_eq!(called(3), "Album/Hail");
+    assert_eq!(known.called(3, 3, "Snow"), "Album/Snow");
 }
 
 #[test]

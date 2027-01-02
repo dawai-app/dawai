@@ -16,6 +16,7 @@ use song::saving::Place;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use tools::{KnownAs, Listed, as_listed};
 
 /// The newest songs and the folder used last, in dawai's own folder. [`LAST`](crate::songs::LAST) stays beside it: it says which
 /// song is opened at the start, also to a dawai from before this.
@@ -66,6 +67,8 @@ struct All {
     places: HashMap<PathBuf, usize>,
     /// Places in `songs`, the newest first.
     newest: Vec<usize>,
+    /// Goes up whenever the folder of a song gets another name.
+    moves: u64,
     /// Those that were picked.
     folders: Vec<Arc<ForSongs>>,
     /// The one of those that a person last made a song in. None if that's the songs folder.
@@ -115,6 +118,16 @@ pub(crate) enum KeepsIn {
     Songs(PathBuf),
     /// One that the person chose. It's never made.
     Chosen(Arc<ForSongs>),
+}
+
+impl KeepsIn {
+    /// Where it was when it was picked. It's only for dawai itself.
+    pub(crate) fn path(&self) -> &Path {
+        match self {
+            KeepsIn::Songs(songs) => songs,
+            KeepsIn::Chosen(folder) => folder.path(),
+        }
+    }
 }
 
 impl One {
@@ -331,27 +344,68 @@ impl Known {
             .collect()
     }
 
-    /// What an agent knows this song by. For one that isn't in the songs folder, also what its own folder is called. Two that would
-    /// still be called the same get their number too. `open`: the place of the open one, and what it calls itself.
+    /// What an agent knows this song by. `open`: the place of the open one, and what it calls itself.
     pub(crate) fn called(&self, place: usize, open: usize, name: &str) -> String {
-        let all = self.all();
-        let called = |place: usize, one: &One| {
-            let is = one.name((place == open).then_some(name));
-            let is_ours = self.songs.is_some() && one.at().parent() == self.songs.as_deref();
-            (is, (!is_ours).then(|| one.lies_in()))
+        let mut listed = self.listed(&[number(place)], open, name);
+        listed.pop().map(|one| one.name).unwrap_or_default()
+    }
+
+    /// The songs with these numbers as an agent knows them: one in the songs folder by its name alone, and any other with what its
+    /// own folder is called, such as `Album/Rain`. Two that would still be called the same get their number too.
+    pub(crate) fn listed(&self, songs: &[u64], open: usize, name: &str) -> Vec<Listed> {
+        let (all, newest) = {
+            let all = self.all();
+            (all.songs.clone(), all.newest.clone())
         };
-        let this = called(place, &all.songs[place]);
-        let mut others = all.songs.iter().enumerate();
-        let is_twice = others.any(|(nth, one)| {
-            nth != place && one.was_open && !one.is_gone && called(nth, one) == this
-        });
-        match this {
-            (name, None) => name,
-            (name, Some(folder)) if is_twice => {
-                format!("{name} (in {folder}, song {})", number(place))
+        let called = |place: usize, one: &One| {
+            let is = as_listed(&one.name((place == open).then_some(name)));
+            let is_ours = self.songs.is_some() && one.at().parent() == self.songs.as_deref();
+            match is_ours {
+                true => is,
+                false => format!("{}/{is}", as_listed(&one.lies_in())),
             }
-            (name, Some(folder)) => format!("{name} (in {folder})"),
+        };
+        let mut times: HashMap<String, usize> = HashMap::new();
+        for (place, one) in all.iter().enumerate().filter(|(_, one)| !one.is_gone) {
+            *times.entry(called(place, one)).or_default() += 1;
         }
+        let each = songs.iter().filter_map(|number| {
+            let place = usize::try_from(number.checked_sub(1)?).ok()?;
+            let one = all.get(place)?;
+            let name_in_list = called(place, one);
+            // In the songs folder only the open one can have another's name, until it's closed.
+            let is_twice = name_in_list.contains('/') && times.get(&name_in_list) > Some(&1);
+            Some(Listed {
+                name: match is_twice {
+                    true => format!("{name_in_list} (song {number})"),
+                    false => name_in_list,
+                },
+                at: one.at(),
+                is_open: place == open,
+                known_as: Some(KnownAs {
+                    number: *number,
+                    alone: as_listed(&one.name((place == open).then_some(name))),
+                    folder: as_listed(&one.lies_in()),
+                    is_recent: newest.contains(&place),
+                }),
+            })
+        });
+        each.collect()
+    }
+
+    /// Goes up whenever the folder of a song gets another name, as far as dawai knows.
+    pub(crate) fn moves(&self) -> u64 {
+        self.all().moves
+    }
+
+    /// The folder that this song is in, to put another beside it. It isn't looked at yet.
+    pub(crate) fn beside(&self, at: &Path) -> Option<KeepsIn> {
+        let folder = at.parent()?;
+        if self.songs.as_deref() == Some(folder) {
+            return Some(KeepsIn::Songs(folder.into()));
+        }
+        let folder = ForSongs::at(folder.into(), self.home.as_deref()?);
+        Some(KeepsIn::Chosen(Arc::new(folder)))
     }
 
     /// This one is open from now on. `instead`: the one that it takes the place of among the newest. Gives its place. Nothing is
@@ -540,6 +594,7 @@ impl All {
         match goes {
             Some(place) => self.goes(place, from, to),
             None => {
+                self.moves += 1;
                 if let Some(gone) = self.places.remove(to) {
                     self.loses_its_place(gone);
                 }
@@ -550,6 +605,7 @@ impl All {
 
     /// The same for the one in this place. Another song can be at `from` by now: that one stays.
     fn goes(&mut self, place: usize, from: &Path, to: &Path) {
+        self.moves += 1;
         if self.song_at(from, May::BeOpen) == Some(place) {
             self.places.remove(from);
         }

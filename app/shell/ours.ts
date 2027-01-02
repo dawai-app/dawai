@@ -20,6 +20,16 @@ export const idOf = (start: Start) => (start.tries === null ? ID : `${ID}.try`);
 /** The other app's, on the owner's Mac. dawai refuses them too, but only after folders were made there. */
 export const notOurs = (folder: string) => folder.split("/").some((name) => name === ".dawai" || name === "dawai-safe-copies");
 
+/** What macOS knows a song's folder by. */
+export const SONG = "org.dawai.song";
+
+/** What build.ts adds to the app's Info.plist: a song's folder, `Name.dawai`, is one thing in Finder, and a double-click opens
+ *  it in dawai. Only in the owner's app: a try that claimed songs too could be given one of the owner's. */
+export const claims = ({ tries }: Start): Record<string, unknown> => (tries !== null ? {} : {
+  UTExportedTypeDeclarations: [{ UTTypeIdentifier: SONG, UTTypeDescription: "dawai song", UTTypeConformsTo: ["com.apple.package"], UTTypeTagSpecification: { "public.filename-extension": ["dawai"] } }],
+  CFBundleDocumentTypes: [{ CFBundleTypeName: "dawai song", CFBundleTypeRole: "Editor", LSHandlerRank: "Owner", LSItemContentTypes: [SONG], LSTypeIsPackage: true }],
+});
+
 export function readStart(text: string): Start {
   const { tries } = JSON.parse(text) as Partial<Start>;
   if (tries !== null && (typeof tries !== "string" || !tries.startsWith("/"))) throw new Error(`${START} doesn't say where dawai's things are`);

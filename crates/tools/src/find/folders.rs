@@ -140,16 +140,12 @@ fn list(all: &[AddedFolder]) -> String {
     text.trim_end().into()
 }
 
-/// How it is with one, and what the person can do about it.
-fn line(one: &AddedFolder) -> String {
-    let so_far = || format!("it's being read, {} so far", counted(one.sounds, "sound"));
+/// What's in the way of reading one, and what the person can do about it. Nothing if nothing is.
+pub(crate) fn whats_wrong(is: FolderIs) -> Option<String> {
     let again = "press \"Look again\" there";
-    let mut says = match one.is {
-        FolderIs::NotRead => "not read yet".into(),
+    Some(match is {
+        FolderIs::NotRead | FolderIs::Reading | FolderIs::Quiet | FolderIs::Read => return None,
         FolderIs::Waiting => "it's waiting for another folder to be read".into(),
-        FolderIs::Reading => so_far(),
-        FolderIs::Quiet => format!("{}. The Mac may be asking the person something", so_far()),
-        FolderIs::Read => counted(one.sounds, "sound"),
         FolderIs::NotAnswering => "its disk isn't answering".into(),
         FolderIs::Gone => format!("it isn't there now. Once it's back, the person can {again}"),
         FolderIs::NotAllowed => format!(
@@ -161,7 +157,18 @@ fn line(one: &AddedFolder) -> String {
         }
         FolderIs::Replaced => "something else is there now. The person can add it again".into(),
         FolderIs::CantBeRead => format!("it couldn't be read. The person can {again}"),
-    };
+    })
+}
+
+/// How it is with one, and what the person can do about it.
+fn line(one: &AddedFolder) -> String {
+    let so_far = || format!("it's being read, {} so far", counted(one.sounds, "sound"));
+    let mut says = whats_wrong(one.is).unwrap_or_else(|| match one.is {
+        FolderIs::Reading => so_far(),
+        FolderIs::Quiet => format!("{}. The Mac may be asking the person something", so_far()),
+        FolderIs::Read => counted(one.sounds, "sound"),
+        _ => "not read yet".into(),
+    });
     if one.is == FolderIs::Read {
         if one.are_more {
             says += ". It has more, and they aren't listed";

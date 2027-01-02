@@ -18,6 +18,7 @@ mod door;
 mod edits;
 mod exports;
 mod files;
+mod inside;
 mod keeps;
 mod line;
 mod measuring;
@@ -40,11 +41,12 @@ pub use chosen::Chosen;
 pub use door::{Beside, Door, Heard, open, open_with};
 pub use exports::{Apart, Export, ExportIs};
 pub use files::{Brought, Cant, NotTaken, TakesFile};
+pub use inside::{FoundInside, NotInside, SoundInSong, WantsInside};
 pub use line::Line;
 pub use measuring::{
     Broke, Clash, End, FoundPush, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure,
 };
-pub use messages::{Fault, Is, Opened, Someone, node_list};
+pub use messages::{AtVersion, Fault, Is, Opened, Someone, node_list};
 pub use picks::{App, CantPick, PickFor};
 pub use racks::{
     BringsRack, BroughtRack, CantUse, Instead, OfRacks, RackSaved, RacksNow, SavedRow,

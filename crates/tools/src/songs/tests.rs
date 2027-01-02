@@ -5,6 +5,7 @@ fn all(names: &[&str]) -> Vec<Listed> {
         name: name.to_string(),
         at: PathBuf::from(name),
         is_open: false,
+        known_as: None,
     });
     each.collect()
 }
@@ -42,18 +43,121 @@ fn a_new_name_is_one_that_no_other_song_has() {
     assert!(matches!(check_new_name("a/b", others), Err(No::Name(_))));
 }
 
+/// As an agent's list has them: the number of each, its folder and its name.
+fn in_folders(songs: &[(u64, &str, &str)]) -> Vec<Listed> {
+    let each = songs.iter().map(|(number, folder, name)| {
+        let alike = songs.iter().filter(|one| (one.1, one.2) == (folder, name));
+        Listed {
+            name: match (*folder, alike.count()) {
+                ("songs", _) => name.to_string(),
+                (_, 1) => format!("{folder}/{name}"),
+                _ => format!("{folder}/{name} (song {number})"),
+            },
+            at: PathBuf::new(),
+            is_open: false,
+            known_as: Some(KnownAs {
+                number: *number,
+                alone: name.to_string(),
+                folder: folder.to_string(),
+                is_recent: false,
+            }),
+        }
+    });
+    each.collect()
+}
+
+#[test]
+fn a_song_in_a_folder_is_found_by_whatever_an_agent_read_or_was_told() {
+    let songs = in_folders(&[
+        (1, "songs", "Rain"),
+        (2, "Album", "Rain"),
+        (3, "Album", "Snow"),
+        (4, "Tape", "Hail"),
+        (5, "Tape", "Hail"),
+        (6, "Tape", "Mist"),
+        (7, "Album", "mist"),
+    ]);
+    let finds = |name: &str| {
+        let number = |one: &Listed| one.known_as.as_ref().unwrap().number;
+        named(&songs, name, &[]).map(|(one, others)| {
+            let others: Vec<u64> = others.into_iter().map(number).collect();
+            (number(one), others)
+        })
+    };
+    for one in &songs {
+        let number = one.known_as.as_ref().unwrap().number;
+        assert_eq!(finds(&one.name).unwrap().0, number, "{}", one.name);
+    }
+    for (name, is, also) in [
+        ("Rain", 1, vec![2]),
+        ("rain", 1, vec![2]),
+        ("Rain (song 1)", 1, vec![]),
+        ("songs/Rain", 1, vec![]),
+        ("album/RAIN", 2, vec![]),
+        ("Snow", 3, vec![]),
+        ("Hail (song 5)", 5, vec![]),
+        ("Mist", 6, vec![7]),
+        ("Album/Snow\u{200b} ", 3, vec![]),
+    ] {
+        assert_eq!(finds(name), Ok((is, also)), "{name}");
+    }
+    for name in ["Hail", "Tape/Hail"] {
+        let both = ["Tape/Hail (song 4)", "Tape/Hail (song 5)"];
+        assert_eq!(finds(name), Err(No::Several(both.map(String::from).into())));
+    }
+    let both = finds("MIST").unwrap_err().for_agents().wrong;
+    assert!(both.contains("\"Tape/Mist\" and \"Album/mist\""), "{both}");
+    for name in ["Storm", "Snow (song 2)", "songs/Snow", "/Snow", ""] {
+        assert!(matches!(finds(name), Err(No::NoSong(..))), "{name}");
+    }
+}
+
+#[test]
+fn whats_missing_is_told_and_what_the_person_can_do() {
+    use crate::FolderIs::{NotAnswering, NotRead};
+    let missing = |folder: &str, is| Missing {
+        folder: folder.into(),
+        is,
+        is_looked_in: false,
+    };
+    let few = [missing("Music", NotRead), missing("Tape", NotAnswering)];
+    let no = No::NoSong("Rain".into(), few.into()).for_agents();
+    let said = "There's no song called \"Rain\". \"Music\" isn't read yet, so songs in it may be missing. Only the person \
+                can have it read: by opening it under Folders in the browser of dawai's window. Songs in \"Tape\" may be \
+                missing: its disk isn't answering. {\"do\": \"list\"} has the names of all others.";
+    assert_eq!(no.to_string(), said);
+    let gone = Missing {
+        is_looked_in: true,
+        ..missing("Tape", crate::FolderIs::Gone)
+    };
+    let says = "Songs in \"Tape\" may be missing: it isn't there now";
+    assert_eq!(missing_lines(&[gone]), [says]);
+    let long = "é".repeat(200);
+    let many: Vec<Missing> = [NotRead, NotAnswering]
+        .into_iter()
+        .flat_map(|is| (0..50).map(move |_| is))
+        .map(|is| missing(&long, is))
+        .collect();
+    let lines = missing_lines(&many);
+    assert!(
+        lines[0].contains(" and 47 more aren't read yet"),
+        "{lines:?}"
+    );
+    assert!(lines.concat().chars().count() < 1_500);
+}
+
 /// The open one has a name that its folder gets later, and in Finder another got it first.
 #[test]
 fn one_that_has_the_open_ones_name_can_be_opened() {
     let mut songs = all(&["Rain", "Rain"]);
     songs[0].is_open = true;
-    assert!(!named(&songs, "Rain").unwrap().is_open);
+    assert!(!named(&songs, "Rain", &[]).unwrap().0.is_open);
 }
 
 #[test]
 fn capitals_only_matter_between_two() {
     let songs = all(&["Rain", "rain", "Snow"]);
-    let at = |name: &str| named(&songs, name).map(|one| one.name.as_str());
+    let at = |name: &str| named(&songs, name, &[]).map(|(one, _)| one.name.as_str());
     assert_eq!(at("rain"), Ok("rain"));
     assert_eq!(at("SNOW"), Ok("Snow"));
     let both = at("RAIN").unwrap_err();

@@ -247,7 +247,7 @@ mod tests {
         fs::rename(&binned, &at).unwrap();
         let again = its.number("Snow");
         assert_eq!(its.known().names(&[again]), [(again, "Snow".into())]);
-        assert!(its.there().opens_number(again, None).is_ok());
+        assert!(its.there().opens_number(again, None, None).is_ok());
     }
 
     #[test]
@@ -266,7 +266,7 @@ mod tests {
             assert!(!saving::is_in_use(&its.at("Snow")));
             assert_eq!(its.known().names(&[snow]), [(snow, "Snow".into())]);
         }
-        assert!(its.there().opens_number(snow, None).is_ok());
+        assert!(its.there().opens_number(snow, None, None).is_ok());
     }
 
     #[test]

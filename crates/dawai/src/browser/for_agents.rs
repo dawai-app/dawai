@@ -2,6 +2,7 @@
 //! names and numbers. **Nothing here begins to read a folder,** tries one again or changes the list: a person does that, in a
 //! window. So macOS never asks anything because of an agent.
 use super::brings::{Brings, No};
+use super::inside::Wanted;
 use super::{Browser, LOOKS};
 use crate::fresh::Fresh;
 use crate::from_window::Passing;
@@ -41,7 +42,7 @@ impl Folders for Browser {
     }
 }
 
-fn added(one: ListedFolder) -> AddedFolder {
+pub(super) fn added(one: ListedFolder) -> AddedFolder {
     use link::FolderIs as Is;
     let (is, so_far) = match one.is {
         Is::NotRead => (FolderIs::NotRead, 0),
@@ -86,7 +87,8 @@ impl Browser {
             .sound_of(number)
             .ok_or((None, NotImported::NotListed))?;
         let name = sound.name();
-        let brings = Brings::new(self.me.clone(), folder, sound);
+        let wanted = Wanted::found(folder, &sound);
+        let brings = Brings::new(self.me.clone(), number, wanted);
         let mut passing = Passing::new(fresh.clone());
         let went = takes_all(brings, &mut passing, is_wanted);
         let went = went.and_then(|()| passing.read(&name, is_wanted));
@@ -129,6 +131,8 @@ fn not_imported(no: No) -> NotImported {
         No::Cant(Why::NotAllowed) => NotImported::NotAllowed,
         No::Cant(Why::OnlyOnline) => NotImported::OnlyOnline,
         No::Cant(Why::NotAnswering) => NotImported::NotAnswering,
+        // That's only for a recording in a song, which agents have no number of.
+        No::Cant(Why::Changed) => NotImported::Changed,
         No::Cant(Why::NotSafe | Why::MayNot(_) | Why::Failed) => {
             NotImported::NoAccess("the Mac couldn't open it".into())
         }

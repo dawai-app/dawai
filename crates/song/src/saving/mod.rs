@@ -46,6 +46,7 @@ mod agreed;
 mod away;
 mod beside;
 mod disk;
+pub mod inside;
 mod rack;
 mod read;
 mod samples;

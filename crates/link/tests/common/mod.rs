@@ -113,6 +113,7 @@ impl Dawai for Program {
             before: (self.run > 0).then_some("First song"),
             song: None,
             notes: &[],
+            at_version: None,
         }
     }
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {

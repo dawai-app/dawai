@@ -217,7 +217,7 @@
     },
     {
       "name": "project",
-      "description": "The songs in dawai. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`.\nversion: keeps how this song is now, for the person to go back to. `name` or none\nexport: a WAV file of this song, or of `bars`\nstems: the same, but a folder with a file for each track that goes to Master\ncancel: stop an export of yours, by its name in the list\nsave rack: a rack of this song, to the browser, for every song. `name` is the rack, such as \"bass/growl\"\n\n`open`, `new` and `copy` open that song for everyone, and the one before is saved. Refused while the song plays. Use these and `save rack` only if the person asked for it or agreed.",
+      "description": "The songs in dawai. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list, such as \"Album/Rain\"\nnew: an empty song, called `name`. \"Album/Snow\" puts it in Album, if that has songs\ncopy: this song as it is now, called `name`.\nversion: keeps how this song is now, for the person to go back to. `name` or none\nrename: any song in the list\nexport: a WAV file of this song, or of `bars`\nstems: a folder with a file for each track that goes to Master\ncancel: stop an export of yours, by its name\nsave rack: this song's rack `name`, such as \"bass/growl\", to the browser, for every song\n\n`open`, `new` and `copy` open that song for everyone. Refused while the song plays. Use these, `rename` and `save rack` only if the person asked for it or agreed.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -238,6 +238,7 @@
               "new",
               "copy",
               "version",
+              "rename",
               "export",
               "stems",
               "cancel",
@@ -247,19 +248,23 @@
           },
           "name": {
             "type": "string",
-            "description": "As `list` has it, or a new one. An export without it gets the song's"
+            "description": "As `list` has it, or a new one"
+          },
+          "to": {
+            "type": "string",
+            "description": "For `rename`: the new name"
           },
           "bars": {
             "type": "string",
-            "description": "For `export` and `stems`, such as \"17-24\": cut exactly, so they loop. Without it, the whole song, to its end"
+            "description": "For exports, such as \"17-24\": cut exactly, so they loop. Without it, the whole song"
           },
           "as": {
             "type": "string",
-            "description": "For `export` and `stems`: \"24-bit\" (the default), \"16-bit\" or \"32-bit float\". At 48 kHz, or add \"44.1 kHz\": \"16-bit 44.1 kHz\""
+            "description": "For exports: \"24-bit\" (the default), \"16-bit\" or \"32-bit float\", at 48 kHz. Or \"16-bit 44.1 kHz\""
           },
           "anyway": {
             "type": "boolean",
-            "description": "true opens it although others are here, only if the person agreed"
+            "description": "true opens it although others are here"
           }
         }
       }

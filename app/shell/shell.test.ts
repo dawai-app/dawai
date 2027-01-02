@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { licence } from "./about.ts";
-import { ID, idOf, notOurs, otherApplications, places, readStart, type Places } from "./ours.ts";
-import { LOG, Program } from "./program.ts";
+import { claims, ID, idOf, notOurs, SONG, otherApplications, places, readStart, type Places } from "./ours.ts";
+import { LOG, Program, opensIn } from "./program.ts";
 import { appId, swap } from "./swap.ts";
 
 const all = realpathSync(mkdtempSync(join(tmpdir(), "dawai-shell-")));
@@ -194,6 +194,14 @@ async function running(how: Parameters<typeof given>[0]) {
   return { data, p, brought };
 }
 
+test("Open… starts beside the open song, or else where new ones are kept, if that's there", () => {
+  const songs = folder(), other = folder();
+  assert.equal(opensIn(join(other, "One.dawai"), songs), other);
+  assert.equal(opensIn(undefined, songs), songs);
+  assert.equal(opensIn(join(songs, "gone", "Two.dawai"), songs), songs);
+  assert.equal(opensIn(undefined, join(songs, "none")), undefined);
+});
+
 test("a folder that's chosen goes straight to dawai, with the app's own secret, and the page only gets its number and its name", async () => {
   const { data, p, brought } = await running({}), { opened, opens } = dialog("/Users/ann/Drüms");
   assert.deepEqual(await p.pick('{"for":"browse"}', opens), { status: 200, body: { folder: 7, name: "Drüms" } });
@@ -246,6 +254,25 @@ test("no dawai to bring a folder to: it says so before anyone chooses one, and a
   const { p } = await running({});
   assert.equal((await p.pick('{"for":"browse"}', async () => { await p.stop(); return "/x"; })).status, 503);
   await old.p.stop();
+});
+
+test("only the owner's app says that songs are its own, each one thing in Finder", () => {
+  assert.deepEqual(claims({ tries: "/x" }), {});
+  const its = claims({ tries: null }) as { UTExportedTypeDeclarations: [{ UTTypeIdentifier: string; UTTypeConformsTo: string[] }]; CFBundleDocumentTypes: [{ LSItemContentTypes: string[] }] };
+  const [type] = its.UTExportedTypeDeclarations;
+  assert.equal(type.UTTypeIdentifier, SONG);
+  assert.ok(type.UTTypeConformsTo.includes("com.apple.package"), "one thing, with Show Package Contents");
+  assert.deepEqual(its.CFBundleDocumentTypes[0].LSItemContentTypes, [SONG]);
+});
+
+test("a song from Finder goes to dawai as a chosen one does, and before there's a dawai it waits", async () => {
+  const { data, program } = given(), p = program();
+  assert.equal(await p.brings("/songs/Rain.dawai"), undefined);
+  await p.start();
+  await until(() => p.where().status === 200);
+  assert.deepEqual(await p.brings("/songs/Rain.dawai"), { status: 200, body: { song: 7, name: "Drüms" } });
+  assert.deepEqual(JSON.parse(readFileSync(join(data, "brought"), "utf8")).picked, { for: "song", path: "/songs/Rain.dawai" });
+  await p.stop();
 });
 
 test("a try has everything in its own folder, and is muted. Without a word on whose it is, the app doesn't start", () => {

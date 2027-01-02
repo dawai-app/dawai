@@ -1,0 +1,7 @@
+{"is": "inside", "ask": 10, "sounds": [
+  {"sound": 61, "name": "Kick", "length": 0.75},
+  {"sound": 62, "name": "Rain on the roof", "length": 84.5, "missing": true}
+], "all": 2, "versions": [
+  {"version": 2, "name": "Warmer bass", "date": 1798802400000, "by": "Moss"},
+  {"version": 1, "date": 1798710600000, "by": "You"}
+]}
