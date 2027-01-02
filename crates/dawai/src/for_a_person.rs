@@ -137,7 +137,7 @@ fn does(
 }
 
 /// The window's words send a person to the log.
-fn says_exactly(no: &No) {
+pub(crate) fn says_exactly(no: &No) {
     if let No::Cant(Cant {
         why, said: Some(_), ..
     }) = no
@@ -222,7 +222,13 @@ fn cant_open(no: No) -> SongsWent {
             field: Some("name"),
         };
     }
-    let why = match no.because().unwrap_or(Because::Failed) {
+    let why = in_a_word(&no);
+    SongsWent::CantOpen { wrong, why }
+}
+
+/// What's in the way, as messages.ts has it.
+pub(crate) fn in_a_word(no: &No) -> &'static str {
+    match no.because().unwrap_or(Because::Failed) {
         Because::NotThere => "not_there",
         Because::OnlyOnline => "only_online",
         Because::InUse => "in_use",
@@ -230,8 +236,7 @@ fn cant_open(no: No) -> SongsWent {
         Because::Damaged => "damaged",
         Because::NotAllowed => "not_allowed",
         Because::Failed => "failed",
-    };
-    SongsWent::CantOpen { wrong, why }
+    }
 }
 
 fn exports(
