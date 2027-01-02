@@ -153,29 +153,90 @@ mod tests {
     use crate::folder;
     use crate::library::tests::Place;
     use crate::shelf::Shelf;
+    use crate::songs::{LAST, is_last, remember};
     use song::Song;
+    use std::sync::Arc;
 
-    /// What's left to do for it then has nothing to take back.
+    /// What's left to do for it then has nothing to take back. Also if somebody had moved it in Finder while it was open.
     #[test]
     fn a_song_thats_renamed_just_as_its_closed_keeps_that_name() {
-        for calls_itself in ["Rain", "Dusk"] {
+        for (calls_itself, is_moved) in [
+            ("Rain", false),
+            ("Dusk", false),
+            ("Rain", true),
+            ("Dusk", true),
+        ] {
             let place = Place::new();
             let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
-            for name in ["Rain", "Hail"] {
-                let made = saving::make_from(&at(name), Song::new(translator::nodes())).unwrap();
-                made.saver.close(&made.song).unwrap();
-            }
+            let makes =
+                |name: &str| saving::make_from(&at(name), Song::new(translator::nodes())).unwrap();
+            let (open, hail) = (makes("Rain"), makes("Hail"));
+            hail.saver.close(&hail.song).unwrap();
             let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
-            let mut shelf = Shelf::new(Some(place.sounds()), at("Rain"), &own, 0);
+            let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
+            shelf.keeps_up(Arc::default());
             let rain = shelf.known().numbers([at("Rain")])[0];
-            let after = shelf.opens(at("Hail"), None, calls_itself, 1);
+            let now = match is_moved {
+                true => place.sounds().join("Album").join(format!("Rain.{ENDS}")),
+                false => at("Rain"),
+            };
+            if is_moved {
+                fs::create_dir(now.parent().unwrap()).unwrap();
+                fs::rename(at("Rain"), &now).unwrap();
+            }
+            let after = shelf.opens(hail.place, None, calls_itself, 1);
+            // The last of it is saved where it is now.
+            open.saver.close(&open.song).unwrap();
             let there = shelf.there("Hail", None);
+            assert!(there.numbered(rain).is_ok_and(|at| at == now));
             assert!(there.renames(rain, "Snow").is_ok());
             assert!(after(true).followed.is_ok());
 
+            let snow = now.with_file_name(format!("Snow.{ENDS}"));
             assert_eq!(shelf.known().names(&[rain]), [(rain, "Snow".into())]);
-            assert!(there.numbered(rain).is_ok_and(|now| now == at("Snow")));
-            assert!(at("Snow").is_dir() && !at("Rain").exists() && !at("Dusk").exists());
+            assert!(there.numbered(rain).is_ok_and(|now| now == snow));
+            assert!(snow.is_dir() && !now.exists() && !at("Rain").exists());
+            assert!(!now.with_file_name(format!("Dusk.{ENDS}")).exists());
         }
+    }
+
+    /// Somebody puts it in the Bin after another song is open, and before it's closed. Nothing follows it there.
+    #[test]
+    fn a_song_thats_put_in_the_bin_while_its_closed_isnt_there_any_more() {
+        let place = Place::new();
+        let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
+        let makes =
+            |name: &str| saving::make_from(&at(name), Song::new(translator::nodes())).unwrap();
+        let (open, hail) = (makes("Rain"), makes("Hail"));
+        let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
+        let last = own.keeps(LAST);
+        remember(&last, &at("Rain")).unwrap();
+        let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
+        shelf.keeps_up(Arc::default());
+        let rain = shelf.known().numbers([at("Rain")])[0];
+        let after = shelf.opens(hail.place.clone(), None, "Dusk", 1);
+
+        let bin = place.sounds().join(".Trash");
+        let binned = bin.join(format!("Rain.{ENDS}"));
+        fs::create_dir(&bin).unwrap();
+        fs::rename(at("Rain"), &binned).unwrap();
+        let history = || fs::read(binned.join("history.jsonl")).unwrap();
+        let before = history();
+        let is_closed = open.saver.close(&open.song).is_ok();
+        assert_eq!(open.place.at(), at("Rain"));
+        assert!(is_last(&last, &at("Rain")).unwrap());
+        assert!(after(is_closed).followed.is_ok());
+
+        assert!(is_last(&last, &at("Hail")).unwrap());
+        let there = shelf.there("Hail", None);
+        assert!(there.numbered(rain).is_ok_and(|now| now == at("Rain")));
+        let is_not_there = |no: No| match no {
+            No::Cant(cant) => matches!(cant.because, Some(Because::NotThere)),
+            _ => false,
+        };
+        assert!(there.opens_number(rain, None).is_err_and(is_not_there));
+        assert!(there.renames(rain, "Snow").is_err_and(is_not_there));
+        assert_eq!(fs::read_dir(&bin).unwrap().count(), 1);
+        assert!(history() == before && !at("Rain").exists() && !at("Dusk").exists());
     }
 }

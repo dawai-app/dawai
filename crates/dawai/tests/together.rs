@@ -33,6 +33,8 @@ mod jam;
 mod listens;
 #[path = "together/makes_samples.rs"]
 mod makes_samples;
+#[path = "together/moved.rs"]
+mod moved;
 #[path = "together/people.rs"]
 mod people;
 #[path = "together/picks.rs"]

@@ -12,6 +12,7 @@ use crate::picked::{ForSongs, picked_song};
 use crate::songs::folder_name;
 use link::{CantPick, PickFor, RecentSong};
 use serde_json::{Value, json};
+use song::saving::Place;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -56,7 +57,8 @@ pub(crate) enum News<'a> {
 struct All {
     /// A song's number is its place in here and one more. None is ever taken out.
     songs: Vec<One>,
-    /// The places in `songs` by where they are, but for those that are gone.
+    /// The places in `songs` by where they are, but for those that are gone. The open one is here too, by what its [`Place`] said
+    /// last: see [`Known::has_moved`].
     places: HashMap<PathBuf, usize>,
     /// Places in `songs`, the newest first.
     newest: Vec<usize>,
@@ -69,13 +71,38 @@ struct All {
 /// A song, as far as it's known without the disk.
 #[derive(Clone, Debug)]
 pub(crate) struct One {
-    pub at: PathBuf,
+    at: At,
     /// What it calls itself, while it's being closed. Its folder may not have that name yet.
     closing_as: Option<String>,
     /// Whether it has been open since dawai started. Agents only hear of those, and of what's in the songs folder.
     was_open: bool,
-    /// Another song is where this one was.
+    /// Another song is where this one was. Never the open one: that has its [`Place`], and may be found somewhere else yet.
     pub is_gone: bool,
+}
+
+/// Where a song is.
+#[derive(Clone, Debug)]
+pub(crate) enum At {
+    Closed(PathBuf),
+    /// Until it's closed only what saves it knows.
+    Open(Place),
+}
+
+impl From<&Path> for At {
+    fn from(at: &Path) -> At {
+        At::Closed(at.into())
+    }
+}
+
+/// What the song at a place can be, for whoever asks.
+#[derive(Clone, Copy)]
+enum May {
+    /// It was only seen there.
+    BeOpen,
+    /// dawai gave its folder another name. It never does that with the open one.
+    BeClosing,
+    /// dawai has just opened it.
+    OnlyBeClosed,
 }
 
 /// A folder that a new song can go in.
@@ -87,16 +114,24 @@ pub(crate) enum KeepsIn {
 }
 
 impl One {
+    pub fn at(&self) -> PathBuf {
+        match &self.at {
+            At::Closed(at) => at.clone(),
+            At::Open(place) => place.at(),
+        }
+    }
+
     /// `is`: what it calls itself, if it's open.
     fn name(&self, is: Option<&str>) -> String {
         let name = is.or(self.closing_as.as_deref());
         let name = name.filter(|name| !name.trim().is_empty());
-        name.map_or_else(|| folder_name(&self.at), String::from)
+        name.map_or_else(|| folder_name(&self.at()), String::from)
     }
 
     /// What the folder is called that it's in.
     fn lies_in(&self) -> String {
-        let folder = self.at.parent().and_then(Path::file_name);
+        let at = self.at();
+        let folder = at.parent().and_then(Path::file_name);
         folder.unwrap_or_default().to_string_lossy().into()
     }
 }
@@ -139,7 +174,10 @@ impl Known {
     /// The numbers of songs that were found here.
     pub(crate) fn numbers(&self, found: impl IntoIterator<Item = PathBuf>) -> Vec<u64> {
         let mut all = self.all();
-        found.into_iter().map(|at| number(all.has(at))).collect()
+        found
+            .into_iter()
+            .map(|at| number(all.has(at, May::BeOpen)))
+            .collect()
     }
 
     /// What these songs are called by their folders, each with its number. Those that another song has taken the place of are left
@@ -156,7 +194,7 @@ impl Known {
 
     /// Whether there's a song that's known to be here.
     pub(crate) fn has(&self, at: &Path) -> bool {
-        self.all().places.contains_key(at)
+        self.all().song_at(at, May::BeOpen).is_some()
     }
 
     /// dawai has made a song here.
@@ -176,7 +214,7 @@ impl Known {
             PickFor::Song => {
                 let at = picked_song(asked, home)?;
                 let name = folder_name(&at);
-                Ok((number(self.all().has(at)), name))
+                Ok((number(self.all().has(at, May::BeOpen)), name))
             }
             PickFor::SaveIn => {
                 let folder = ForSongs::picked(asked, home)?;
@@ -255,7 +293,21 @@ impl Known {
     }
 
     pub(crate) fn at(&self, place: usize) -> PathBuf {
-        self.all().songs[place].at.clone()
+        self.all().songs[place].at()
+    }
+
+    /// Where this song is, for as long as it's open.
+    pub(crate) fn place(&self, place: usize) -> Option<Place> {
+        match &self.all().songs[place].at {
+            At::Open(place) => Some(place.clone()),
+            At::Closed(_) => None,
+        }
+    }
+
+    /// Somebody has moved the folder of the open song, this one, and its [`Place`] has the new one. `places` would know nothing of it.
+    pub(crate) fn has_moved(&self, place: usize, from: &Path, to: &Path) {
+        self.all().goes(place, from, to);
+        self.says(News::Moved(from));
     }
 
     /// What the folder is called that this song is in.
@@ -277,7 +329,7 @@ impl Known {
         let all = self.all();
         let called = |place: usize, one: &One| {
             let is = one.name((place == open).then_some(name));
-            let is_ours = self.songs.is_some() && one.at.parent() == self.songs.as_deref();
+            let is_ours = self.songs.is_some() && one.at().parent() == self.songs.as_deref();
             (is, (!is_ours).then(|| one.lies_in()))
         };
         let this = called(place, &all.songs[place]);
@@ -296,9 +348,15 @@ impl Known {
 
     /// This one is open from now on. `instead`: the one that it takes the place of among the newest. Gives its place. Nothing is
     /// written before [`save`](Self::save).
-    pub(crate) fn opens(&self, at: &Path, instead: Option<usize>) -> usize {
+    pub(crate) fn opens(&self, at: impl Into<At>, instead: Option<usize>) -> usize {
+        let at = at.into();
+        let here = match &at {
+            At::Closed(at) => at.clone(),
+            At::Open(place) => place.at(),
+        };
         let mut all = self.all();
-        let place = all.has(at.into());
+        let place = all.has(here, May::OnlyBeClosed);
+        all.songs[place].at = at;
         all.songs[place].was_open = true;
         all.newest
             .retain(|one| *one != place && Some(*one) != instead);
@@ -316,21 +374,34 @@ impl Known {
     pub(crate) fn closed(&self, place: usize, now: Option<&Path>) {
         let was = {
             let mut all = self.all();
-            all.songs[place].closing_as = None;
-            all.songs[place].at.clone()
+            let one = &mut all.songs[place];
+            let was = one.at();
+            let now = now.unwrap_or(&was);
+            one.closing_as = None;
+            one.at = At::Closed(now.into());
+            if now != was {
+                all.goes(place, &was, now);
+            } else if all.song_at(&was, May::BeOpen) != Some(place) {
+                all.loses_its_place(place);
+            }
+            was
         };
-        if let Some(now) = now {
-            self.moved(&was, now);
+        if now.is_some_and(|now| now != was) {
+            self.says(News::Moved(&was));
         }
         self.says(News::Closed);
     }
 
-    /// The folder of a song has another name now. It's still the same song.
+    /// The folder of a closed song has another name now. It's still the same song.
     pub(crate) fn moved(&self, from: &Path, to: &Path) {
         if from == to {
             return;
         }
-        self.all().moves(from, to);
+        let mut all = self.all();
+        if let Some(place) = all.moves(from, to) {
+            all.songs[place].at = At::Closed(to.into());
+        }
+        drop(all);
         self.says(News::Moved(from));
     }
 
@@ -406,15 +477,28 @@ fn folder_number(place: usize) -> u64 {
 }
 
 impl All {
-    /// The place of the song that's here.
-    fn has(&mut self, at: PathBuf) -> usize {
-        if let Some(has) = self.places.get(&at) {
-            return *has;
+    /// Which song is at this place on the disk, as far as is known. **Nobody else looks in `places` by path:** the open song can have
+    /// left its place without anybody knowing yet, and what's there then is another one. Whoever asks says what it can be.
+    fn song_at(&self, at: &Path, may: May) -> Option<usize> {
+        let place = *self.places.get(at)?;
+        let one = &self.songs[place];
+        let fits = match (&one.at, may) {
+            (At::Closed(_), _) | (_, May::BeOpen) => true,
+            (At::Open(_), May::BeClosing) => one.closing_as.is_some(),
+            (At::Open(_), May::OnlyBeClosed) => false,
+        };
+        fits.then_some(place)
+    }
+
+    /// The place of the song that's here. If none is known that it can be, it's a new one.
+    fn has(&mut self, at: PathBuf, may: May) -> usize {
+        if let Some(has) = self.song_at(&at, may) {
+            return has;
         }
         let place = self.songs.len();
         self.places.insert(at.clone(), place);
         self.songs.push(One {
-            at,
+            at: At::Closed(at),
             closing_as: None,
             was_open: false,
             is_gone: false,
@@ -422,16 +506,37 @@ impl All {
         place
     }
 
-    fn moves(&mut self, from: &Path, to: &Path) {
-        let goes = self.places.remove(from);
-        // No folder is ever moved onto a song, so whatever was here had gone.
-        if let Some(gone) = self.places.remove(to) {
-            self.songs[gone].is_gone = true;
-            self.newest.retain(|other| *other != gone);
+    /// The closed song that was at `from` is found at `to` from now on. Gives its place, if it's known.
+    fn moves(&mut self, from: &Path, to: &Path) -> Option<usize> {
+        let goes = self.song_at(from, May::BeClosing);
+        match goes {
+            Some(place) => self.goes(place, from, to),
+            None => {
+                if let Some(gone) = self.places.remove(to) {
+                    self.loses_its_place(gone);
+                }
+            }
         }
-        if let Some(place) = goes {
-            self.songs[place].at = to.into();
-            self.places.insert(to.into(), place);
+        goes
+    }
+
+    /// The same for the one in this place. Another song can be at `from` by now: that one stays.
+    fn goes(&mut self, place: usize, from: &Path, to: &Path) {
+        if self.song_at(from, May::BeOpen) == Some(place) {
+            self.places.remove(from);
+        }
+        // No folder is ever moved onto a song, so whatever was here had gone.
+        let was_here = self.places.insert(to.into(), place);
+        if let Some(gone) = was_here.filter(|gone| *gone != place) {
+            self.loses_its_place(gone);
+        }
+    }
+
+    /// Another song is where this one was. What becomes of the open one is seen when it's closed.
+    fn loses_its_place(&mut self, place: usize) {
+        if let At::Closed(_) = self.songs[place].at {
+            self.songs[place].is_gone = true;
+            self.newest.retain(|other| *other != place);
         }
     }
 
@@ -447,8 +552,8 @@ impl All {
     /// A path that isn't text is left out. On a Mac every path is text.
     fn text(&self) -> String {
         let songs = self.newest.iter();
-        let songs: Vec<&str> = songs
-            .filter_map(|one| self.songs[*one].at.to_str())
+        let songs: Vec<String> = songs
+            .filter_map(|one| self.songs[*one].at().to_str().map(String::from))
             .collect();
         let last = self.last.and_then(|last| self.folders.get(last));
         let save_in = last.and_then(|last| last.path().to_str());
@@ -464,7 +569,10 @@ impl All {
         };
         let mut all = All::default();
         for one in read["songs"].as_array().ok_or("it has no songs")? {
-            let place = all.has(path(one).ok_or("it doesn't say where a song is")?);
+            let place = all.has(
+                path(one).ok_or("it doesn't say where a song is")?,
+                May::OnlyBeClosed,
+            );
             if all.newest.len() < MOST && !all.newest.contains(&place) {
                 all.newest.push(place);
             }

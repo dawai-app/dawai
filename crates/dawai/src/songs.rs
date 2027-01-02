@@ -278,6 +278,14 @@ fn cant_tell(why: &str) -> Why {
     }
 }
 
+/// Whether it says that this song was open last, or that its folder was getting this place.
+pub(crate) fn is_last(kept: &Kept, song: &Path) -> io::Result<bool> {
+    let text = kept.read()?.unwrap_or_default();
+    let said: Value = serde_json::from_slice(&text).unwrap_or_default();
+    let is_it = |which: &str| said[which].as_str().map(Path::new) == Some(song);
+    Ok(is_it("song") || is_it(OR))
+}
+
 pub(crate) fn remember(kept: &Kept, song: &Path) -> io::Result<()> {
     kept.write(&format!("{}\n", json!({ "song": in_text(song)? })))
 }
