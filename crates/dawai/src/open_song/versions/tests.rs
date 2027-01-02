@@ -78,7 +78,9 @@ fn what_is_the_same_in_a_version_plays_on_untouched() {
             same: false,
         };
         let upto = opens.newest();
-        opens.opens_version(&version, made, upto).unwrap().unwrap();
+        let ask = Ask::person(by());
+        let opened = opens.opens_version(&version, made, upto, ask, None);
+        opened.unwrap().unwrap();
         let [opened, stayed, always] = all.each_mut().map(|open| plays(open, SECOND));
         assert!(loud(&stayed) > 0.001, "the chord is heard");
         assert_eq!(opened == stayed, !is_heard);
@@ -137,7 +139,8 @@ fn a_held_note_gets_the_patch_it_has_in_the_version() {
         same: false,
     };
     let upto = all[0].newest();
-    let opened = all[0].opens_version(&version, made, upto);
+    let ask = Ask::person(by());
+    let opened = all[0].opens_version(&version, made, upto, ask, None);
     opened.unwrap().unwrap();
     let [opened, stayed, always] = all.each_mut().map(|open| plays(open, SECOND));
     assert!(loud(&stayed) < 0.5 * loud(&always), "the filter is shut");

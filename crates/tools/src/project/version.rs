@@ -1,5 +1,4 @@
-//! `version`: the song as it is now is kept in it, for the person to go back to. Opening one is the person's alone, as it
-//! changes everybody's work at once.
+//! `version`: the song as it is now is kept in it, to go back to. `open_version` opens one.
 //!
 //! The song's thread only asks for it. The thread that saves makes it, and the agent's own thread waits to hear.
 use crate::Refusal;
@@ -7,7 +6,7 @@ use crate::look::page::quoted;
 use crate::mcp::Turns;
 use serde_json::Value;
 use song::saving::{CantUse, CantVersion, MadeVersion, version_name};
-use std::sync::mpsc::RecvTimeoutError;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 /// How long before the reply has to be there it stops waiting for the disk.
@@ -19,17 +18,8 @@ pub(super) fn version(turns: &Turns) -> Result<String, Refusal> {
     let given = name.clone();
     let told = turns.turn(move |call| call.dawai.makes_version_for(given, call.by, call.name))?;
     let told = told.ok_or_else(no_folder)?;
-    let left = turns.until.saturating_duration_since(Instant::now());
-    let went = match told.recv_timeout(left.saturating_sub(ENDS)) {
-        Ok(went) => went.map_err(cant)?,
-        Err(RecvTimeoutError::Timeout) => return Err(unanswered()),
-        Err(RecvTimeoutError::Disconnected) => {
-            return Err(cant(CantVersion::Couldnt(
-                "the song isn't being saved".into(),
-            )));
-        }
-    };
-    let MadeVersion { version, same } = went;
+    let went = waits_for(turns, &told).ok_or_else(unanswered)?;
+    let MadeVersion { version, same } = went.map_err(cant)?;
     if !same {
         return Ok(made(version, name.as_deref()));
     }
@@ -42,8 +32,23 @@ pub(super) fn version(turns: &Turns) -> Result<String, Refusal> {
     Ok(unchanged(version, has.as_deref(), name.as_deref()))
 }
 
+/// What the thread that saves says, or nothing if it isn't there in time for the reply.
+pub(super) fn waits_for<T>(
+    turns: &Turns,
+    told: &Receiver<Result<T, CantVersion>>,
+) -> Option<Result<T, CantVersion>> {
+    let left = turns.until.saturating_duration_since(Instant::now());
+    match told.recv_timeout(left.saturating_sub(ENDS)) {
+        Ok(went) => Some(went),
+        Err(RecvTimeoutError::Timeout) => None,
+        Err(RecvTimeoutError::Disconnected) => Some(Err(CantVersion::Couldnt(
+            "the song isn't being saved".into(),
+        ))),
+    }
+}
+
 /// `version 3`, or `version 3, "Warm bass",` in the middle of a sentence.
-fn called(version: u64, name: Option<&str>) -> String {
+pub(super) fn called(version: u64, name: Option<&str>) -> String {
     match name {
         Some(name) => format!("{version}, {},", quoted(name)),
         None => version.to_string(),
@@ -52,7 +57,7 @@ fn called(version: u64, name: Option<&str>) -> String {
 
 fn made(version: u64, name: Option<&str>) -> String {
     format!(
-        "Version {} is made: it has the song as it is now. Only the person can open a version.",
+        "Version {} is made: it has the song as it is now.",
         called(version, name)
     )
 }
@@ -74,7 +79,7 @@ fn no_name(wrong: String) -> Refusal {
     Refusal::new(wrong, "Give a shorter one, or leave `name` out")
 }
 
-fn no_folder() -> Refusal {
+pub(super) fn no_folder() -> Refusal {
     Refusal::new(
         "This song isn't kept in a folder, so it can't have versions",
         "Tell the person",
@@ -88,8 +93,13 @@ fn unanswered() -> Refusal {
     )
 }
 
+/// What to do when it may have been a moment's trouble.
+pub(super) fn try_again() -> &'static str {
+    "Try again in a moment, and if it goes on, tell the person"
+}
+
 fn cant(why: CantVersion) -> Refusal {
-    let again = "Try again in a moment, and if it goes on, tell the person";
+    let again = try_again();
     let (why, fix) = match why {
         CantVersion::DiskFull => (
             "the disk is full".into(),
@@ -118,11 +128,11 @@ mod tests {
         for (said, says) in [
             (
                 made(3, Some("Before the drop")),
-                "Version 3, \"Before the drop\", is made: it has the song as it is now. Only the person can open a version.",
+                "Version 3, \"Before the drop\", is made: it has the song as it is now.",
             ),
             (
                 made(3, None),
-                "Version 3 is made: it has the song as it is now. Only the person can open a version.",
+                "Version 3 is made: it has the song as it is now.",
             ),
             (
                 unchanged(2, Some("Warm bass"), None),

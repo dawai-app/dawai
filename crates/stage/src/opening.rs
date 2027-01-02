@@ -14,8 +14,10 @@ pub struct Opening {
     pub number: u64,
     /// What landed, in this order.
     pub landed: Vec<Landed>,
-    /// If it waits, such as for a recording.
+    /// If it waits: an agent's for its bar, and anybody's for a recording.
     pub waiting: Option<Waiting>,
+    /// The edits of whoever opened it that still waited, and are out now. They're told here, and everybody else in the news.
+    pub own: Vec<u64>,
 }
 
 /// Which version comes, and what's told of it.
@@ -63,6 +65,7 @@ impl Stage {
             number,
             landed: landed.chain(more).collect(),
             waiting,
+            own: taken.own,
         }))
     }
 
@@ -88,10 +91,11 @@ impl Stage {
             number,
             landed: asked.landed.into_iter().collect(),
             waiting: asked.waiting,
+            own: vec![],
         }))
     }
 
-    /// Takes out these edits, each with whose it is, and tells them. `who` opens the version.
+    /// Takes out these edits, each with whose it is, and tells the others. `who` opens the version.
     fn takes_out_edits(
         &mut self,
         whose: &BTreeMap<u64, Who>,
@@ -115,7 +119,12 @@ impl Stage {
         if all.undo.is_some() {
             self.notes(all.undo, None, What::Edit);
         }
+        let mut own = vec![];
         for number in self.those_that_counted(&all.cancelled.into_iter().collect()) {
+            if whose[&number] == *who {
+                own.push(number);
+                continue;
+            }
             let by = who.clone();
             let told = Told::VersionOpened { by, kept_in };
             self.tell(&whose[&number], number, told);
@@ -123,6 +132,7 @@ impl Stage {
         Ok(Taken {
             number: all.undo,
             landed,
+            own,
         })
     }
 
@@ -180,6 +190,8 @@ struct Taken {
     /// The change that undid it.
     number: Option<u64>,
     landed: Option<Landed>,
+    /// Those of whoever opens the version.
+    own: Vec<u64>,
 }
 
 /// The changes that opened a version, as far as anybody has said. In memory: the song's lines beside its history have them too.
