@@ -567,8 +567,11 @@ export class Dawai {
     this.#answered = Math.max(this.#answered, ask); // a save can be answered after what was asked later
     const p = [...this.#pending, ...this.#plain].find((o) => o.ask === ask);
     if (!p) return;
-    // The song goes on under another number, and no `hello` says so.
-    if (p.plain?.is === "save_as") this.#tell({ savingAs: undefined, ...(song !== undefined && { song }) });
+    // The song goes on under another number, and no `hello` says so. A later `whole` takes the number from the one there was.
+    if (p.plain?.is === "save_as") {
+      if (song !== undefined && this.#hello) this.#hello = { ...this.#hello, song };
+      this.#tell({ savingAs: undefined, ...(song !== undefined && { song }) });
+    }
     if (!refused) {
       const named = Object.keys(ids).length > 0;
       if (named) for (const o of this.#pending) if (o !== p && o.steps) o.steps = o.steps.map((s) => renamed(s, ids));

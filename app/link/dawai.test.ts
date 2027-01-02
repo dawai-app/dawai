@@ -578,6 +578,8 @@ test("“Save as” comes after all that was done before it, and an undo doesn't
   pretend.savedAs();
   assert.equal(await outcome(saved), "done");
   assert.deepEqual([dawai.known().savingAs, dawai.known().music!.name, dawai.known().song], [undefined, "Dusk", pretend.songNumber("Dusk")]);
+  pretend.whole(); // it can come again at any time, without a new `hello`
+  assert.equal(dawai.known().song, pretend.songNumber("Dusk"));
 });
 
 test("a change and then a save during a short break: dawai hears them in that order", async () => {
