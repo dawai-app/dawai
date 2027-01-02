@@ -20,4 +20,5 @@
   .sounds .goes .wide { display: none; }
   .sounds .line[id^="sound-"] > .top > .button ~ .button { display: none; }
 }
-.sounds .aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* `.unseen`: a sound's "Playing" in Files, where the lit row and the foot show it. */
+.sounds .aloud, .sounds .says.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

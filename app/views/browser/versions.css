@@ -1,7 +1,7 @@
-/* The open song's versions in Files: see versions.tsx. They stand as far in as a sample, without an icon, and the one that's
-   open stands out. */
-.browser .sounds .list > li.line[id^="version-"] { padding-left: 34px; }
-.browser .sounds .list > li.line[id^="version-"]:has(.arrow) { padding-left: 12px; }
+/* The open song's versions in Files: see versions.tsx. They stand a step in from "Versions", as browser.css has it, and the
+   one that's open stands out. */
+.browser .sounds .list > li.line[id^="version-"] { padding-left: calc(27px + 2 * var(--step)); }
+.browser .sounds .list > li.line[id^="version-"]:has(.arrow) { padding-left: calc(5px + 2 * var(--step)); }
 .sounds .line[id^="version-"] span.arrow { height: 0; } /* one that can't be read stands in line with the others */
 .sounds .line[id^="version-"]:has([data-on]) .what .name { font-weight: var(--weight-strong); }
 /* One line: a long name is cut, and when it was made stays whole. */
@@ -14,7 +14,9 @@
 .sounds .line[id^="version-"]:not(:focus-within) > .top > .button { display: none; }
 /* A press twice opens one, so it selects no words. */
 .sounds li[id^="version-"] { user-select: none; }
-.browser .sounds .list > li.show-more.deeper, .browser .sounds .list > li.dim.under.deeper { padding-left: 34px; }
+.browser .sounds .list > li.show-more.deeper, .browser .sounds .list > li.dim.under.deeper { padding-left: calc(27px + 2 * var(--step)); }
+/* What a version uses, and what's said in its place, stands a step further in. */
+.browser .sounds .list > li.line[data-depth][id*="@v"], .browser .sounds .list > li.dim.under.deeper:has([role="status"]) { padding-left: calc(27px + 3 * var(--step)); }
 /* "New version" stands close, so that the heading beside it is whole in the narrow browser too. If it ever can't be, the
    button goes under it. */
 .browser .sounds .list > li.day.fold:has(> #fold-versions) { column-gap: 4px; }
