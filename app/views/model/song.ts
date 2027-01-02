@@ -88,6 +88,7 @@ export interface Song {
   people: Here[];
   yourName?: string; // the name that goes with the person's songs: see `your_name`
   songIn?: string; // what the folder is called that this song is in
+  number?: number; // the song's, as the folders' rows have it
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given

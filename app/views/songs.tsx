@@ -4,7 +4,7 @@
 // there's nothing left here to say so.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Icon, off as rests, PanelUnder, useArrows } from "../look/index.ts";
-import type { Act, Now, RecentSong, Saved, Song, Version } from "./model.ts";
+import type { Act, InFolder, Now, RecentSong, Saved, Song, Version } from "./model.ts";
 import { Recent, type NotFound } from "./recent.tsx";
 import { SongForm, type Asked } from "./songform.tsx";
 import { RenameVersion, Versions } from "./versions.tsx";
@@ -24,7 +24,7 @@ let chosen = false;
 const choosing = (is: boolean) => { chosen = is; };
 
 /** What the panel shows: the menu, what a form asks for, or the last songs. `n`: told apart when it's asked for again. */
-type Page = { is: "menu" | Asked | "recent"; refused?: NotFound; n: number };
+type Page = { is: "menu" | Asked | "recent"; refused?: NotFound; at?: InFolder; n: number };
 
 /** `onExport` and `onAbout` show those at the right. No `onExport`: this song can't be exported. */
 export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song: Song; now: Now; act: Act; off: boolean; saved: Saved; onExport?: () => void; onAbout: () => void }) {
@@ -33,9 +33,9 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
   // With little room the button gives way, and then the panel is where it would be.
   const where = () => (getComputedStyle(button()).visibility === "hidden" ? at.current! : button());
   const [page, turn] = useState<Page>({ is: "menu", n: 0 });
-  const show = (is: Page["is"], refused?: NotFound) => {
+  const show = (is: Page["is"], refused?: NotFound, at?: InFolder) => {
     document.querySelector<HTMLDialogElement>("dialog.shortcuts")?.close();
-    turn((was) => ({ is, refused, n: was.n + 1 }));
+    turn((was) => ({ is, refused, at, n: was.n + 1 }));
     open((was) => was ?? where());
   };
   const shut = () => open(undefined);
@@ -95,6 +95,8 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
   // The Mac's File menu, where no key does it: see shell/main.ts. Taking an event says that it's been heard.
   const asks: Record<string, ((e: Event) => void) | undefined> = {
     "dawai-rename": act.renameSong && (() => show("rename")),
+    // A folder's "New song…" in the browser, with that folder.
+    "dawai-new": act.newSong && ((e) => show("new", undefined, (e as CustomEvent<InFolder>).detail)),
     "dawai-export": onExport && (() => { document.querySelector<HTMLDialogElement>("dialog.shortcuts")?.close(); shut(); onExport(); }),
     "dawai-recent": act.openSong && ((e) => void openRecent((e as CustomEvent<RecentSong>).detail)),
   };
@@ -102,7 +104,7 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
   heard.current = asks;
   useEffect(() => {
     if (off) return;
-    const names = ["dawai-rename", "dawai-export", "dawai-recent"];
+    const names = ["dawai-rename", "dawai-new", "dawai-export", "dawai-recent"];
     const asked = (e: Event) => {
       const does = heard.current[e.type];
       if (!does) return;
@@ -146,12 +148,8 @@ function Panel({ song, now, act, saved, page, onPage, onOpen, onRenamed, onExpor
   useEffect(() => { renameVersion(undefined); }, [page.n]);
   /** The item that led away from the menu, where the keyboard goes back to. */
   const from = useRef("new-song");
-  // A frame later: the panel under a button puts the keyboard on its first control.
-  useEffect(() => {
-    if (page.is !== "menu") return;
-    const frame = requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`.${from.current}`)?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [page.is]);
+  // Back in the menu. As the menu opens it isn't shown yet, and the panel under the name puts the keyboard there: `data-first`.
+  useLayoutEffect(() => { if (page.is === "menu") panel.current?.querySelector<HTMLElement>(`.${from.current}`)?.focus(); }, [page.is]);
   // A form shown in place of another takes the keyboard.
   useLayoutEffect(() => { panel.current?.querySelector<HTMLInputElement>(".song-form input")?.focus(); }, [page.n]);
   const away = (is: Page["is"], item: string) => () => { from.current = item; onPage(is); };
@@ -161,7 +159,7 @@ function Panel({ song, now, act, saved, page, onPage, onOpen, onRenamed, onExpor
     <div ref={panel} className={"songs-panel" + (act.newVersion ? " versioned" : "")}>
       {version ? <RenameVersion version={version} act={act} onDone={() => { renamedVersion.current = version.version; renameVersion(undefined); }} />
         : page.is === "recent" ? <Recent key={page.n} song={song} now={now} act={act} refused={page.refused} onChoosing={choosing} onBack={back} />
-        : page.is !== "menu" ? <SongForm key={page.n} asked={page.is} song={song} now={now} act={act} saved={saved} onChoosing={choosing} onRenamed={onRenamed} onBack={back} />
+        : page.is !== "menu" ? <SongForm key={page.n} asked={page.is} into={page.at} song={song} now={now} act={act} saved={saved} onChoosing={choosing} onRenamed={onRenamed} onBack={back} />
         : (<>
           <div className="where">
             <span className="name" data-hint={song.name}>{song.name}</span>
@@ -169,7 +167,7 @@ function Panel({ song, now, act, saved, page, onPage, onOpen, onRenamed, onExpor
           </div>
           {act.newVersion && <><Versions song={song} act={act} onRename={renameVersion} /><hr /></>}
           <div className="rows" {...arrows}>
-            {act.newSong && <button type="button" className="one new-song" data-item onClick={away("new", "new-song")}>New song…</button>}
+            {act.newSong && <button type="button" className="one new-song" data-item data-first={from.current === "new-song" || undefined} onClick={away("new", "new-song")}>New song…</button>}
             {act.chooseSong && <button type="button" className="one" data-item onClick={onOpen}>Open…</button>}
             {act.recentSongs && <button type="button" className="one open-recent" data-item onClick={away("recent", "open-recent")}
               onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); away("recent", "open-recent")(); } }}>Open Recent<Icon name="right" /></button>}

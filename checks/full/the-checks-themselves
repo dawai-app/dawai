@@ -98,28 +98,32 @@ class Check(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("over its limit", said)
 
-    def test_the_two_parts_are_every_step_once(self):
+    def test_the_parts_are_every_step_once_and_the_screens_in_halves(self):
         # A step nobody has heard of is in one of them, and each builds only what its own steps need.
         for name in ("quick/one", "full/look", "full/new"):
             self.step(name, "#!/bin/sh\nexit 0\n")
             self.step(f"build/{name}", "#!/bin/sh\nexit 0\n")
+        self.step("full/look", '#!/bin/sh\necho "Note: half ${SCREENS_HALF:-both}"\n')
+        self.env["SCREENS_HALF"] = "1"  # left over from somewhere: only the part counts
         ran = {}
-        for part in (None, "rest", "screens"):
+        for part, half in ((None, "both"), ("rest", None), ("screens-1", "1"), ("screens-2", "2")):
             code, said = self.check(*(["--part", part] if part else []))
             self.assertEqual(code, 0, said)
             ran[part] = re.findall(r"^passed .* s  (checks/\S+?),?(?: a first build)?$", said, re.M)
             self.assertIn(f"PASSED: full{' ' + part if part else ''}, ", said)
-        self.assertEqual(ran["screens"], ["checks/build/full/look", "checks/full/look"])
+            self.assertEqual(re.findall(r"Note: half (\S+)", said), [half] if half else [])
+        self.assertEqual(ran["screens-1"], ["checks/build/full/look", "checks/full/look"])
+        self.assertEqual(ran["screens-2"], ran["screens-1"])
         self.assertEqual(len(ran[None]), 7)
-        self.assertEqual(sorted(ran["rest"] + ran["screens"]), sorted(ran[None]))
+        self.assertEqual(sorted(ran["rest"] + ran["screens-1"]), sorted(ran[None]))
 
     def test_a_part_with_nothing_in_it_or_that_nobody_knows_fails(self):
-        for part, why in (("screens", "nothing was checked"), ("sounds", "invalid choice"), ("", "invalid choice")):
+        for part, why in (("screens-1", "nothing was checked"), ("screens-2", "nothing was checked"), ("screens", "invalid choice"), ("sounds", "invalid choice"), ("", "invalid choice")):
             code, said = self.check("--part", part)
             self.assertNotEqual(code, 0, said)
             self.assertIn(why, said)
         self.step("full/look", "#!/bin/sh\necho no good\nexit 1\n")
-        self.assertIn("FAILED: checks/full/look", self.check("--part", "screens")[1])
+        self.assertIn("FAILED: checks/full/look", self.check("--part", "screens-2")[1])
         self.assertEqual(self.check("--part", "rest")[0], 0)
 
     def test_each_part_has_a_limit_of_its_own_on_github(self):
@@ -127,10 +131,11 @@ class Check(unittest.TestCase):
         (self.work / "checks/limits.json").write_text(json.dumps(limits | {"on GitHub": {"full rest": {"seconds": 4, "reason": "test"}, "full screens": {"seconds": 3, "reason": "test"}}}))
         self.pretend(full__look=(2, 2), full__fine=(3.5, 3.5))
         self.env["GITHUB_ACTIONS"] = "true"
-        self.assertIn("counts 2.0 s of 3 s", self.check("--part", "screens")[1])
+        for half in ("screens-1", "screens-2"):
+            self.assertIn("counts 2.0 s of 3 s", self.check("--part", half)[1])
         self.assertIn("counts 3.5 s of 4 s", self.check("--part", "rest")[1])
         self.pretend(full__look=(3.5, 3.5))
-        self.assertIn("FAILED: full screens took over its limit of 3 s", self.check("--part", "screens")[1])
+        self.assertIn("FAILED: full screens-2 took over its limit of 3 s", self.check("--part", "screens-2")[1])
         self.env["GITHUB_ACTIONS"] = ""
         self.assertIn("over its limit of 1 s", self.check("--part", "rest")[1])
 
@@ -565,15 +570,19 @@ class WithTheRealCargo(InASmallWorkspace):
         self.assertIn("wrong words", p.stdout + p.stderr)
 
 
-def alone(test):
-    return test, unittest.TextTestRunner(stream=open(os.devnull, "w")).run(test)
+def alone(name):
+    """One test, in a process of its own. On threads of one process, a program that one test starts holds for a moment the
+    files that another is still writing, and that one then can't be started: "Text file busy"."""
+    p = subprocess.run([sys.executable, "-B", __file__, name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    # With none found, or an end halfway, it says nothing of one test.
+    return "" if p.returncode == 0 and re.search(r"^Ran 1 test in ", p.stdout, re.M) else f"{p.stdout}\n{name} ended with {p.returncode}."
 
 
 if len(sys.argv) > 1:
     unittest.main()
+names = [f"{tests.__name__}.{name}" for tests in (Check, TheLintsFirstBuild, OnlyWhatAChangeReaches, SideBySide) for name in unittest.defaultTestLoader.getTestCaseNames(tests)]
 # They mostly wait, and each has a folder of its own, so four at a time.
 with ThreadPoolExecutor(4) as four:
-    done = list(four.map(alone, [test for tests in (Check, TheLintsFirstBuild, OnlyWhatAChangeReaches, SideBySide) for test in unittest.defaultTestLoader.loadTestsFromTestCase(tests)]))
-wrong = [f"FAIL: {test}\n{why}" for test, result in done for _, why in result.failures + result.errors]
-print("\n".join([*wrong, f"Ran {sum(result.testsRun for _, result in done)} tests, and {len(wrong)} failed."]))
-sys.exit(bool(wrong) or not done)
+    wrong = [why for why in four.map(alone, names) if why]
+print("\n".join([*wrong, f"Ran {len(names)} tests, and {len(wrong)} failed."]))
+sys.exit(bool(wrong) or not names)

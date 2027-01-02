@@ -43,8 +43,6 @@ test("by keyboard alone: a new song under a free name, and the first one again f
   await onName(page, "Slow river");
   await page.keyboard.press("Enter");
   await focused(page, "New song…");
-  // The menu gives it the keyboard once more a frame later, which would take it back from what's focused here.
-  await page.evaluate(() => new Promise(requestAnimationFrame));
   await item(page, "Open Recent").focus();
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(() => document.activeElement!.querySelector(".name")?.textContent === "Night bus");
@@ -54,6 +52,18 @@ test("by keyboard alone: a new song under a free name, and the first one again f
   const number = await page.evaluate((first) => (window as unknown as Its).pretend.songNumber(first), first);
   assert.deepEqual(await asked(page), [{ is: "new_song", name: "Slow river" }, { is: "open_song", song: number }]);
   assert.equal(await page.locator(".notice button", { hasText: "Open Slow river" }).count(), 0, "they chose it themselves");
+  assert.deepEqual(faults, []);
+});
+
+test("the menu has the keyboard as it opens and as it comes back, not a frame later", async () => {
+  const { page, faults } = await open("=versions");
+  await name(page).waitFor();
+  // Read right after the press, before any frame. The one step waited for is when React draws what was pressed.
+  const pressed = (what: string) => page.evaluate(async (what) => { document.querySelector<HTMLElement>(what)!.click(); await null; return document.activeElement!.textContent; }, what);
+  assert.equal(await pressed(".song-name > .button"), "New song…");
+  await item(page, "Open Recent").click();
+  await row(page, "Rain 2").waitFor();
+  assert.equal(await pressed(".songs-panel .recent .back button"), "Open Recent");
   assert.deepEqual(faults, []);
 });
 

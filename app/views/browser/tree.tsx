@@ -1,9 +1,9 @@
-// The folders of sounds as a tree in the browser's list. Each opens in its place: the folders in it, then its sounds. What's
+// The folders as a tree in the browser's list. Each opens in its place: its songs, the folders in it, then its sounds. What's
 // open is one long list of rows, each ROW high. Only those near what's in sight are drawn, with empty room for the others,
 // and only their pages are asked of dawai, so a folder with many thousands of sounds opens as quickly as a small one.
 import { useLayoutEffect, useMemo, useState, type RefObject } from "react";
 import { fromKey, keyOf } from "../../link/folder-keys.ts";
-import type { PickedFolder, SoundInFolder } from "../../link/messages.ts";
+import type { PickedFolder, SongInFolder, SoundInFolder } from "../../link/messages.ts";
 import type { FoldersHere } from "../model.ts";
 import { endNotes } from "./folders.tsx";
 
@@ -17,7 +17,8 @@ const PAGE = 200;
 type In = { up: string; at: number; parent: string; depth: number };
 export type Entry =
   | { is: "picked"; id: string; key: string; folder: PickedFolder; open: boolean }
-  | ({ is: "inner"; id: string; key: string; name: string; sounds: number; open: boolean } & In)
+  | ({ is: "inner"; id: string; key: string; name: string; sounds: number; songs?: number; open: boolean } & In)
+  | ({ is: "song"; id: string; file: SongInFolder } & In)
   | ({ is: "sound"; id: string; file: SoundInFolder } & In)
   | ({ is: "gap"; many: number } & In) // not asked for yet
   | { is: "note"; id: string; parent: string; depth: number; text: string };
@@ -40,16 +41,16 @@ export function entriesOf(folders: Pick<FoldersHere, "list" | "tree">, inside: r
     };
     for (let at = 0; at < node.all; at++) {
       const r = node.rows[at];
-      // This window doesn't ask for songs yet, so none comes (#2253).
-      if (r && "song" in r) { gap(at); continue; }
-      const id = r && ("inner" in r ? `inner-${r.inner}` : `sound-file-${r.sound}`);
+      // A song can be in two picked folders, so its row is named by the folder it stands in too.
+      const id = r && ("inner" in r ? `inner-${r.inner}` : "song" in r ? `song-${parent}-${r.song}` : `sound-file-${r.sound}`);
       if (!r || had.has(id!)) { from ??= at; continue; }
       gap(at);
       had.add(id!);
       if ("sound" in r) all.push({ is: "sound", id: id!, file: r, up: key, at, parent, depth });
+      else if ("song" in r) all.push({ is: "song", id: id!, file: r, up: key, at, parent, depth });
       else {
         const its = keyOf(folder, [...names, r.name]), opened = open.has(its);
-        all.push({ is: "inner", id: id!, key: its, name: r.name, sounds: r.sounds, open: opened, up: key, at, parent, depth });
+        all.push({ is: "inner", id: id!, key: its, name: r.name, sounds: r.sounds, songs: r.songs, open: opened, up: key, at, parent, depth });
         if (opened) walk(its, id!, depth + 1);
       }
     }
