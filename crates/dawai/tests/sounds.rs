@@ -2155,3 +2155,158 @@ fn only_what_the_settings_dont_tell_is_measured() {
         }
     }
 }
+
+/// What the track gives while two notes of its clip play, with all automation. How loud, in LUFS.
+fn loud_while_it_plays(open: &mut OpenSong, track: Id) -> f64 {
+    let render = open.to_hear(What::Bars {
+        from: Ticks(0),
+        to: Ticks(2 * 960),
+        tracks: vec![track],
+        only_these: false,
+        launched: vec![],
+        given: None,
+    });
+    let mut rendering = render.begin().unwrap();
+    let mut sound = vec![];
+    while let Some([_, track]) = rendering.next() {
+        sound.extend_from_slice(track);
+    }
+    numbers(sound).loudness.unwrap()
+}
+
+/// What lifts a level: what it is, what it's set to, and by how much.
+type Lift = (&'static str, (&'static str, f64), f64);
+
+/// In each of these the lift was reckoned wrongly, and the new one was 6 to 28 LU louder: it went past the top, something that
+/// lifts nothing took the cut, only half of it was heard, or a number that a curve covers counted.
+#[test]
+fn one_lifted_in_rarer_ways_is_no_louder_as_another() {
+    let envelope = |by| ("envelope", ("sustain", 100.0), by);
+    let a_macro = |at| ("macro", ("value", at), 50.0);
+    let tremolo = ("lfo", ("depth", 100.0), 3.0);
+    // The level, a curve over it, and what lifts it, in the order of connecting.
+    let cases: [(&str, f64, Option<f64>, Vec<Lift>); 9] = [
+        ("past the top", -3.5, None, vec![envelope(30.0)]),
+        (
+            "a macro that's off",
+            -60.0,
+            None,
+            vec![a_macro(100.0), envelope(50.0)],
+        ),
+        (
+            "a macro at 0",
+            -60.0,
+            None,
+            vec![a_macro(0.0), envelope(50.0)],
+        ),
+        (
+            "a macro at 0 comes last",
+            -60.0,
+            None,
+            vec![envelope(50.0), a_macro(0.0)],
+        ),
+        ("a macro at 70", -60.0, None, vec![a_macro(70.0)]),
+        ("a macro at 40", -60.0, None, vec![a_macro(40.0)]),
+        (
+            "a curve far below the number",
+            -3.5,
+            Some(-60.0),
+            vec![envelope(50.0)],
+        ),
+        (
+            "a small tremolo",
+            -60.0,
+            None,
+            vec![tremolo, envelope(50.0)],
+        ),
+        (
+            "a small tremolo comes last",
+            -60.0,
+            None,
+            vec![envelope(50.0), tremolo],
+        ),
+    ];
+    for (case, level, curve, lifts) in cases {
+        let mut open = empty();
+        let (track, node) = added_by_hand(&mut open, "pluck");
+        plays_on(&mut open, track, 60);
+        let around = the(&open, track, "notes");
+        let ((drawn, made), _) = does(&mut open, |draft| {
+            draft.step(Step::set(node, "set.level", level)).unwrap();
+            let drawn = curve.map(|value| {
+                let of = song::CurveOf {
+                    node,
+                    setting: "level".into(),
+                    clip: None,
+                };
+                let points = vec![song::Timed {
+                    at: Ticks(0),
+                    value: value.into(),
+                    line: false,
+                }];
+                let put = song::PutPoints {
+                    of,
+                    points,
+                    jump: false,
+                };
+                draft.put_points(put).unwrap().unwrap()
+            });
+            let mut made = vec![];
+            for (is, set, by) in &lifts {
+                let place = if *is == "envelope" { around } else { track };
+                let set = [*set];
+                let control = (*is, Where::In(place), &set[..]);
+                made.push(moved_by(draft, control, (node, "level"), *by));
+            }
+            if case == "a macro that's off" {
+                draft.step(Step::set(made[0].0, "on", false)).unwrap();
+            }
+            (drawn, made)
+        });
+        let of_kind = |kind: &str| lifts.iter().position(|(is, ..)| *is == kind);
+        let knob = of_kind("macro").map(|at| made[at].0);
+        // The same once the macro is all the way up, or the curve is gone.
+        let later = |open: &mut OpenSong| {
+            if knob.is_none() && drawn.is_none() {
+                return loud_while_it_plays(open, track);
+            }
+            let (_, number) = does(open, |draft| {
+                if let Some(knob) = knob {
+                    draft.step(Step::set(knob, "on", true)).unwrap();
+                    draft.step(Step::set(knob, "set.value", 100.0)).unwrap();
+                }
+                if let Some(curve) = drawn {
+                    draft.step(Step::Remove(curve)).unwrap();
+                }
+            });
+            let loud = loud_while_it_plays(open, track);
+            open.undo(number, ask()).unwrap();
+            loud
+        };
+        let was = loud_while_it_plays(&mut open, track);
+        let was_later = later(&mut open);
+        swaps(&mut open, node, "saw");
+        let louder = loud_while_it_plays(&mut open, track) - was;
+        let louder_later = later(&mut open) - was_later;
+        let records = open.stage().song().records();
+        let shakes = of_kind("lfo").map(|at| records.value(made[at].1, "amount"));
+        swaps(&mut open, node, "pluck");
+        let back = loud_while_it_plays(&mut open, track) - was;
+        println!("{case}: {louder:+.1} LU, later {louder_later:+.1}, and back {back:+.1}");
+        assert!(louder_later <= 3.0, "{case}: {louder_later} LU louder");
+        // All the way up it's still heard, or the knob would be good for nothing.
+        assert!(louder_later >= -20.0, "{case}: {louder_later} LU later");
+        if case == "a macro at 40" {
+            // It was hardly heard, and would be silent if it were no louder. So it may be, as long as it's hardly heard too.
+            assert!(was < -60.0, "{case}: it was at {was}");
+            assert!((-60.0..=-48.0).contains(&(was + louder)), "{case}");
+            assert!((-60.0..=-48.0).contains(&(was + back)), "{case}, back");
+            continue;
+        }
+        assert!((-6.0..=3.0).contains(&louder), "{case}: {louder} LU louder");
+        assert!(back.abs() < 1.0, "{case}: {back} LU louder there and back");
+        if let Some(amount) = shakes {
+            assert_eq!(amount, Some(3.0.into()), "{case}: it stays");
+        }
+    }
+}
