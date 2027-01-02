@@ -92,6 +92,19 @@ test("a version of another song opens that song at it, and what came of it is sa
   assert.deepEqual(faults, []);
 });
 
+test("in a narrow window the rows inside a song stay inside the browser, whole at their ends", async () => {
+  const { page, faults } = await open();
+  await page.setViewportSize({ width: 1080, height: 700 });
+  await arrow(page, "Harbour lights").click();
+  for (const name of ["Sounds", "Versions"] as const) await group(page, name).locator("[aria-expanded]").click();
+  await version(page, "Slower").waitFor();
+  const cut = await panel(page).locator("li[data-depth] .dim, li[data-depth] .at-end").evaluateAll((all) => all.filter((e) => e.getBoundingClientRect().right > e.closest("li")!.getBoundingClientRect().right + 1).map((e) => e.textContent));
+  assert.deepEqual(cut, []);
+  await page.locator(".sounds").evaluate((e) => e.closest(".scrolls")!.scrollTo(0, 0));
+  await clean(page);
+  assert.deepEqual(faults, []);
+});
+
 test("a version that can't be opened: the song opens with its latest work, and the reason is said", async () => {
   const { page } = await open();
   await arrow(page, "Harbour lights").click();
