@@ -159,6 +159,12 @@ fn a_persons_change_to_what_it_changes_brings_all_of_it() {
     let opening = waits(&t.stage);
     t.edits(Step::set(t.tracks[0], "name", "Low"));
     assert_eq!(waits(&t.stage), opening);
+    // Nor does any track begin afresh, not even the one whose held note it changes.
+    let other = vec![Step::set(note(&t, 0), "pitch", 41i64)];
+    let asked = t.stage.edit(other, person(When::Now)).unwrap().unwrap();
+    assert!(asked.landed.is_some());
+    assert_eq!(afresh(&asked.landed), []);
+    assert_eq!(waits(&t.stage), opening);
     let back = t.stage.song().records();
     let back = back.naming_of(t.clips[1], Kind::Note).next().unwrap();
     let ask = person(When::Now);
