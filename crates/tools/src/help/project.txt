@@ -9,11 +9,11 @@ project {"me": "your name", "do": "version", "name": "Before the drop"}
 
 `name` can be left out: then it goes by its number. Your edits that still wait for their bar are in it too. What's in a private try isn't. If nothing has changed since the version the song is on, no new one is made. `look` says which one that is and what they're all called. Only the person can open one. To work on another song beside this one, use `copy`.
 
-A copy is the way to try something very different without touching the song as it is. It has the song and its recordings, but nothing from before can be undone in it:
+A copy is the way to try something very different without touching the song as it is. It's "Save as": the copy has everything, history and versions too, everyone goes on in it, and the music plays on:
 
 project {"me": "your name", "do": "copy", "name": "Rain 2"}
 
-`new` makes an empty song, and `open` takes a name from the list. Each of the three opens for everyone, stopped, so do it only if the person asked for it or agreed. The song before is saved first. If someone is here, `"anyway": true` says that they did.
+`new` makes an empty song, and `open` takes a name from the list. Those two open stopped. Each of the three opens for everyone, so do it only if the person asked for it or agreed. The song before is saved first. If someone is here, `"anyway": true` says that they did.
 
 A song in the songs folder is listed as "Rain", and one in any other folder as "Album/Rain". If you were only told "Rain", `open` finds it in whatever folder it is. If a folder isn't read yet, its songs aren't in the list: the person has it read by opening it under Folders in the browser. A new song or a copy goes in the folder of the song that's open. With "Album/Snow" it goes in Album, if a song is right in that folder already. No folder is made.
 

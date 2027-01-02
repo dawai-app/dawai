@@ -399,7 +399,12 @@ impl tools::Dawai for OpenSong {
 
     fn songs_for_agents(&self, copies: bool, name: &str) -> Result<Box<dyn Songs>, String> {
         let there = self.there(copies)?;
-        Ok(Box::new(ForAgents::new(there, self.folders(), name)))
+        Ok(Box::new(ForAgents::new(
+            there,
+            self.folders(),
+            name,
+            self.way_back(),
+        )))
     }
 
     fn exporter(

@@ -45,6 +45,11 @@ impl OpenSong {
         self.back = back;
     }
 
+    /// To this song's own thread, and which song it is.
+    pub(crate) fn way_back(&self) -> (Back, u64) {
+        (self.back.clone(), self.run())
+    }
+
     /// Only one goes on at a time.
     fn begins_to_save_as(&mut self, saving: &Arc<SavingAs>) -> Result<Begun, No> {
         if self.saving_as.strong_count() > 0 {
