@@ -106,7 +106,11 @@ fn everybody_goes_on_in_the_new_song_and_the_old_one_stays_as_it_was() {
     );
 
     // For the agent it's the same song, and its work is in the new one alone.
-    let told = fern.does("edit", json!({"steps": [{"add": "track", "name": "Late"}, {"add": "node", "is": "notes", "to": "Late", "inside": [{"is": "saw"}]}]}));
+    let steps = json!([
+        {"add": "track", "name": "Late"},
+        {"add": "node", "is": "notes", "to": "Late", "inside": [{"is": "saw"}]},
+    ]);
+    let told = fern.does("edit", json!({"steps": steps}));
     assert!(!told.contains("another song"), "{told}");
     is_open_alone(&place, "songs/Dusk.dawai");
     is_saved(&mut dawai);
