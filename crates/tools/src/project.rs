@@ -4,8 +4,7 @@
 use crate::look::page::quoted;
 use crate::mcp::Turns;
 use crate::songs::{
-    Asks, No, Songs, Which, all_songs, capital, listed, missing_lines, open_another, rename_song,
-    save_as,
+    Asks, No, Songs, Which, all_songs, listed, missing_lines, open_another, rename_song, save_as,
 };
 use crate::{Call, Listed, Missing, Refusal};
 use serde_json::Value;
@@ -44,7 +43,7 @@ impl OtherSong {
     fn is_open(&self) -> String {
         let OtherSong { by, before, now } = self;
         format!(
-            "{by} has opened another song, {now:?}, for everyone. Your edits are all in {before:?}, and any cue you had waiting there won't happen"
+            "{by} has opened another song, {now:?}, for everyone. Your edits are all in {before:?}, your private tries wait there too, and any cue you had waiting there won't happen"
         )
     }
 
@@ -89,7 +88,7 @@ impl Asks for Turns<'_> {
     }
 
     fn songs(call: &Call) -> Result<Box<dyn Songs>, String> {
-        call.dawai.songs_for_agents(call.name)
+        call.dawai.songs_for_agents(call.by, call.name)
     }
 }
 
@@ -122,7 +121,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         _ => format!("{name:?} is made, and it's open now. It's empty."),
     };
     let mut said = format!(
-        "{what} It isn't playing. `look` shows it.\nBefore it, {before:?} was open. Everything in it is saved."
+        "{what} It isn't playing. `look` shows it.\nBefore it, {before:?} was open. Everything in it is saved, and any private tries of yours wait there."
     );
     if went.others.iter().any(|one| one != PERSON) {
         said += "\nAgents that were here are told in their next reply.";
@@ -143,10 +142,7 @@ fn no_name() -> Refusal {
 /// "Save as". For everybody who is here it's the same song as before, so nobody else is told but by its new name.
 fn copy(turns: &Turns) -> Result<String, Refusal> {
     let name = turns.fields.get("name").and_then(Value::as_str);
-    let went = save_as(turns, name.ok_or_else(no_name)?, |call| {
-        agrees(call).map(drop)
-    });
-    let went = went.map_err(No::for_agents)?;
+    let went = save_as(turns, name.ok_or_else(no_name)?).map_err(No::for_agents)?;
     let (now, before) = (&went.now, &went.before);
     let mut said = format!(
         "{now:?} is open now, with everything that {before:?} has: its history, versions and recordings. Everyone goes on in it, and what you do from here on is only there. {before:?} is saved as it was."
@@ -265,32 +261,14 @@ fn others(call: &Call) -> Vec<String> {
     others
 }
 
-/// Whether this agent may have another song opened now. Gives who else is here.
+/// Whether this agent may have another song opened now: not while the music plays. Others being here doesn't stop it (#2366). Gives
+/// who they are.
 fn may_swap(call: &Call) -> Result<Vec<String>, Refusal> {
-    // Also with `anyway`, or the music would stop on whoever is listening.
     if call.dawai.playback().is_playing {
         return Err(Refusal::new(
             "This song is playing, and it would stop",
             "Ask the person first. If they agree, stop it with `cue` and {\"stop\": true}, and then try again",
         ));
     }
-    agrees(call)
-}
-
-/// Whether everyone may go on in another song because of this agent. Gives who else is here.
-fn agrees(call: &Call) -> Result<Vec<String>, Refusal> {
-    let others = others(call);
-    let anyway = call.fields.get("anyway").and_then(Value::as_bool);
-    if others.is_empty() || anyway == Some(true) {
-        return Ok(others);
-    }
-    let (are, them) = match others.len() {
-        1 => ("is", "them too"),
-        _ => ("are", "all of them"),
-    };
-    let who = capital(&listed(&others));
-    Err(Refusal::new(
-        format!("{who} {are} here, and the other song would open for {them}"),
-        "If the person asked you for this, add \"anyway\": true. Otherwise ask them first",
-    ))
+    Ok(others(call))
 }

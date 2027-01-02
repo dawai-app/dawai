@@ -864,16 +864,17 @@ export interface VersionsNow { is: "versions"; versions: Version[]; on?: { versi
 export interface SongInNow { is: "song_in"; song_in: string | null }
 /** The open song's number, as in `hello`. It's in `whole`, and comes by itself when it's another one, after a "Save as". */
 export interface SongNumberNow { is: "song_number"; song_number: number | null }
+/** Everybody has gone on in another song, which has all that the one before had. It comes once, as it happens, to every window, and
+ *  isn't in `whole`: after the new name and `song_number`, and before the answer to the window that asked, which needs no notice. `by`: who did it, as in a
+ *  change. `name`: of the new song. `before`: the one that stayed as it was, for `open_song`. `left_out`: as in the answer to
+ *  `save_as`. */
+export interface SavedAs { is: "saved_as"; by: string; name: string; before: { song: number; name: string }; left_out?: string[] }
+/** The song has become one of its versions. It comes once, as it happens, as `saved_as` does: after the change, and before the answer to the
+ *  window that asked. Of two in one go only the newest comes. `change`: the one to undo, which can still wait for its bar. `name`: what the version was
+ *  called then, if it had a name. `made_version`: the version that the work until then became, if it was in none. */
+export interface VersionOpened { is: "version_opened"; change: number; by: string; version: number; name?: string; made_version?: number }
 /** How far the recordings of a `save_as` are copied, from 0 to 1. Only while they're being copied. */
 export interface SavingAsNow { is: "saving_as"; done: number }
-/** Somebody's `save_as` is through, and everyone goes on in the new song: after the new name and number, and before the answer to
- *  whoever asked. `before`: the song as `songs` lists it, so `open_song` with its number opens it. `left_out`: what couldn't come
- *  along, as in that answer. Only as it happens: it's never in `whole`. */
-export interface SavedAs { is: "saved_as"; by: string; name: string; before: { song: number; name: string }; left_out?: string[] }
-/** Somebody's opening of a version is in the song, which may not be heard until its bar: after the change it's about, and before
- *  the answer to whoever asked. `change` is the one to undo, `name` the version's if it has one, and `made_version` what the work
- *  until then was made, if it was in none. Only as it happens: it's never in `whole`. */
-export interface VersionOpened { is: "version_opened"; change: number; by: string; version: number; name?: string; made_version?: number }
 /** The name others see for the person at this Mac, in songs they're sent. In `people` they're "You". Agents never get it. */
 export interface YourNameNow { is: "your_name"; your_name: string }
 export interface PeopleNow { is: "people"; people: Someone[] }

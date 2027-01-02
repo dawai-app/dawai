@@ -198,7 +198,7 @@ pub(crate) fn a_sentence(text: &str) -> String {
     }
 }
 
-pub(crate) fn capital(text: &str) -> String {
+fn capital(text: &str) -> String {
     let mut letters = text.chars();
     let first = letters.next().into_iter().flat_map(char::to_uppercase);
     first.chain(letters).collect()

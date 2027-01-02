@@ -65,11 +65,11 @@ export function Fold({ id, rowId, kind, name, hint = name, icon, open, holds, sa
   const side = open ? says : says ?? holds;
   return (
     <li id={rowId} className={["day fold", now && "is-song", kind].filter(Boolean).join(" ")} style={{ "--depth": depth } as CSSProperties}>
-      <button type="button" id={`fold-${id}`} data-item aria-expanded={open} onClick={() => onFold(!open)}>
+      <button type="button" id={`fold-${id}`} data-item data-value={side} aria-expanded={open} onClick={() => onFold(!open)}>
         <Icon name={open ? "down" : "right"} />
         {icon && <Icon name={icon} />}
         <span className="name" data-hint={hint}>{name}</span>
-        {side !== undefined && <span className="at-end">{side}</span>}
+        {side !== undefined && <span className="at-end" data-aside>{side}</span>}
       </button>
       {children}
     </li>

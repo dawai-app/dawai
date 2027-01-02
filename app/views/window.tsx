@@ -152,6 +152,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [sent]);
   const { searched, findSound, back } = useSearch(setSide);
   const listened = useState<Listened>(); // the browser's foot, also while the browser is shut
+  const used = useState<ReadonlySet<string>>(() => new Set()); // each "Use" that dawai hasn't answered yet
   // "Show it" after saving a rack: the browser opens, with that row chosen.
   const [shownRack, setShownRack] = useState<number>();
   const showRack = (saved: number) => { setSide("browser", true); setShownRack(saved); };
@@ -281,7 +282,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} onRack={(track, rack) => openSound(openTab, track, { box: rack, keys: true })} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : view !== "Sound" && road && <Road song={song} now={now} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
-      browser={!none && sides.browser && <SoundsPanel song={song} playing={live.now.playing} selected={selected} act={act} search={searched} listened={listened} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} folders={folders} rackAdds={rackAdds} shown={shownRack} onShown={() => setShownRack(undefined)} />}
+      browser={!none && sides.browser && <SoundsPanel song={song} playing={live.now.playing} selected={selected} act={act} search={searched} listened={listened} used={used} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} folders={folders} rackAdds={rackAdds} shown={shownRack} onShown={() => setShownRack(undefined)} />}
       notices={<>
         <Notices busy={busy} onGone={closed} messages={[...unsaid, ...said].map((m) => ({ ...m, actions: actions(m) }))} />
         <span ref={putAt} className="put-at" />

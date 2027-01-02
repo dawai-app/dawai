@@ -41,7 +41,7 @@ impl Fern<'_> {
 }
 
 fn goes(what: &str, name: &str) -> Value {
-    json!({"do": what, "name": name, "anyway": true})
+    json!({"do": what, "name": name})
 }
 
 fn renames(name: &str, to: &str) -> Value {
@@ -81,7 +81,7 @@ fn an_agent_finds_opens_and_makes_songs_in_folders() {
     let (album, kicks) = (adds(&dawai, &place, "Album"), adds(&dawai, &place, "Kicks"));
 
     // Nobody has had these read.
-    let not_read = "\"Album\" and \"Kicks\" aren't read yet, so songs in them may be missing. Only the person can have them read: \
+    let not_read = "The folders \"Album\" and \"Kicks\" aren't read yet, so songs in them may be missing. Only the person can have them read: \
                     by opening them under Folders in the browser of dawai's window.";
     assert_eq!(fern.list(), ["First song (open)", not_read]);
     let said = fern.refused(goes("open", "Rain"));
@@ -200,7 +200,10 @@ fn an_agent_renames_any_closed_song_and_only_the_one_it_means() {
         fern.does(renames(one, "Ice"));
     }
     assert_eq!(names(place.at("Other/Album")), ["Ice.dawai"]);
+    // What's wrong with the name or the folder comes first.
     let said = fern.refused(goes("new", "Album/Fog"));
+    assert!(said.contains("one folder with songs is called"), "{said}");
+    let said = fern.refused(goes("new", "Fog"));
     assert!(said.contains("This song is playing"), "{said}");
 
     // Whatever can't be done changes nothing.

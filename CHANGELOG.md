@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- "Use" on a sound says "Matching level…" when it takes a while, and "Open now" stands apart in the line at the bottom. ([#2371](https://github.com/dawai-app/dawai/pull/2371))
+- "Other songs" is gone from Open Recent, now that Files shows songs. ([#2370](https://github.com/dawai-app/dawai/pull/2370))
+- The old copy of a song with an empty history is gone. ([#2364](https://github.com/dawai-app/dawai/pull/2364))
+- A refused undo says what to do next: undo the other change first, then this one. ([#2363](https://github.com/dawai-app/dawai/pull/2363))
+- An agent hears when a swapped drum has no notes to play, and the help on swap is true again. ([#2361](https://github.com/dawai-app/dawai/pull/2361))
 - "Save as…" in the song's menu, and Shift Cmd S in the window and the Mac's File menu, makes a copy of the open song under another name. "Make a copy" is gone. ([#2305](https://github.com/dawai-app/dawai/pull/2305))
 - "Save as" puts the open song under another name, in any folder a song can be in, with its History, Undo, people, versions and recordings, while the music plays on. ([#2352](https://github.com/dawai-app/dawai/pull/2352))
 - A song with another song inside its folder is not put in the Bin, and its row says why. ([#2351](https://github.com/dawai-app/dawai/pull/2351))

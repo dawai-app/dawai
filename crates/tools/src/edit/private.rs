@@ -143,6 +143,28 @@ impl Tries {
             .collect()
     }
 
+    /// Whether one of them was made on the song as it was after that change. If that's the song's newest, an older copy of it has
+    /// been put back since.
+    pub fn is_after(&self, newest: u64) -> bool {
+        let mut edits = self.0.iter().flat_map(|one| &one.edits);
+        edits.any(|edit| edit.as_of > newest)
+    }
+
+    /// What these would make, by the ids they have for it.
+    pub fn makes(&self) -> impl Iterator<Item = Id> {
+        let edits = self.0.iter().flat_map(|one| &one.edits);
+        edits
+            .flat_map(|edit| &edit.steps)
+            .filter_map(|step| match step {
+                Step::Make { id, .. } => Some(*id),
+                _ => None,
+            })
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        self.0.iter().map(|one| one.name.clone()).collect()
+    }
+
     /// Whether this try has an edit that was added before that change.
     pub(crate) fn is_older(&self, name: &str, number: u64) -> bool {
         let one = self.0.iter().find(|one| is_called(one, name));
@@ -168,6 +190,20 @@ impl Tries {
         let all: Vec<String> = all.collect();
         (!all.is_empty()).then(|| listed(&all))
     }
+}
+
+/// What an agent is told of tries that couldn't be given back to it, by their names.
+pub(crate) fn lost(names: &[String]) -> Option<String> {
+    let all: Vec<String> = names.iter().map(|name| json!(name).to_string()).collect();
+    let (tries, are) = match all.len() {
+        0 => return None,
+        1 => ("try", "is"),
+        _ => ("tries", "are"),
+    };
+    Some(format!(
+        "Your private {tries} {} {are} gone: an older copy of this song has been put in its place since.",
+        listed(&all)
+    ))
 }
 
 /// Works on the agent's tries, which are back with the song afterwards.
