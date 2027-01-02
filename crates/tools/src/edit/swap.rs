@@ -9,6 +9,7 @@ use crate::find::folders::in_quotes;
 use crate::look::values::Reading;
 use crate::names::Thing;
 use crate::places::{Rows, plain};
+use crate::players::{On, on as played_on};
 use crate::slow::{self, Waits};
 use crate::{Call, Refusal};
 use song::{Id, Kind, NodeInfo, Record, Records, Step, Swap, SwapInstrument, Value, Went};
@@ -646,6 +647,55 @@ impl Before {
     }
 }
 
+/// Whether the track has notes, and nothing on it plays any of them: a drum on a bass line. Only the notes that are written are
+/// looked at, so with a player on the song or on one of its clips nobody says: it can write others.
+fn plays_none(song: &Records, track: Id, rows: &Rows) -> bool {
+    let clips = song.naming_of(track, Kind::Clip);
+    let notes = clips.flat_map(|clip| song.naming_of(clip, Kind::Note));
+    let pitches = notes.filter_map(|note| song.value(note, "pitch")?.whole());
+    let pitches: BTreeSet<i64> = pitches.collect();
+    let writes_notes = song
+        .of(Kind::Player)
+        .any(|(player, _)| match played_on(song, player) {
+            Some(On::Song) => true,
+            Some(On::Clip(clip)) => track_of(song, clip) == Some(track),
+            _ => false,
+        });
+    if rows.is_empty() || pitches.is_empty() || writes_notes {
+        return false;
+    }
+    // A source plays a note only if every box that it's in takes it.
+    let takes = |source: Id, pitch: i64| {
+        let owner = |id: &Id| song.get(*id).and_then(Record::owner);
+        let mut boxes = std::iter::successors(owner(&source), owner)
+            .take_while(|holder| holder.kind() == Kind::Node);
+        boxes.all(|holder| {
+            let end = |field| song.value(holder, field).and_then(|set| set.whole());
+            end("set.lowest").is_none_or(|lowest| lowest <= pitch)
+                && end("set.highest").is_none_or(|highest| pitch <= highest)
+        })
+    };
+    let sources = song::heard_sources(song, track);
+    pitches.iter().all(|pitch| {
+        rows.name(*pitch).is_none() && !sources.iter().any(|source| takes(*source, *pitch))
+    })
+}
+
+/// The names of the notes that a new instrument has, and that it's silent if the track plays none of them.
+fn names_said(rows: &Rows, silent: bool) -> String {
+    let all = rows.said();
+    if all.is_empty() {
+        return String::new();
+    }
+    let mut says = format!(". Its notes have names: {}", few(&all));
+    if silent {
+        says.push_str(
+            ". None of the track's notes is one of these, so it's silent until you write some there",
+        );
+    }
+    says
+}
+
 /// One of the sounds that come with dawai in place of a track's instrument, as "Use" in the window does it: the file's own
 /// records, at its own levels, or lower where the old one was turned down.
 fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
@@ -679,6 +729,9 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
     compares(draft, fits, its);
     let reading = draft.reading();
     let mut says = format!("{on} has the sound {} now", sound.name);
+    let rows = Rows::of_track(reading.song, track);
+    // Then nothing was heard that could be compared with what was there.
+    let silent = plays_none(reading.song, track, &rows);
     let went = went
         .sources
         .iter()
@@ -689,17 +742,17 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         let by = tenths(moved.abs());
         let way = if moved < 0.0 { "lower" } else { "higher" };
         let why = match fits {
-            Fits::Reckoned => "as the old one was turned down",
-            _ if moved > 0.0 => "to be about as loud as the track was before its swaps",
-            _ => "to be no louder than the track was before its swaps",
+            Fits::Reckoned => ", as the old one was turned down",
+            _ if silent => "",
+            _ if moved > 0.0 => ", to be about as loud as the track was before its swaps",
+            _ => ", to be no louder than the track was before its swaps",
         };
-        says.push_str(&format!(". It comes {by} dB {way} than by itself, {why}"));
+        says.push_str(&format!(". It comes {by} dB {way} than by itself{why}"));
     }
-    says.push_str(&may_be_quieter(&old, &sound.name));
-    let rows = Rows::of_track(reading.song, track).said();
-    if !rows.is_empty() {
-        says.push_str(&format!(". Its notes have names: {}", few(&rows)));
+    if !silent {
+        says.push_str(&may_be_quieter(&old, &sound.name));
     }
+    says.push_str(&names_said(&rows, silent));
     Ok(says)
 }
 
@@ -748,17 +801,17 @@ fn with_saved(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
             ". {stayed} {stay}, because sound from another track goes through {them}"
         ));
     }
+    let rows = Rows::of_track(reading.song, track);
+    let silent = plays_none(reading.song, track, &rows);
     if lower > 0.0 {
-        says.push_str(&format!(". It's {lower} dB lower than it was saved, "));
+        says.push_str(&format!(". It's {lower} dB lower than it was saved"));
         says.push_str(match measured {
-            Some(_) => "to be no louder than what was there",
-            None => "no louder than a new sound, as there was nothing to measure",
+            Some(_) if silent => "",
+            Some(_) => ", to be no louder than what was there",
+            None => ", no louder than a new sound, as there was nothing to measure",
         });
     }
-    let rows = Rows::of_track(reading.song, track).said();
-    if !rows.is_empty() {
-        says.push_str(&format!(". Its notes have names: {}", few(&rows)));
-    }
+    says.push_str(&names_said(&rows, silent));
     Ok(says)
 }
 

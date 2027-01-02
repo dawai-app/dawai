@@ -384,7 +384,7 @@ impl Rows {
             .collect()
     }
 
-    fn name(&self, pitch: i64) -> Option<&str> {
+    pub(crate) fn name(&self, pitch: i64) -> Option<&str> {
         let one = self.all.iter().find(|(_, note)| *note == pitch);
         one.map(|(name, _)| name.as_str())
     }
