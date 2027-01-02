@@ -8,7 +8,7 @@ import { ActionsAt, Icon, Rename, Row, type MenuItem } from "../../look/index.ts
 import type { SongInFolder, Version } from "../../link/messages.ts";
 import { dayMade, whenMade } from "../days.ts";
 import "./songrows.css";
-import { closes, insideKey, notYet, versionName, type Act, type FoldersHere, type Song } from "../model.ts";
+import { closes, insideKey, versionName, type Act, type FoldersHere, type Song } from "../model.ts";
 
 /** Until something that takes long says so, in milliseconds. */
 const SOON = 500;
@@ -92,7 +92,7 @@ export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefin
   };
   const renamed = (f: SongInFolder, to: string) => (isOpen(f) ? act.renameSong!(to).then((wrong) => wrong?.wrong) : folders!.renameSong(f.song, to));
   // What opening another song changes, said on its row, and only what's true now.
-  const warns = [playing && "Playback stops.", song.tracks.some((t) => typeof t.launched === "number") && !notYet(act, "keep") && "Launched clips aren’t in Song: capture them first."].filter(Boolean);
+  const warns = playing ? ["Playback stops."] : [];
   /** `found`: a search's row, which also says where the song is. */
   const row = (id: string, file: SongInFolder, depth?: number, found?: string) => {
     const of = { id, file };
