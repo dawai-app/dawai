@@ -1074,8 +1074,12 @@ fn new_lines(now: &Json, before: &Json) -> Vec<Json> {
 
 /// The lines for History that are no change to the song.
 pub fn beside(all: &Beside) -> Json {
-    let each = all.lines().map(|(id, line)| {
-        let Did::SavedRack(rack) = &line.did;
+    let each = all.lines().filter_map(|(id, line)| {
+        let rack = match &line.did {
+            Did::SavedRack(rack) => rack,
+            // The change that did it has a line already.
+            Did::OpenedVersion { .. } => return None,
+        };
         let mut said = json!({
             "id": id,
             "by": line.who.id(),
@@ -1086,7 +1090,7 @@ pub fn beside(all: &Beside) -> Json {
         if let Some(name) = &line.name {
             said["name"] = name.as_str().into();
         }
-        said
+        Some(said)
     });
     each.collect()
 }
