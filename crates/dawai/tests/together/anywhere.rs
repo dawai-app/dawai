@@ -132,7 +132,7 @@ fn a_song_in_a_chosen_folder_opens_again_after_a_restart() {
 
     // An agent knows it by its folder's name, and goes there and back by that.
     let fern = Agent::joins(&place, &dawai);
-    let opens = |name: &str| json!({"do": "open", "name": name, "anyway": true});
+    let opens = |name: &str| json!({"do": "open", "name": name});
     fern.does("project", opens("First song"));
     let list = fern.does("project", json!({"do": "list"}));
     assert!(list.lines().any(|line| line == "Album/Rain"), "{list}");

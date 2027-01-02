@@ -13,9 +13,9 @@ A copy is the way to try something very different without touching the song as i
 
 project {"me": "your name", "do": "copy", "name": "Rain 2"}
 
-`new` makes an empty song, and `open` takes a name from the list. Those two open stopped. Each of the three opens for everyone, so do it only if the person asked for it or agreed. The song before is saved first. If someone is here, `"anyway": true` says that they did.
+`new` makes an empty song, and `open` takes a name from the list. Those two open stopped. Each of the three opens for everyone. You may do it on your own judgement: others who are here are told. Only while the song plays `open` and `new` are refused. The song before is saved first, and everyone's private tries wait there until it's opened again. `open` and `new` also end what was only played and not kept, such as launched clips, solo and a tempo moved by hand. What was played in the last ten minutes, by whoever it was, can be put into the song first, with `keep` in `edit`. Edits and turned knobs are in the song anyway, and `copy` goes on with all of it.
 
-A song in the songs folder is listed as "Rain", and one in any other folder as "Album/Rain". If you were only told "Rain", `open` finds it in whatever folder it is. If a folder isn't read yet, its songs aren't in the list: the person has it read by opening it under Folders in the browser. A new song or a copy goes in the folder of the song that's open. With "Album/Snow" it goes in Album, if a song is right in that folder already. No folder is made.
+A song in the songs folder is listed as "Rain", and one in any other folder as "Album/Rain". If you were only told "Rain", `open` finds it in whatever folder it is. If a folder isn't read yet, its songs aren't in the list, and the reply names it: only the person can have it read, by opening it under Folders in the browser. A new song or a copy goes in the folder of the song that's open. With "Album/Snow" it goes in Album, if a song is right in that folder already. No folder is made.
 
 To give another song a new name, where it is, also while music plays:
 

@@ -17,7 +17,7 @@ use crate::shelf::{SavingAs, Shelf};
 use crate::{Exports, MOST, Render, Renders, What, You};
 use engine::{CableId, NodeId, Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
-use link::{Saving, Silent, Someone, ToMeasure, TryNote};
+use link::{Once, Saving, Silent, Someone, ToMeasure, TryNote};
 use mac::{Speakers, State};
 use measure::LatelyMeter;
 use song::saving::{Beside, BesideLine, Did, Note, Opened, Samples, Saver, Trouble};
@@ -37,6 +37,7 @@ use tools::BroughtIn;
 use translator::{Plays, Recordings, Translator, node_id, place_in_plan, shut_all_but, song_id};
 
 mod another;
+mod aside;
 mod busy;
 mod compares;
 mod ends;
@@ -209,6 +210,12 @@ pub struct OpenSong {
     pub(crate) seen: HashMap<Who, tools::Seen>,
     /// Each agent's private tries. Nothing here looks into them: they aren't in the song, and never heard.
     pub(crate) private: HashMap<Who, tools::Tries>,
+    /// The same of the songs that were open before, which goes from song to song.
+    aside: aside::Aside,
+    /// The names of each agent's tries that are gone, until it's told.
+    lost_tries: HashMap<Who, Vec<String>>,
+    /// What windows are told once, with its number.
+    once: Option<(u64, Once)>,
     /// The person at this Mac.
     pub(crate) you: You,
     /// Everyone who has worked on it, as it's saved with the song.
@@ -574,6 +581,9 @@ impl OpenSong {
             closing: Weak::new(),
             seen: HashMap::new(),
             private: HashMap::new(),
+            aside: aside::Aside::default(),
+            lost_tries: HashMap::new(),
+            once: None,
             you: You::nobody(),
             known: People::default(),
             named: vec![],
@@ -1747,6 +1757,12 @@ impl OpenSong {
     fn newest(&self) -> u64 {
         let newest = self.stage.song().since(0).next_back();
         newest.map_or(0, |change| change.number)
+    }
+
+    /// Every window hears this, and only now.
+    fn tells_once(&mut self, once: Once) {
+        let number = self.once.as_ref().map_or(0, |(number, _)| *number);
+        self.once = Some((number + 1, once));
     }
 
     fn is_saved(&self) -> bool {
@@ -3389,6 +3405,10 @@ impl link::Dawai for OpenSong {
 
     fn your_name(&self) -> &str {
         &self.you.name
+    }
+
+    fn once(&self) -> Option<(u64, &Once)> {
+        self.once.as_ref().map(|(number, once)| (*number, once))
     }
 
     fn song_in(&self) -> Option<String> {

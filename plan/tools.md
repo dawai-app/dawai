@@ -280,7 +280,7 @@ Agents find the racks that are saved and add them (#1913), and save new ones (#1
 
 ### Private tries
 
-- **A try is seen only by the agent that made it.** Two agents can use the same name for theirs. The outline lists the agent's own. It lasts until it's applied, dropped, or dawai closes.
+- **A try is seen only by the agent that made it.** Two agents can use the same name for theirs. The outline lists the agent's own. It lasts until it's applied, dropped, or dawai closes. While another song is open it waits with its own, and with "Save as" it comes along ([core.md](core.md#private-tries)).
 - Nothing in it lands, so `when` with `try` is refused. The reply says how to hear it, and gives the call that applies it.
 - `undo` with `try` takes back its last edit. After the first one the try is gone.
 - **An edit that no longer fits is left out,** and the reply to the next one says which and why, such as who deleted what it was about, or who has changed the connections around it. So is one that puts in bars or takes them out, once anyone has changed what's on the timeline, and one that cuts a clip in two, once anyone has changed that clip.
@@ -432,7 +432,7 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 | `do` | Also takes | |
 |---|---|---|
 | `list` | | Songs, which one is open, folders with songs that may be missing, exports still going, and the last ones that ended. An export that the person put in another folder is only said to be in a folder they chose |
-| `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true. `open` and `new` also while the song plays. `copy` is ["Save as"](song-format.md#save-as): everything comes along, everyone goes on in the new song, and nothing stops |
+| `open`, `new`, `copy` | `name` | Also while others are here: agents hear of it in their next reply, and the window says so. `open` and `new` are refused while the song plays. `copy` is ["Save as"](song-format.md#save-as): everything comes along, everyone goes on in the new song, and nothing stops |
 | `rename` | `name`, `to` | Another name for any song that's closed, where it is. Also while the song plays and with others here: nobody hears it. The open one is renamed with an edit of `song.name`, so this refuses it and says so |
 | `version` | `name` | Keeps the song as it is now, as a [version](song-format.md#versions), with what still waits to land. Without `name` it goes by its number. If nothing has changed since the one the song is on, none is made, and the reply says which has it. It works while the song plays and with others here, and needs nobody's yes: it changes nothing anyone hears. An agent can't open one: that changes everybody's work at once, so it's the person's. `look` has a line with the ten newest and the one the song is on |
 | `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, any silent bars, and which settings sounded different from the file when it was asked for, because their automation was off or a hand, a ramp or a player had moved them. It also names the running players, because the file only has what they gave where that was kept |
@@ -441,8 +441,11 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 | `save rack` | `name`, the rack, such as `bass/growl` | A new saved rack, with the agent's name on it |
 
 - **The song that's opened is open for everyone,** and paused. Every window comes back to the new song by itself.
-- **While the song plays, `anyway` doesn't help,** whoever started it: the music would stop on whoever is listening. The refusal says to ask the person first, and then to stop it with `cue`. A person in the window always may.
-- **The person can do the same in the window,** by the same rules, but for the two that keep an agent from it: they may always.
+- **Others being here doesn't keep an agent from it** ([#2366](https://github.com/dawai-app/dawai/issues/2366), the owner's decision). It may do so on its own judgement, also without the person having asked for it. Until [#2368](https://github.com/dawai-app/dawai/issues/2368) is built, its words say that `open` and `new` end what was only played and not kept. `copy` keeps it all. `anyway`, which once said so, is taken and does nothing.
+- **While the song plays, `open` and `new` are refused,** whoever started it: the music would stop on whoever is listening. The refusal says to ask the person first, and then to stop it with `cue`. A person in the window always may.
+- **What's wrong with the name or the folder comes first,** also if several songs are meant, and only then that the song plays. Nothing is opened, saved or stopped before that.
+- **Nobody loses anything by it.** Edits, also those that wait for their bar, undo and history are saved with the song before. Everybody's private tries wait there. Cues that wait, running players and what only a hand moved end, as when a person opens another song: they were never in the song.
+- **The person can do the same in the window,** by the same rules, but for the one that keeps an agent from it: they may always.
 - **The song before is saved first.** If it can't be, it stays open, and the reply says why.
 - **`copy` waits no longer than any other call.** If the recordings take longer, such as gigabytes on a slow disk, it's refused, nothing is left of the copy, and the song stays where it was. In the window it can take as long as it takes.
 - **`save rack` puts a copy of a rack in the browser,** for every song, by the same code as "Save to browser" in the window ([song-format.md](song-format.md#a-saved-rack)). It isn't an edit: the song doesn't change, and `undo` doesn't take it back. So an agent does it only if the person asked for it or agreed. A name that's taken gets a number, and the reply says which name it got and what stayed behind.
