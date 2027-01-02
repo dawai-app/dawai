@@ -9,7 +9,6 @@
 .sounds .line .what .name { font-weight: var(--weight-normal); }
 .sounds .line .what > :is(.dim, .says) { margin-left: auto; }
 .sounds .found .line .what > :is(.dim, .says) { margin-left: 0; }
-.sounds li[id^="folder-"] .what > .count { justify-self: end; }
 .sounds li[id^="sound-rack-"] .rest > .holds { text-align: right; }
 .sounds .found li[id^="sound-rack-"] .rest > .holds { text-align: left; }
 
@@ -22,7 +21,7 @@
 .browser .sounds .list > li.day.fold:first-child { padding-top: 0; }
 .browser .sounds .list > li.day.fold[style*="--depth: 1"] { padding-block: 0; padding-left: 21px; font-weight: var(--weight-normal); }
 .browser .sounds .list > li.day.fold.is-song { padding-block: 0; }
-.sounds .fold > button { flex: 1 1 0; min-width: 0; min-height: 28px; display: flex; align-items: center; gap: 7px; padding: 0; background: none; text-align: left; font-weight: inherit; }
+.sounds .fold > [aria-expanded] { flex: 1 1 0; min-width: 0; min-height: 28px; display: flex; align-items: center; gap: 7px; padding: 0; background: none; text-align: left; font-weight: inherit; }
 .sounds .fold .icon { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .sounds .fold .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sounds .fold .at-end { flex: none; margin-left: auto; color: var(--dim); font-size: var(--text-small); font-weight: var(--weight-normal); font-variant-numeric: tabular-nums; }
