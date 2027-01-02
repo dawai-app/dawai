@@ -95,7 +95,7 @@ fn what_cant_be_opened_says_why() {
         ),
         (
             same_already(2, Some("Warm bass")),
-            "The song is the same as version 2, \"Warm bass\" already, so nothing was opened.",
+            "The song is the same as version 2, \"Warm bass\", already, so nothing was opened.",
         ),
     ] {
         assert!(said.starts_with(says), "{said}");

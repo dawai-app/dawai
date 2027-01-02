@@ -158,10 +158,7 @@ fn opened(call: &Call, opening: Opening, version: u64, name: Option<&str>, befor
 
 fn same_already(version: u64, name: Option<&str>) -> String {
     let which = called(version, name);
-    format!(
-        "The song is the same as version {} already, so nothing was opened.",
-        which.trim_end_matches(',')
-    )
+    format!("The song is the same as version {which} already, so nothing was opened.")
 }
 
 /// They come from the disk, a moment after the song has changed.
