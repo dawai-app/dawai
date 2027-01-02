@@ -177,7 +177,14 @@ fn a_folder_thats_gone_renamed_a_link_or_not_to_be_written_in_says_so_and_nothin
 
     // "Find it…": it takes the lost one's place.
     fs::remove_file(place.at("Album")).unwrap();
-    assert_eq!(brings(&dawai, &place, "song", "Other")["why"], "not_a_song");
+    for (what, path, why) in [
+        ("song", "Other", "not_a_song"),
+        ("save_in", "Moved/Rain.dawai", "is_a_song"),
+        ("save_in", "", "home"),
+    ] {
+        let no = brings(&dawai, &place, what, path);
+        assert_eq!(no["why"], why, "{no}");
+    }
     let found = brings(&dawai, &place, "song", "Moved/Rain.dawai");
     assert_eq!(found, json!({"is": "picked", "song": 3, "name": "Rain"}));
     let what = json!({"is": "open_song", "song": 3, "instead": 2});

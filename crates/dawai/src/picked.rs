@@ -105,6 +105,9 @@ impl ForSongs {
     pub fn picked(asked: &Path, home: &Path) -> Result<ForSongs, CantPick> {
         let real = may_be_read(asked, home, PickFor::SaveIn)?;
         let real = folders::ours(&real).map_err(|_| CantPick::AnotherApp)?;
+        if is_in_a_song(&real) {
+            return Err(CantPick::IsASong);
+        }
         // It's told and kept as text.
         match real.to_str() {
             Some(_) => Ok(ForSongs::at(real, home)),
@@ -122,8 +125,17 @@ impl ForSongs {
 
     /// See [`ForExports::may_be_written`].
     pub fn may_be_written(&self) -> Result<PathBuf, Cant> {
-        self.0.may_be_written()
+        let real = self.0.may_be_written()?;
+        match is_in_a_song(&real) {
+            true => Err(Cant::May(CantPick::IsASong)),
+            false => Ok(real),
+        }
     }
+}
+
+/// Whoever throws that song away would lose what's in it too, and wouldn't know.
+fn is_in_a_song(real: &Path) -> bool {
+    real.ancestors().any(is_song)
 }
 
 /// Where a picked song really is. Only its folder's name and marks are looked at, so nothing is fetched.
