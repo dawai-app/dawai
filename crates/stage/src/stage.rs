@@ -3,6 +3,7 @@ use crate::ahead::TooLate;
 use crate::clock::Clock;
 use crate::landing::{Done, Lacks, Landing};
 use crate::log::{Log, What};
+use crate::opening::Openings;
 use crate::performing::OnTracks;
 use crate::players::{Expected, Players, Turned, Were};
 use crate::recording::Recorder;
@@ -62,6 +63,8 @@ pub struct Stage {
     pub(crate) log: Log,
     /// The newest change the song had when it was opened.
     pub(crate) opened_with: u64,
+    /// The changes that opened a version.
+    pub(crate) openings: Openings,
     /// The newest keeps, for swapping one for another.
     pub(crate) keeps: VecDeque<(u64, Keep)>,
     /// What landed in the last ten minutes of playing, with how many samples had been played.
@@ -204,6 +207,7 @@ impl Stage {
             turned_on: AllTurnedOn::default(),
             log: Log::new(),
             opened_with: newest.unwrap_or(0),
+            openings: Openings::new(),
             keeps: VecDeque::new(),
             recent: VecDeque::new(),
             news: vec![],

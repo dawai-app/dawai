@@ -10,14 +10,16 @@
 //! It's made in `versions/new`, and that folder gets its number once everything in it is on disk. So one that has a number is
 //! whole, wherever a crash came. The recordings it names are on disk already: each is before the edit that uses it.
 //!
-//! Which one the song is on isn't written down. It's the one with the newest change, of those that the song has.
+//! Which one the song is on is told by the newest change that made or opened one, of those that the song has. A change that
+//! opened one and is undone doesn't count. Which did is a line in `beside.jsonl`; without it, it's the one that was made last.
+use super::beside::Beside;
 use super::disk::{Disk, swap_in};
 use super::read::{read_song, read_start};
 use super::samples::in_letters;
 use super::text::{NotRead, Reader, as_text};
 use super::{Because, SONG, VERSION, in_words, is_full};
 use crate::value::Field;
-use crate::{Fact, Id, Record, Records, Who};
+use crate::{Change, Fact, Id, Record, Records, Who};
 use serde_json::Value as Json;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -103,7 +105,16 @@ pub struct MadeVersion {
     pub same: bool,
 }
 
-/// Why a version wasn't made, or didn't get its name.
+/// A version that was read, to be opened.
+#[derive(Clone, Debug)]
+pub struct ReadVersion {
+    pub number: u64,
+    pub name: Option<String>,
+    /// The song in it.
+    pub song: Records,
+}
+
+/// Why a version wasn't made or read, or didn't get its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CantVersion {
     /// There's none with this number.
@@ -148,6 +159,10 @@ pub(super) struct Kept {
     found: bool,
     all: BTreeMap<u64, Version>,
     on: Option<On>,
+    /// The changes that opened one, each with which.
+    opened: BTreeMap<u64, u64>,
+    /// Of those, and of the changes that undid one or brought it back: what undid each last.
+    undone: BTreeMap<u64, Option<u64>>,
 }
 
 struct On {
@@ -321,14 +336,61 @@ impl Kept {
         let names = disk.names(VERSIONS)?;
         self.all = numbers(&names).map(|n| (n, look_at(disk, n))).collect();
         self.found = true;
-        let changes = self.all.values().filter_map(|version| {
+        self.follow(disk, records, last);
+        Ok(())
+    }
+
+    /// These are all the lines beside the history.
+    pub fn knows_opened(&mut self, beside: &Beside) {
+        for (change, version) in beside.opened_versions() {
+            self.opened.insert(change, version);
+            self.undone.entry(change).or_default();
+        }
+    }
+
+    /// The song has this change, which comes after all that this was told of before.
+    pub fn saw(&mut self, change: &Change) {
+        for undone in &change.undoes {
+            if let Some(by) = self.undone.get_mut(undone) {
+                *by = Some(change.number);
+                self.undone.insert(change.number, None);
+            }
+        }
+    }
+
+    /// Whether this change isn't undone: nothing has undone it, or that was undone itself.
+    fn stands(&self, mut change: u64) -> bool {
+        let mut stands = true;
+        while let Some(Some(by)) = self.undone.get(&change) {
+            (change, stands) = (*by, !stands);
+        }
+        stands
+    }
+
+    /// Goes over to the version that the song is on now, if that's another one. `records` is the song up to `last`.
+    pub fn follow(&mut self, disk: &mut impl Disk, records: &Records, last: u64) {
+        if !self.found {
+            return;
+        }
+        let made = self.all.values().filter_map(|version| {
             let about = version.about.as_ref()?;
-            Some((about.change, version.number))
+            Some((about.change, true, version.number))
         });
-        let Some((change, number)) = changes.filter(|(change, _)| *change <= last).max() else {
-            return Ok(());
+        let opened = self
+            .opened
+            .iter()
+            .filter(|(change, version)| self.all.contains_key(*version) && self.stands(**change));
+        let opened = opened.map(|(change, version)| (*change, false, *version));
+        let newest = made.chain(opened).filter(|one| one.0 <= last).max();
+        let Some((change, is_made, number)) = newest else {
+            self.on = None;
+            return;
         };
-        let base = match change == last {
+        if self.on.as_ref().is_some_and(|on| on.number == number) {
+            return; // what's different from it has been kept up
+        }
+        // One that was just made is the song as it is. What was opened can have been changed in the same moment.
+        let base = match is_made && change == last {
             true => Some(records.clone()),
             false => self.read(disk, number, records).ok(),
         };
@@ -338,7 +400,25 @@ impl Kept {
             base,
             differs: differs.unwrap_or_default(),
         });
-        Ok(())
+    }
+
+    /// The song in one of them, to be opened. `like` is the song as it is.
+    pub fn give(
+        &mut self,
+        disk: &mut impl Disk,
+        number: u64,
+        like: &Records,
+    ) -> Result<ReadVersion, CantVersion> {
+        let version = self.all.get(&number).ok_or(CantVersion::NotThere)?;
+        if version.cant == Some(CantUse::Newer) {
+            return Err(CantVersion::Cant(CantUse::Newer));
+        }
+        let name = version.about.as_ref().and_then(|about| about.name.clone());
+        match self.read(disk, number, like) {
+            Ok(song) => Ok(ReadVersion { number, name, song }),
+            Err(Unread::Cant(why)) => Err(CantVersion::Cant(why)),
+            Err(Unread::Disk(e)) => Err(e.into()),
+        }
     }
 
     /// The song in one of them. If it can't be used after all, the list says so from here on.

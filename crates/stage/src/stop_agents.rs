@@ -227,7 +227,7 @@ impl Stage {
 
     /// What somebody has set or removed since can't be undone any more. If that has landed, nothing is left to do for the older one,
     /// so it goes now, or it would only stand in the list.
-    fn lands_what_does_nothing(&mut self, those: impl Iterator<Item = u64>) {
+    pub(crate) fn lands_what_does_nothing(&mut self, those: impl Iterator<Item = u64>) {
         let now = self.now().running;
         for number in those {
             if self.landing.is_settled(number)
@@ -262,7 +262,7 @@ impl Stage {
     }
 
     /// Without those that undid each other: nothing would have been heard of them.
-    fn those_that_counted(&self, cancelled: &BTreeSet<u64>) -> BTreeSet<u64> {
+    pub(crate) fn those_that_counted(&self, cancelled: &BTreeSet<u64>) -> BTreeSet<u64> {
         let mut nothing = BTreeSet::new();
         for number in cancelled.iter().rev() {
             let undoes = &self.change(*number).undoes;

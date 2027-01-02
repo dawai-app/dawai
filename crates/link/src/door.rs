@@ -239,7 +239,7 @@ fn talk(
     socket.get_mut().from.set_write_timeout(None)?;
     if hello.contains_key("folders") {
         return match beside {
-            Some(beside) => browse::talk(socket, &to, line, &beside.browses),
+            Some(beside) => browse::talk(socket, &to, line, &hello, &beside.browses),
             None => {
                 to.cut();
                 Ok(())

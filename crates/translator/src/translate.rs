@@ -120,6 +120,33 @@ impl Translator {
         Ok(plan)
     }
 
+    /// What a track plays at this moment, as in a plan: the clips there, and what a player gives in their place.
+    pub(crate) fn patterns_at(
+        &mut self,
+        records: &Records,
+        performed: &Performed,
+        track: Id,
+        (at, running): (Ticks, Ticks),
+    ) -> Result<Vec<engine::Pattern>, String> {
+        let plays = performed.tracks.get(&track).copied().unwrap_or_default();
+        let is_on = |from: Ticks, to: Option<Ticks>, counts| {
+            let at = if counts == Clock::Song { at } else { running };
+            from <= at && to.is_none_or(|to| at < to)
+        };
+        let mut spans = spans(records, track, plays);
+        spans.retain(|span| is_on(span.from, span.to, span.counts));
+        let mut work = Work {
+            kept: self,
+            records,
+            recordings: &Recordings::default(),
+            performed,
+            spans: &spans,
+        };
+        let mut all = work.plays(track)?;
+        all.retain(|one| is_on(one.from, one.to, one.counts));
+        Ok(all)
+    }
+
     /// The same as [`value_before`] for many at one moment. What several of them need is only worked out once, and curves are
     /// kept from one time to the next, as for plans.
     pub fn values_before<'a>(
@@ -547,7 +574,7 @@ fn time_map(records: &Records) -> Result<TimeMap, String> {
 }
 
 /// What a node says about itself.
-fn definition(records: &Records, node: Id) -> Result<&'static Def, String> {
+pub(crate) fn definition(records: &Records, node: Id) -> Result<&'static Def, String> {
     let is = records
         .get(node)
         .and_then(|record| record.get("is")?.text());
