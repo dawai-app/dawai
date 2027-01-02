@@ -7,7 +7,7 @@ import type { ClipActs, Put } from "../picked.ts";
 import type { NoteTool, Module, PlaceFor, GraphActs } from "./graph.ts";
 import type { Macro, MoveTarget, RackActs, Rack } from "./racks.ts";
 import type { Master, MixerActs } from "./mixer.ts";
-import type { Sample, Sound, FromFolder, FromRack, Given, Tail, BrowserActs } from "./browser.ts";
+import type { Sample, Sound, FromFolder, FromRack, Given, Tail, BrowserActs, Picking } from "./browser.ts";
 import type { Clip, Track, Changed } from "./track.ts";
 import type { PointActs, Automates, FillActs, Hand, Rampable, NotRamped, Band } from "./lanes.ts";
 import type { Here, Change, Event, Way, InSong, Player, Connection, Paged } from "./agents.ts";
@@ -89,6 +89,7 @@ export interface Song {
   yourName?: string; // the name that goes with the person's songs: see `your_name`
   songIn?: string; // what the folder is called that this song is in
   savingAs?: number; // how far the recordings of a "Save as" are copied, from 0 to 1
+  number?: number; // the song's, as the folders' rows have it
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given
@@ -139,8 +140,9 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 
 /** Why the song that was open still is. `field`: it's the new name that's wrong. */
 export interface NotOpened { wrong: string; field?: boolean; why?: Why }
-/** A song to open: one by its name in the songs folder, or by its number. `instead`, for "Find it…": it takes that one's place. */
-export type WhichSong = string | { song: number; instead?: number };
+/** A song to open: one by its name in the songs folder, or by its number. `instead`, for "Find it…": it takes that one's place.
+ *  `version`: at that one of its versions. */
+export type WhichSong = string | { song: number; instead?: number; version?: number };
 /** One of the songs that were open last. `in`: what the folder is called that it's in. Without a number it's opened by name. */
 export interface RecentSong { name: string; song?: number; in?: string }
 /** What the Mac's own dialog came to: what was chosen, why it isn't taken, or nothing if nothing was. */
@@ -271,6 +273,9 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   stopSaveAs?: () => void;
   /** The panel had closed when the refusal came. */
   notSaved?: (name: string, why: NotOpened) => void;
+  /** What to open for a song that was double-clicked in Finder: `got` is what dawai said when the Mac app brought it. Nothing
+   *  if it's the open one. */
+  broughtSong?: (got: Picking) => Chosen<"song">;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
   /** Gives the open song another name. Nothing back when it has it, else why not. Without it the panel offers no "Rename…". */

@@ -8,7 +8,8 @@ use song::saving::Sound as Ready;
 use song::{
     AddNode, AddTrack, Id, Kind, Place, RackSort, Refusal, SongDraft, Step, Swap, Value, Why,
 };
-use stage::{About, Added, Found, Sort as NodeSort, levels};
+use stage::levels::{self, Fits};
+use stage::{About, Added, Found, Sort as NodeSort};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -389,31 +390,38 @@ pub fn add_sound(
 /// What went only with the old sound is what [`SongDraft::replace_sound`] says.
 ///
 /// A drum plays its own note alone here, as those with files always do: a kick on every note of a hi-hat's clip is suddenly
-/// much louder than what was there. One from a file comes at its own levels, or lower if the old one was turned down:
-/// see [`levels::Old::turns_down`]. And one that's a single node begins no louder than the old one, and lower than on a new
-/// track at least by [`levels::instead`]: see [`levels::Old`]. `measured` is for that too.
+/// much louder than what was there. How loud it begins is what `fits` says: see [`Fits`]. Where nobody could measure that, one from
+/// a file comes at its own levels, or lower if the old one was turned down: see [`levels::Old::turns_down`]. And one that's a single
+/// node begins no louder than the old one, and lower than on a new track at least by [`levels::instead`]: see [`levels::Old`].
 pub fn use_sound(
     draft: &mut SongDraft,
     ready: &[Ready],
     of: Of,
     track: Id,
-    measured: Option<&levels::Measured>,
+    fits: Fits,
 ) -> Result<Id, NotAdded> {
     draft.takes_sources(track)?;
-    if let Some(sound) = with_a_file(ready, of) {
-        // It's asked while the old one is still there.
-        let old = levels::Old::of(draft.records(), track, measured);
-        draft.replace_sound(track, |draft| draft.put_sound(sound, track))?;
-        old.turns_down(draft, track)?;
-        return Ok(track);
-    }
-    let what = What::of(draft, of)?;
-    if what.is_effect {
-        return Err(makes_no_sound(draft, track));
-    }
     // It's asked while the old one is still there.
-    let old = levels::Old::of(draft.records(), track, measured);
-    draft.replace_sound(track, |draft| put(draft, &what, track, Some(&old)))?;
+    let old = levels::Old::of(draft.records(), track, fits);
+    let reckons = !fits.is_from_new();
+    if let Some(sound) = with_a_file(ready, of) {
+        draft.replace_sound(track, |draft| draft.put_sound(sound, track))?;
+        if reckons {
+            old.turns_down(draft, track)?;
+        }
+    } else {
+        let what = What::of(draft, of)?;
+        if what.is_effect {
+            return Err(makes_no_sound(draft, track));
+        }
+        let begins = match reckons {
+            true => Begins::NoLouderThan(&old),
+            false => Begins::AsNew,
+        };
+        draft.replace_sound(track, |draft| put(draft, &what, track, Some(begins)))?;
+    }
+    let (steps, _) = levels::shifted(draft.records(), track, fits.by());
+    steps.into_iter().try_for_each(|step| draft.step(step))?;
     Ok(track)
 }
 
@@ -471,12 +479,19 @@ fn with_a_file<'a>(ready: &'a [Ready], of: Of) -> Option<&'a Ready> {
     ready.next().filter(|_| !is_plain)
 }
 
-/// On a track that has no sound. `old`: it had one until now, so a drum plays no note but its own, and it begins no louder.
+/// How loud a sound begins where there was another until now.
+enum Begins<'a> {
+    NoLouderThan(&'a levels::Old),
+    /// As on a new track.
+    AsNew,
+}
+
+/// On a track that has no sound. `instead`: it had one until now, so a drum plays no note but its own.
 fn put(
     draft: &mut SongDraft,
     what: &What,
     track: Id,
-    old: Option<&levels::Old>,
+    instead: Option<Begins>,
 ) -> Result<(), Refusal> {
     let add = |draft: &mut SongDraft, holder, is: &str, name: &str, set| {
         // Everything on a track shares its names, so the box and the node in it can't have the same one.
@@ -492,7 +507,7 @@ fn put(
     };
     let set = what.of_the_box.iter();
     let set = set.map(|(name, to)| ((*name).into(), (*to).into()));
-    let note = what.note.filter(|_| old.is_some());
+    let note = what.note.filter(|_| instead.is_some());
     let range = note.map(|note| ["lowest", "highest"].map(|end| (end.into(), note.into())));
     let set: Vec<(String, Value)> = set.chain(range.into_iter().flatten()).collect();
     let around = add(draft, track, "notes", &what.name, set)?;
@@ -511,7 +526,7 @@ fn put(
     if let Some(sample) = what.sample {
         line(draft, source, "samples", [("sample", sample.into())])?;
     }
-    if let Some(old) = old {
+    if let Some(Begins::NoLouderThan(old)) = instead {
         let level = old.begins(draft.records(), source, what.source);
         draft.step(Step::set(source, "set.level", level))?;
     }

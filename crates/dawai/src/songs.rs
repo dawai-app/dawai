@@ -81,6 +81,22 @@ pub(crate) enum Then {
     Open,
     /// The same, and it stays closed.
     Rename,
+    /// It goes in the Bin.
+    Bin,
+    /// A person only looks at what's in it.
+    Look,
+}
+
+impl Then {
+    fn says(self) -> &'static str {
+        match self {
+            Then::Start => "try again",
+            Then::Open => "open it again",
+            Then::Rename => "rename it again",
+            Then::Bin => "move it to the Bin again",
+            Then::Look => "look again",
+        }
+    }
 }
 
 /// What the folder of a song is called, without its ending.
@@ -93,16 +109,21 @@ pub(crate) fn folder_name(folder: &Path) -> String {
 ///
 /// chief-designer-1 settled the words (#467). cant-open.json has them too, for this crate's tests and for the window's gallery.
 pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
-    let name = format!("“{}”", folder_name(folder));
+    // It's another app's, or its place makes no sense, and that's said for a person already.
+    if cant.because == Because::Unreadable && folders::ours(folder).is_err() {
+        return cant.details.into();
+    }
+    Why {
+        said: says_why(&folder_name(folder), cant.because, then),
+        details: Some(cant.details),
+    }
+}
+
+/// The same words without looking at the disk. `name`: what the song is called.
+pub(crate) fn says_why(name: &str, because: Because, then: Then) -> String {
     const AS_IT_WAS: &str = "Nothing in its folder was changed.";
-    let then = match then {
-        Then::Start => "try again",
-        Then::Open => "open it again",
-        Then::Rename => "rename it again",
-    };
-    let said = match cant.because {
-        // It's another app's, or its place makes no sense, and that's said for a person already.
-        Because::Unreadable if folders::ours(folder).is_err() => return cant.details.into(),
+    let (name, then) = (format!("“{name}”"), then.says());
+    match because {
         Because::NoFolder => format!(
             "{name} can't be found. It may have been moved or renamed, or its disk isn't connected."
         ),
@@ -125,21 +146,16 @@ pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
             format!("{name} couldn't be read from its disk. {AS_IT_WAS}")
         }
         Because::CantSave => format!("dawai couldn't start saving {name}."),
-    };
-    Why {
-        said,
-        details: Some(cant.details),
     }
 }
 
 /// Words for a person when [`is_partly_online`].
 pub(crate) fn only_online(folder: &Path, then: Then) -> String {
-    let name = folder_name(folder);
-    let then = match then {
-        Then::Start => "try again",
-        Then::Open => "open it again",
-        Then::Rename => "rename it again",
-    };
+    says_only_online(&folder_name(folder), then)
+}
+
+pub(crate) fn says_only_online(name: &str, then: Then) -> String {
+    let then = then.says();
     format!(
         "“{name}” isn't all on this Mac: some of it is only in iCloud. Download it in Finder, then {then}."
     )
@@ -276,6 +292,14 @@ fn cant_tell(why: &str) -> Why {
         said: "dawai can't tell which song was open last. Your songs weren't changed.".into(),
         details: Some(format!("{LAST} in dawai's own folder can't be read: {why}")),
     }
+}
+
+/// Whether it says that this song was open last, or that its folder was getting this place.
+pub(crate) fn is_last(kept: &Kept, song: &Path) -> io::Result<bool> {
+    let text = kept.read()?.unwrap_or_default();
+    let said: Value = serde_json::from_slice(&text).unwrap_or_default();
+    let is_it = |which: &str| said[which].as_str().map(Path::new) == Some(song);
+    Ok(is_it("song") || is_it(OR))
 }
 
 pub(crate) fn remember(kept: &Kept, song: &Path) -> io::Result<()> {

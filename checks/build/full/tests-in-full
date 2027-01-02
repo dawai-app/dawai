@@ -1,0 +1,3 @@
+#!/bin/sh
+# It runs the programs that checks/quick/rust-test builds. On GitHub that one is on another computer, so this has them built too.
+exec checks/quick/rust-test --no-run

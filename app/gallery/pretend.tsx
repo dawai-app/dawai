@@ -2,8 +2,8 @@
 import { useState } from "react";
 import { Dawai, type Clock } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
-import type { Fault, MadeUp, PickedFolder, Ref, SavedRack, Saving, SoundInFolder, Step, PickFor, Version } from "../link/messages.ts";
-import { Pretend } from "../link/pretend.ts";
+import type { Fault, MadeUp, PickedFolder, Ref, SavedRack, Saving, SoundInFolder, SongInFolder, Step, PickFor, Version } from "../link/messages.ts";
+import { Pretend, type Held } from "../link/pretend.ts";
 import { STUCK } from "./stuck.ts";
 import type { Id, Thing } from "../link/records.ts";
 import { WITH_DEVICES, busy, pictured } from "./devices.ts";
@@ -28,6 +28,8 @@ const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now }
 
 /** Three folders: one that was read, with a folder in it, one that wasn't since dawai started, and one that's gone. */
 const FOLDERS: PickedFolder[] = [{ folder: 1, name: "Drum loops", how: "read", sounds: 4 }, { folder: 2, name: "Field recordings", how: "not_read" }, { folder: 3, name: "Old disk", how: "cant", why: "gone" }];
+/** The number of the songs folder, as dawai gives it. */
+const SONGS = 4294967296;
 const IN_FOLDERS: SoundInFolder[] = [
   { sound: 11, folder: 1, name: "Rain on tin.wav", length: 4 }, { sound: 12, folder: 1, name: "Cloud only.wav", only_online: true },
   { sound: 13, folder: 1, name: "Kick dry.wav", in: { id: 1, name: "Kicks" }, length: 0.4 }, { sound: 14, folder: 1, name: "Kick with a very long name, played in the kitchen on a biscuit tin.aif", in: { id: 1, name: "Kicks" } },
@@ -98,11 +100,47 @@ const VERSIONS: Version[] = [
 const MANY: Version[] = [{ version: 30, name: "A very long name for a version that goes on and on past the end", date: ago(0, 0, 10), by: "You" },
   ...Array.from({ length: 27 }, (_, i): Version => ({ version: 29 - i, date: ago(i + 1, 12, 0), by: "You", ...(i === 1 ? { cant: "newer" } : i === 2 && { cant: "damaged", date: 0, by: "" }) }))];
 
+/** What's in the other songs. "Night bus" is damaged, and "Paper boats"' sounds are more than show at once. */
+const INSIDE: Record<string, Held> = {
+  "Harbour lights": {
+    sounds: [{ name: "Gulls", length: 48 }, { name: "Rope on metal", length: 3 }, { name: "Piano, one take", length: 72 }, { name: "Foghorn", length: 6, missing: true }],
+    versions: [{ version: 4, date: ago(1, 12, 0), by: "You" }, { version: 3, name: "Slower", date: ago(7, 18, 30), by: "You" }, { version: 2, date: ago(9, 10, 0), by: "You", cant: "newer" }, { version: 1, date: ago(9, 9, 0), by: "You" }],
+    changed: true,
+    cannot: { 1: "damaged" },
+  },
+  "Rain 2": {},
+  "Night bus": { why: "damaged", wrong: "This song is damaged", versions: [{ version: 1, name: "Before", date: ago(3, 12, 0), by: "You" }] },
+  "Slow morning": { why: "only_online", wrong: "This song is only in iCloud", fix: "Download it in Finder first" },
+  "Paper boats with a very long name that goes on past the end of the row": {
+    sounds: Array.from({ length: 450 }, (_, i) => ({ name: `Take ${i + 1}`, length: 2 })),
+    versions: Array.from({ length: 12 }, (_, i) => ({ version: 12 - i, date: ago(i, 12, 0), by: "You" })),
+  },
+};
+
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   history: longHistory,
   savedracks: (p) => p.racksSaved(SAVED_RACKS),
   folders: (p) => { p.inFolders = IN_FOLDERS; p.picks(FOLDERS); },
+  // The songs folder, and an album with the open song in it.
+  songs: (p) => {
+    const song = (name: string, folder: number, inside?: SongInFolder["in"]): SongInFolder => ({ song: p.songNumber(name), name, folder, ...(inside && { in: inside }) });
+    const takes = { id: 31, name: "Early takes" };
+    p.albums.set(p.called, "Night album");
+    p.others = ["Harbour lights", "Night bus", "Paper boats", "Rain 2", "Harbour lights, slow"];
+    p.songsInFolders = [
+      song("Rain 2", SONGS), song("Slow morning", SONGS),
+      song("Harbour lights", 1), song("Night bus", 1), song("Paper boats with a very long name that goes on past the end of the row", 1), song(p.called, 1), song("Harbour lights, slow", 1, takes),
+    ];
+    p.inFolders = IN_FOLDERS.filter((s) => s.folder === 2).map((s) => ({ ...s, folder: 3 }));
+    p.picks([{ folder: SONGS, name: "dawai", own: true, how: "read", sounds: 0, songs: 2 }, { folder: 1, name: "Night album", how: "read", sounds: 0, songs: 5 }, { folder: 3, name: "Field recordings", how: "read", sounds: 1 }]);
+  },
+  // "songs", with what's inside some of them: see INSIDE.
+  inside: (p) => {
+    p.insides = new Map(Object.entries(INSIDE));
+    p.insides.set(p.called, { of: { 2: [{ name: "Rain on tin", length: 4 }, { name: "Voice, take 1", length: 29 }], 3: [] } });
+    SCENES.songs!(p);
+  },
   going: (p) => { p.later("a2", { at: 76, running: p.playback.place.running + 35.5 }, bass); }, // Moss removed Bass, for bar 20
   goingclip: (p) => { // Moss removed the bass's first clip in the grid and its first on the timeline, for bar 20
     const all = [...p.song.values()], mine = all.filter((t) => t.kind === "clip" && t.in === bass) as { id: Id; row?: Id; at?: number }[];
@@ -159,10 +197,11 @@ export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
     if (scene === "other") p.version = 2;
     // A dawai with versions says so when the window comes, and sends them after the song.
-    if (scene?.startsWith("versions")) {
+    if (scene?.startsWith("versions") || scene === "inside") {
       p.takes = [...p.takes, "versions", "open_versions"];
       p.saving = { saving: "yes" }; // a version is only made of a song that can be saved
-      if (scene === "versions") Object.assign(p, { versions: VERSIONS.map((v) => (v.by === "a2" ? { ...v, by: AGENTS[0]! } : v)), versionOn: { version: 4, changed: true } });
+      if (scene === "inside") p.takes.push("inside_songs");
+      if (scene === "versions" || scene === "inside") Object.assign(p, { versions: VERSIONS.map((v) => (v.by === "a2" ? { ...v, by: AGENTS[0]! } : v)), versionOn: { version: 4, changed: true } });
       if (scene === "versions-many") Object.assign(p, { versions: MANY, versionOn: { version: 30, changed: false } });
     }
     p.delay = 30;

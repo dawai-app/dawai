@@ -13,7 +13,7 @@
 //! Which one the song is on is told by the newest change that made or opened one, of those that the song has. A change that
 //! opened one and is undone doesn't count. Which did is a line in `beside.jsonl`; without it, it's the one that was made last.
 use super::beside::Beside;
-use super::disk::{Disk, swap_in};
+use super::disk::{Disk, is_being_moved, swap_in};
 use super::read::{read_song, read_start};
 use super::samples::in_letters;
 use super::text::{NotRead, Reader, as_text};
@@ -25,8 +25,8 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 
-const VERSIONS: &str = "versions";
-const ABOUT: &str = "version.json";
+pub(super) const VERSIONS: &str = "versions";
+pub(super) const ABOUT: &str = "version.json";
 /// What one is called until it's all there.
 const HALF: &str = "versions/new";
 /// A folder with a higher number isn't one of ours.
@@ -59,7 +59,7 @@ pub struct About {
     /// The version that the song had grown from.
     pub from: Option<u64>,
     /// How long its song's file is, and the fingerprint of it.
-    bytes: u64,
+    pub(super) bytes: u64,
     sum: String,
 }
 
@@ -186,16 +186,16 @@ enum Unread {
     Disk(io::Error),
 }
 
-fn song_in(number: u64) -> String {
+pub(super) fn song_in(number: u64) -> String {
     format!("{VERSIONS}/{number}/{SONG}")
 }
 
-fn about_in(number: u64) -> String {
+pub(super) fn about_in(number: u64) -> String {
     format!("{VERSIONS}/{number}/{ABOUT}")
 }
 
 /// The numbers of those among these names.
-fn numbers(names: &[String]) -> impl Iterator<Item = u64> + '_ {
+pub(super) fn numbers(names: &[String]) -> impl Iterator<Item = u64> + '_ {
     names.iter().filter_map(|name| {
         let number: u64 = name.parse().ok()?;
         let is_ours = (1..=HIGHEST).contains(&number) && number.to_string() == *name;
@@ -244,7 +244,7 @@ impl About {
         all.into_bytes()
     }
 
-    fn read(all: &[u8]) -> Result<About, NotRead> {
+    pub(super) fn read(all: &[u8]) -> Result<About, NotRead> {
         let mut line = read_start(all, "version")?;
         let who = Who::new(&line.text("who")?);
         let called = line.may_have("called").map(as_text).transpose()?;
@@ -267,21 +267,48 @@ impl About {
     }
 }
 
-/// What can be told of one without reading its song.
-fn look_at(disk: &mut impl Disk, number: u64) -> Version {
-    let read = disk.read(&about_in(number)).ok().flatten();
-    let (about, cant) = match read.map(|all| About::read(&all)) {
-        Some(Ok(about)) => {
-            let is_there = matches!(disk.size(&song_in(number)), Ok(Some(n)) if n == about.bytes);
-            (Some(about), (!is_there).then_some(CantUse::Damaged))
+/// What can be told of one without reading its song. An error only if that can't be said just now.
+fn look_at(disk: &mut impl Disk, number: u64) -> io::Result<Version> {
+    let about = known(disk.read(&about_in(number)))?;
+    let mut cant = None;
+    let one = Version::looked_at(number, about.as_deref(), || {
+        let bytes = known(disk.size(&song_in(number)));
+        bytes.unwrap_or_else(|e| {
+            cant = Some(e);
+            None
+        })
+    });
+    cant.map_or(Ok(one), Err)
+}
+
+/// A file that can't be read is as good as none, unless the song is just being moved.
+fn known<T>(read: io::Result<Option<T>>) -> io::Result<Option<T>> {
+    match read {
+        Err(e) if is_being_moved(&e) => Err(e),
+        read => Ok(read.ok().flatten()),
+    }
+}
+
+impl Version {
+    /// `about`: what its own file says, if that can be read. `bytes`: how long its song's file is, if there's one.
+    pub(super) fn looked_at(
+        number: u64,
+        about: Option<&[u8]>,
+        bytes: impl FnOnce() -> Option<u64>,
+    ) -> Version {
+        let (about, cant) = match about.map(About::read) {
+            Some(Ok(about)) => {
+                let is_there = bytes() == Some(about.bytes);
+                (Some(about), (!is_there).then_some(CantUse::Damaged))
+            }
+            Some(Err(NotRead::Newer(_))) => (None, Some(CantUse::Newer)),
+            Some(Err(NotRead::Damaged(_))) | None => (None, Some(CantUse::Damaged)),
+        };
+        Version {
+            number,
+            about,
+            cant,
         }
-        Some(Err(NotRead::Newer(_))) => (None, Some(CantUse::Newer)),
-        Some(Err(NotRead::Damaged(_))) | None => (None, Some(CantUse::Damaged)),
-    };
-    Version {
-        number,
-        about,
-        cant,
     }
 }
 
@@ -334,7 +361,8 @@ impl Kept {
             return Ok(());
         }
         let names = disk.names(VERSIONS)?;
-        self.all = numbers(&names).map(|n| (n, look_at(disk, n))).collect();
+        let all = numbers(&names).map(|n| look_at(disk, n).map(|one| (n, one)));
+        self.all = all.collect::<io::Result<_>>()?;
         self.found = true;
         self.follow(disk, records, last);
         Ok(())
@@ -541,8 +569,9 @@ impl Kept {
         };
         let named = swap_in(disk, &about_in(number), &about.written());
         // If it failed at the very end, it has the new one all the same.
-        let now = look_at(disk, number);
-        if now.about.is_some() {
+        if let Ok(now) = look_at(disk, number)
+            && now.about.is_some()
+        {
             *version = now;
         }
         Ok(named?)

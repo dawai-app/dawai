@@ -54,7 +54,7 @@ pub(crate) mod tries;
 mod versions;
 
 pub(crate) use compares::ToCompare;
-pub(crate) use versions::opens;
+pub(crate) use versions::{ToVersion, gets_ready, opens, row_of_a_version};
 
 /// Samples a second, for the song's clock and for renders. A sound device can have another number.
 pub const RATE: u32 = 48_000;
@@ -76,6 +76,9 @@ const RINGS: Duration = Duration::from_secs(3);
 const AGAIN: Duration = Duration::from_secs(1);
 /// How long quitting waits at most for the song that was open before.
 const CLOSES: Duration = Duration::from_secs(5);
+
+/// Why nothing can play right after dawai has opened. It's over in a moment.
+const STILL_OPENS: &str = "It can't play yet: the sound device is still being opened";
 
 /// What makes the song's clock go on.
 pub enum Moves {
@@ -135,6 +138,8 @@ pub struct OpenSong {
     renders: Option<Renders>,
     /// Does what edits wait for. Nothing until one does.
     works: Option<Renders>,
+    /// What the sounds that are tried one after another go by.
+    rows: compares::Rows,
     /// The files being made. They're the program's, not this song's. Nothing until one is asked for.
     exports: Option<Exports>,
     /// What the person has measured. Nothing until something is.
@@ -246,6 +251,8 @@ pub struct OpenSong {
     shelf: Option<Shelf>,
     /// Who opened this one in place of another.
     opened_by: Option<OpenedBy>,
+    /// How that went, if it was to be at one of its versions.
+    at_version: Option<link::AtVersion>,
     /// Which song each agent thinks is open, by its number on the shelf, for those that were here when another was opened. Kept
     /// from song to song.
     knows: HashMap<Who, usize>,
@@ -524,6 +531,7 @@ impl OpenSong {
             recordings: Recordings::default(),
             renders: None,
             works: None,
+            rows: compares::Rows::default(),
             exports: None,
             measurements: None,
             samples: None,
@@ -580,6 +588,7 @@ impl OpenSong {
             run: 0,
             shelf: None,
             opened_by: None,
+            at_version: None,
             knows: HashMap::new(),
             is_seen: false,
             chosen: None,
@@ -1045,16 +1054,17 @@ impl OpenSong {
         when: Option<When>,
         by: By,
     ) -> Result<Asked, Refused> {
+        let look = "Look at the Mac's sound, and then try again";
         let cant = |why: String| Refused::Stage {
             wrong: why,
-            fix: "Look at the Mac's sound, and then try again".into(),
+            fix: look.into(),
         };
         let launches = acts.iter().any(|act| matches!(act, Act::Launch { .. }));
         let ask = Ask::person(by.clone());
         if self.stage.is_playing() || !launches {
             return self.cue(title, acts, ask.at(when.unwrap_or(When::Bar)));
         }
-        self.can_play().map_err(cant)?;
+        self.can_start(look)?;
         // Without the launch it could begin elsewhere, but a clip keeps the song going wherever that is.
         let line = self.bar_of_the_marker();
         let stands = self.stage.now().song;
@@ -1100,19 +1110,13 @@ impl OpenSong {
         let was_playing = self.stage.is_playing();
         let before = self.stage.now().song;
         let (who, is_person) = (ask.by.who.clone(), ask.person);
+        let look = "Ask the person to look at the Mac's sound, and then try again";
         let cant = |why: String| Refused::Stage {
             wrong: why,
-            fix: "Ask the person to look at the Mac's sound, and then try again".into(),
+            fix: look.into(),
         };
         if !was_playing && acts.iter().any(|act| matches!(act, Act::Play { .. })) {
-            if self.still_opens().is_some() {
-                // There's nothing for the person to look at.
-                return Err(Refused::Stage {
-                    wrong: "It can't play yet: the sound device is still being opened".into(),
-                    fix: "Try again in a moment".into(),
-                });
-            }
-            self.can_play().map_err(cant)?;
+            self.can_start(look)?;
         }
         let asked = self.stage.cue(title, acts, ask)?;
         self.has_landed(asked.landed.as_ref());
@@ -2028,6 +2032,21 @@ impl OpenSong {
         }
     }
 
+    /// As [`can_play`](Self::can_play). `look` is what to do about it, unless the device is only still being opened: then
+    /// there's nothing to look at.
+    fn can_start(&self, look: &str) -> Result<(), Refused> {
+        if self.still_opens().is_some() {
+            return Err(Refused::Stage {
+                wrong: STILL_OPENS.into(),
+                fix: "Try again in a moment".into(),
+            });
+        }
+        self.can_play().map_err(|wrong| Refused::Stage {
+            wrong,
+            fix: look.into(),
+        })
+    }
+
     fn can_play(&self) -> Result<(), String> {
         let why = match &self.moves {
             Moves::Steps => None,
@@ -2037,7 +2056,7 @@ impl OpenSong {
             Moves::Speakers(speakers) => match speakers.state() {
                 Some(State::NoDevice) => Some("the Mac has no sound device to play on".into()),
                 Some(State::Failed(why)) => Some(why),
-                None => Some("the sound device is still being opened. Try again".into()),
+                None => return Err(format!("{STILL_OPENS}. Try again in a moment")),
                 Some(_) => None,
             },
         };
@@ -2507,6 +2526,7 @@ impl OpenSong {
             recordings: self.recordings.clone(),
             what: What::Song,
             rate: RATE,
+            before_levels: false,
         }
     }
 
@@ -2522,6 +2542,7 @@ impl OpenSong {
             recordings: self.recordings.clone(),
             what,
             rate: RATE,
+            before_levels: false,
         }
     }
 
@@ -2985,8 +3006,12 @@ impl link::Dawai for OpenSong {
         Ok(Box::new(comes))
     }
 
-    fn measures_old(&mut self, track: Id, until: Instant) -> Option<stage::levels::Measuring> {
-        self.measures_old(track, &[], until)
+    fn fits(
+        &mut self,
+        of: stage::levels::ToFit,
+        until: Instant,
+    ) -> Option<stage::levels::Measuring> {
+        Some(self.fits(of, until))
     }
 
     fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {
@@ -3145,6 +3170,10 @@ impl link::Dawai for OpenSong {
         self.lets_go_of_notes_by(line);
     }
 
+    fn still_opens(&self) -> bool {
+        self.still_opens().is_some()
+    }
+
     fn play(&mut self, goes_on: bool, by: By) -> Result<(), String> {
         let begins = match goes_on {
             true => Begins::Here,
@@ -3227,6 +3256,7 @@ impl link::Dawai for OpenSong {
             before: one.map(|one| one.before.as_str()),
             song: self.number(),
             notes: &self.notes,
+            at_version: self.at_version,
         }
     }
 

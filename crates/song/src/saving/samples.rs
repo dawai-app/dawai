@@ -23,7 +23,8 @@ const PIECE: u64 = 1 << 20;
 pub struct Samples {
     /// One recording comes in at a time.
     disk: Arc<Mutex<Folder>>,
-    folder: PathBuf,
+    /// The same folder, to look in while one comes in.
+    reads: Arc<Folder>,
 }
 
 /// How a recording's name ends, so that other programs can open it. It comes from what's in the file, never from what the
@@ -38,7 +39,7 @@ pub enum Ending {
 }
 
 impl Ending {
-    const ALL: [Ending; 5] = [
+    pub(super) const ALL: [Ending; 5] = [
         Ending::Wav,
         Ending::Aiff,
         Ending::Flac,
@@ -101,14 +102,18 @@ impl Glance {
 impl Samples {
     pub(super) fn new(disk: Folder) -> Samples {
         Samples {
-            folder: disk.path().join(SAMPLES),
+            reads: Arc::new(disk.another()),
             disk: Arc::new(Mutex::new(disk)),
         }
     }
 
     /// The song's own folder, which these are in.
-    pub fn song_folder(&self) -> &Path {
-        self.folder.parent().unwrap_or(&self.folder)
+    pub fn song_folder(&self) -> PathBuf {
+        self.reads.place().at()
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.reads.to_read(SAMPLES)
     }
 
     /// Puts a recording in, and gives what the song calls it: a sample's `file`. Once this returns it's on disk, so do it
@@ -142,21 +147,17 @@ impl Samples {
         let Some(its) = fingerprint_in(file) else {
             return Ok(Found::Missing);
         };
-        let mut found = Found::Missing;
-        for name in Ending::ALL.map(|ending| name(its, ending)) {
-            let path = self.folder.join(name);
-            // In a song from someone else it could also be a pipe that never answers, or a link to something without an end.
-            // Only a file is opened.
-            let is_file = match fs::metadata(&path) {
-                Err(e) if e.kind() == ErrorKind::NotFound => continue,
-                there => there?.is_file(),
-            };
-            if is_file && read_through(File::open(&path)?, |_| Ok(()))? == its {
-                return Ok(Found::At(path));
+        let found = self.reads.reads(|at| {
+            match find_in(&at.join(SAMPLES), its)? {
+                // So that it's looked for again if the song has just been moved.
+                Found::Missing => Err(ErrorKind::NotFound.into()),
+                found => Ok(found),
             }
-            found = Found::Changed;
+        });
+        match found {
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Found::Missing),
+            found => found,
         }
-        Ok(found)
     }
 
     /// What stands where [`find`](Self::find) would look for this one. It's quick however long the file is, so whoever misses
@@ -164,7 +165,8 @@ impl Samples {
     pub fn glance(&self, file: &str) -> Glance {
         let its = fingerprint_in(file).into_iter();
         let names = its.flat_map(|its| Ending::ALL.map(|ending| name(its, ending)));
-        Glance::at(names.map(|name| self.folder.join(name)))
+        let folder = self.folder();
+        Glance::at(names.map(|name| folder.join(name)))
     }
 
     /// Copies every recording that a sample of this song plays into another song's folder. They're on disk once this returns.
@@ -198,7 +200,7 @@ impl Samples {
                 disk.sync_names("")?;
                 has_any = true;
             }
-            let to = disk.path().join(SAMPLES).join(name);
+            let to = disk.to_read(SAMPLES).join(name);
             // On a Mac's own disk it takes no room, however long it is.
             fs::copy(&from, &to)?;
             // Only for reading: one that nobody may write in is copied like that.
@@ -216,6 +218,25 @@ impl Samples {
         let mut disk = self.disk.lock().unwrap_or_else(PoisonError::into_inner);
         put_back(&mut *disk, file, contents)
     }
+}
+
+/// `its`: the fingerprint.
+fn find_in(folder: &Path, its: &str) -> io::Result<Found> {
+    let mut found = Found::Missing;
+    for name in Ending::ALL.map(|ending| name(its, ending)) {
+        let path = folder.join(name);
+        // In a song from someone else it could also be a pipe that never answers, or a link to something without an end.
+        // Only a file is opened.
+        let is_file = match fs::metadata(&path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            there => there?.is_file(),
+        };
+        if is_file && read_through(File::open(&path)?, |_| Ok(()))? == its {
+            return Ok(Found::At(path));
+        }
+        found = Found::Changed;
+    }
+    Ok(found)
 }
 
 /// Gives its name, and whether it wasn't there before.
@@ -307,7 +328,7 @@ fn read_through(
     }
 }
 
-fn name(fingerprint: &str, ending: Ending) -> String {
+pub(super) fn name(fingerprint: &str, ending: Ending) -> String {
     format!("{fingerprint}.{}", ending.text())
 }
 
@@ -318,7 +339,7 @@ pub fn is_a_recording(file: &str) -> bool {
 }
 
 /// The fingerprint in a recording's name. Nothing, if we wouldn't call one that.
-fn fingerprint_in(name: &str) -> Option<&str> {
+pub(super) fn fingerprint_in(name: &str) -> Option<&str> {
     let (its, ending) = name.split_once('.')?;
     let ours = its.len() == 64 && its.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     let known = Ending::ALL.iter().any(|known| known.text() == ending);

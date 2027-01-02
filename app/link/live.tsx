@@ -9,6 +9,7 @@ import { CouldNotStart, Reaching, Stopped } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { AboutText, heldOnLeaving } from "../views/about-text.ts";
 import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
+import { openedAt } from "./versions.ts";
 import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
 import { REAL, type Dawai, type Known } from "./dawai.ts";
@@ -73,11 +74,11 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
   const allButPeople = useMemo(() => {
-    const all = { ...songOf(known, coming, refused, who, loop, more, marks, rowNames(dawai)), songIn: known.songIn, savingAs: known.savingAs, playMarker: known.playMarker?.at, endComing: known.endWaits, hands, exports: exportsOf(known), measuring: measurementsOf(known), savedRacks: savedRacksOf(known.takes, known.racks), ...(takes.has("versions") && known.versions && { versions: known.versions }), ...(known.louder && { limiter: { box: known.louder.set, push: known.louder.field.replace(/^set\./, "") } }), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running, music?.macros) }) };
+    const all = { ...songOf(known, coming, refused, who, loop, more, marks, rowNames(dawai)), songIn: known.songIn, savingAs: known.savingAs, number: known.song, playMarker: known.playMarker?.at, endComing: known.endWaits, hands, exports: exportsOf(known), measuring: measurementsOf(known), savedRacks: savedRacksOf(known.takes, known.racks), ...(takes.has("versions") && known.versions && { versions: known.versions }), ...(known.louder && { limiter: { box: known.louder.set, push: known.louder.field.replace(/^set\./, "") } }), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running, music?.macros) }) };
     const by = aboutBy(known.happened), person = by && who.get(by);
     if (person) Object.assign(all, { aboutBy: person });
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
-  }, [music, coming, refused, more, who, marks, known.happened, known.history, known.looped, known.turnedOn, known.beside, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, known.measuring, known.louder, known.racks, known.versions, known.songs, known.songIn, known.savingAs, known.run, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players, !known.recording, known.endWaits, known.playMarker]);
+  }, [music, coming, refused, more, who, marks, known.happened, known.history, known.looped, known.turnedOn, known.beside, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, known.measuring, known.louder, known.racks, known.versions, known.songs, known.songIn, known.savingAs, known.song, known.run, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players, !known.recording, known.endWaits, known.playMarker]);
   const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet, yourName: known.yourName }), [allButPeople, here, justSet, known.yourName]); // each call of an agent's changes only `people`
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
@@ -125,15 +126,25 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
     if (!run || run === opened.current) return;
     const other = songs > 0 && openedBy !== undefined;
     opened.current = run;
+    // One that was opened here at a version says that itself, below.
+    const ownVersion = known.atVersion !== undefined && openedBy === "You";
+    if (ownVersion && !notes.length) return;
     if (!other && !notes.length) return;
-    const text = [other ? `${openedBy} opened “${music?.name}”.` : `“${music?.name}” is open.`, ...notes.map((n) => sentence(n).trim()), // right after the song they're about
-      ...(other ? [`${songBefore ? `“${songBefore}”` : "The song before it"} is saved.`] : [])].join(" ");
+    const text = [other && !ownVersion ? `${openedBy} opened “${music?.name}”.` : `“${music?.name}” is open.`, ...notes.map((n) => sentence(n).trim()), // right after the song they're about
+      ...(other && !ownVersion ? [`${songBefore ? `“${songBefore}”` : "The song before it"} is saved.`] : [])].join(" ");
     const back = other && openedBy !== "You" && songBefore && act.openSong ? { actions: [{ name: `Open ${songBefore}`, onPress: () => {
       unsay("another song");
       void act.openSong!(songBefore).then((no) => { if (no) act.notOpened?.(songBefore, no); });
     } }] } : {};
     say({ id: "another song", text, ...(notes.length > 0 && { stays: true }), ...back });
   }, [known.run]);
+  // A song that was opened at a version: said once, and only when the versions are here, which have that one's name.
+  const saidAt = useRef<string>(undefined);
+  useEffect(() => {
+    if (!known.atVersion || !known.versions || known.run === saidAt.current) return;
+    saidAt.current = known.run;
+    say(openedAt(dawai, known.atVersion));
+  }, [known.run, known.versions]);
   useTroubles(known, setSaid);
   useBusy(known, setSaid);
   const failedClosed = useFailed(dawai, act, setSaid);
@@ -217,7 +228,8 @@ function useFolders(dawai: Dawai, known: Known, act: Act, say: (m: Said) => void
   const [folders] = useState(() => new Folders(dawai, REAL, { pick: pick && (() => pick("browse")), land: (what, to, instead, row) => land.current(what, to, instead, undefined, row), say: (id, text) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say, unsay })(id, text) }));
   const state = useSyncExternalStore(folders.watch, folders.state), takes = known.takes.has("folders");
   useEffect(() => { if (known.songs) folders.moved(); }, [known.songs]);
-  return useMemo(() => (takes ? { ...folders.acts(), ...state } : undefined), [folders, state, takes]);
+  const inside = known.takes.has("inside_songs"), bin = known.takes.has("bin_songs");
+  return useMemo(() => (takes ? { ...folders.acts(), ...state, takesInside: inside, takesBin: bin } : undefined), [folders, state, takes, inside, bin]);
 }
 
 /** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.

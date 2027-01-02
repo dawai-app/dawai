@@ -113,6 +113,7 @@ impl Dawai for Program {
             before: (self.run > 0).then_some("First song"),
             song: None,
             notes: &[],
+            at_version: None,
         }
     }
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
@@ -182,7 +183,11 @@ impl Dawai for Program {
         self.tried_racks.push((by, rack));
         Ok(())
     }
-    fn measures_old(&mut self, _: Id, _: std::time::Instant) -> Option<stage::levels::Measuring> {
+    fn fits(
+        &mut self,
+        _: stage::levels::ToFit,
+        _: std::time::Instant,
+    ) -> Option<stage::levels::Measuring> {
         (!self.measures.is_empty()).then(|| self.measures.remove(0))
     }
     fn tried_in_folder(&mut self) -> Vec<link::TriedInFolder> {
@@ -501,6 +506,7 @@ impl Desk {
                 }
                 if is_right {
                     windows.does_what_was_measured(&mut program);
+                    windows.starts_what_waited(&mut program);
                     windows.look(&program);
                     windows.tell_who_waits(&mut program);
                     program.songs.extend(windows.wants_songs());

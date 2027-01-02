@@ -3,7 +3,7 @@
 // Everything else is in the page and in the program, so this stays thin.
 import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, session, shell, type MenuItemConstructorOptions, type WebContents } from "electron";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { PickFor } from "../link/messages.ts";
 import { about, licence, TEXTS } from "./about.ts";
@@ -71,9 +71,11 @@ const files = new Map(readdirSync(page, { recursive: true, withFileTypes: true }
 async function choose(what: PickFor, first: boolean): Promise<string | undefined> {
   const on = window;
   if (!on) return undefined;
-  const words: Record<PickFor, string> = { browse: "Choose a folder with sounds or songs. dawai only changes its own songs there.", exports: "Choose a folder for your exports.", save_in: "Choose a folder for your songs.", song: "Choose a song. It’s a folder that ends in .dawai." };
+  const words: Record<PickFor, string> = { browse: "Choose a folder with sounds or songs. dawai only changes its own songs there.", exports: "Choose a folder for your exports.", save_in: "Choose a folder for your songs.", song: "Choose a song. Its name ends in .dawai." };
   const from = what === "song" ? opensIn(song(), at.songs) : undefined;
-  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: what === "song" ? "Open" : "Choose", properties: what === "exports" || what === "save_in" ? ["openDirectory", "createDirectory"] : ["openDirectory"], ...(from ? { defaultPath: from } : first && { defaultPath: app.getPath("music") }) };
+  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: what === "song" ? "Open" : "Choose", properties: what === "song" ? ["openFile", "openDirectory"] : what === "browse" ? ["openDirectory"] : ["openDirectory", "createDirectory"], ...(from ? { defaultPath: from } : first && { defaultPath: app.getPath("music") }) };
+  // A song is a package, which the dialog counts as a file: see `claims`. A try claims none, and there it's a folder.
+  if (what === "song") set.filters = [{ name: "dawai song", extensions: ["dawai"] }];
   let gone!: () => void;
   const closed = new Promise<undefined>((done) => { gone = () => done(undefined); });
   on.once("closed", gone);
@@ -141,13 +143,28 @@ function edits(label: string, key: string, text: (to: WebContents) => void, enab
     if (to !== window?.webContents || await types(to) || !await press(to, key.at(-1)!.toLowerCase(), shift)) text(to);
   } };
 }
-/** In File and Help. A closed window comes back first, or nobody sees what they asked for. It listens once it has a song. */
-async function asks(ask: (to: WebContents) => Promise<boolean>) {
+/** In File and Help, and for a song from Finder. A closed window comes back first, or nobody sees what they asked for. It
+ *  listens once it has a song. `tries`: a tenth of a second apart. */
+async function asks(ask: (to: WebContents) => Promise<boolean>, tries = 100) {
   const to = show().webContents;
-  for (let left = 100; left > 0 && !to.isDestroyed(); left--) {
+  for (let left = tries; left > 0 && !to.isDestroyed(); left--) {
     if (!to.isLoading() && await ask(to).catch(() => false)) return;
     await new Promise((r) => setTimeout(r, 100));
   }
+}
+/** A song that was double-clicked in Finder, or dropped on the Dock's icon, until the page has it. Only the last one counts. */
+let doubled: string | undefined;
+/** Brings it to dawai, and the page opens it as one from "Open Recent". Each try brings it anew, since its number is only good
+ *  until dawai stops. A minute: dawai may only just be starting. */
+async function opensDoubled() {
+  const path = doubled;
+  if (path === undefined) return;
+  await asks(async (to) => {
+    if (doubled !== path) return true; // another one since
+    const got = await program.brings(path);
+    return !!got && tells("dawai-open", { name: basename(path, ".dawai"), ...got.body })(to);
+  }, 600);
+  if (doubled === path) doubled = undefined;
 }
 /** The song that's open, as dawai remembers it. */
 function song(): string | undefined {
@@ -251,6 +268,12 @@ else {
     });
   });
   let quitting = false;
+  // A song from Finder. It can come before the app is ready, when the double-click started it: then it waits for the window.
+  app.on("open-file", (e, path) => {
+    e.preventDefault();
+    doubled = path;
+    if (app.isReady() && !quitting) void opensDoubled();
+  });
   app.on("before-quit", (e) => {
     e.preventDefault();
     if (quitting) return;
@@ -267,5 +290,6 @@ else {
     protocol.handle("dawai", answer);
     void program.start();
     show();
+    void opensDoubled();
   });
 }

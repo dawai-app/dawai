@@ -218,7 +218,7 @@ fn on_its_track(reading: &Reading, node: Id, setting: &Setting, clip: Id) -> Res
 }
 
 /// Nothing is partway between on and off.
-fn can_be_a_line(setting: &Setting) -> bool {
+pub(crate) fn can_be_a_line(setting: &Setting) -> bool {
     matches!(setting.holds, Hold::Number { .. } | Hold::Whole { .. })
 }
 

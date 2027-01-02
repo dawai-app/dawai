@@ -4,6 +4,7 @@ fn known() -> Known {
     Known {
         home: Some("/home".into()),
         songs: Some("/songs".into()),
+        own: "/data".into(),
         all: Mutex::default(),
         kept: Mutex::new(None),
         hears: OnceLock::new(),
@@ -65,10 +66,10 @@ fn agents_can_tell_two_of_one_name_apart_without_a_path() {
     }
     let called = |place| known.called(place, 9, "");
     assert_eq!(called(0), "Rain");
-    assert_eq!(called(1), "Rain (in Album, song 2)");
-    assert_eq!(called(2), "Rain (in Album, song 3)");
-    assert_eq!(called(3), "Hail (in Album)");
-    assert_eq!(known.called(3, 3, "Snow"), "Snow (in Album)");
+    assert_eq!(called(1), "Album/Rain (song 2)");
+    assert_eq!(called(2), "Album/Rain (song 3)");
+    assert_eq!(called(3), "Album/Hail");
+    assert_eq!(known.called(3, 3, "Snow"), "Album/Snow");
 }
 
 #[test]
@@ -83,4 +84,20 @@ fn what_makes_no_sense_isnt_a_list() {
         assert!(read(wrong).is_err(), "{wrong}");
     }
     assert!(read(r#"{"songs": []}"#).is_ok());
+}
+
+#[test]
+fn agents_hear_no_more_of_one_in_the_bin() {
+    let known = known();
+    let [rain, snow] = ["rain", "snow"].map(|name| PathBuf::from(format!("/album/{name}.dawai")));
+    let both = known.numbers([rain, snow.clone()]);
+    let names = || {
+        let listed = known.listed(&both, usize::MAX, "").into_iter();
+        listed.map(|one| one.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names(), ["album/rain", "album/snow"]);
+    known.binned(1, &snow);
+    assert_eq!(names(), ["album/rain"]);
+    // It may be told that this one was open before.
+    assert_eq!(known.called(1, usize::MAX, ""), "album/snow");
 }

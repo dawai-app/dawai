@@ -13,13 +13,21 @@ use song::saving::{self, CantOpen};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
+use std::thread;
+use std::time::{Duration, Instant};
 use tools::{Because, Cant, No, check_new_name};
+
+/// How long a song that somebody has just left may take to be closed. Its disk can hang.
+const LETS_GO: Duration = Duration::from_secs(4);
+/// Once it's closed its folder may still get the song's name, which is quick. Whoever comes in between is right too: then it keeps theirs.
+const GETS_ITS_NAME: Duration = Duration::from_millis(100);
 
 impl There {
     /// Gives the song with this number another name. If that's refused, nothing has changed. It takes as long as its disk does.
     pub(crate) fn renames(&self, number: u64, name: &str) -> Result<(), No> {
         // Before any disk is asked which others there are.
         check_new_name(name, [])?;
+        self.is_let_go(number)?;
         let at = self.numbered(number)?;
         // And before anything is locked, so a disk that hangs here holds up nobody else.
         is_as_it_was(&at)?;
@@ -35,35 +43,7 @@ impl There {
         if folder_name(&at) == name {
             return Ok(());
         }
-        let cant = |because| {
-            let details = without_path(&format!("{because:?}: {}", at.display()), &at);
-            let said = why(
-                &at,
-                CantOpen {
-                    because,
-                    details: details.clone(),
-                },
-                Then::Rename,
-            )
-            .said;
-            No::Cant(Cant {
-                why: details,
-                said: Some(said),
-                because: Some(super::because(because)),
-            })
-        };
-        if !saving::is_song(&at) {
-            return Err(match fs::symlink_metadata(&at) {
-                Err(e) if is_nowhere(&e) => No::Cant(not_there(&folder_name(&at))),
-                Err(e) if e.kind() == ErrorKind::PermissionDenied => {
-                    cant(saving::Because::NotAllowed)
-                }
-                _ => cant(saving::Because::NoSong),
-            });
-        }
-        if saving::is_in_use(&at) {
-            return Err(cant(saving::Because::InUse));
-        }
+        is_closed(&at, Then::Rename)?;
         let folder = at.parent().unwrap_or(&at);
         let mut names = names_but(folder, Some(&at)).map_err(|e| couldnt(&at, &e))?;
         // The open one's folder gets that name once it's closed.
@@ -90,22 +70,79 @@ impl There {
             NotMoved::Disk(e) => match e.kind() {
                 // It came since the others were looked at.
                 ErrorKind::AlreadyExists => No::Taken(name.into()),
-                ErrorKind::ResourceBusy => cant(saving::Because::InUse),
+                ErrorKind::ResourceBusy => cant(&at, saving::Because::InUse, Then::Rename),
                 _ => couldnt(&at, &e),
             },
         })?;
         self.known.moved(&at, &to);
         self.known.save();
+        self.looks_beside_the_open();
+        Ok(())
+    }
+
+    /// Waits a little for a song that somebody has only just left. It's this dawai that still has it, and no other.
+    pub(super) fn is_let_go(&self, number: u64) -> Result<(), No> {
+        let until = Instant::now() + LETS_GO;
+        let mut free = None;
+        while self.known.is_closing(number) {
+            let at = self.numbered(number)?;
+            if saving::is_in_use(&at) {
+                free = None;
+            } else if free.get_or_insert_with(Instant::now).elapsed() > GETS_ITS_NAME {
+                break;
+            }
+            if Instant::now() >= until {
+                let name = folder_name(&at);
+                let said = format!("“{name}” is still being closed. Try it again in a moment.");
+                return Err(No::Cant(Cant::because(Because::Failed, &said)));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    }
+
+    /// Which names the open song can't have, now that a folder beside it may have gone or got another name.
+    pub(super) fn looks_beside_the_open(&self) {
         if self.follows.is_some() {
             let open = lock(&self.taken).by;
             looks_beside(&self.taken, open, &self.known.at(open));
         }
-        Ok(())
+    }
+}
+
+/// Why nothing is done with the song that's here, in the words for a song that can't be opened.
+pub(super) fn cant(at: &Path, because: saving::Because, then: Then) -> No {
+    let details = without_path(&format!("{because:?}: {}", at.display()), at);
+    let cant = CantOpen {
+        because,
+        details: details.clone(),
+    };
+    No::Cant(Cant {
+        why: details,
+        said: Some(why(at, cant, then).said),
+        because: Some(super::because(because)),
+    })
+}
+
+/// There's a song here, and nobody has it open, as far as can be told without its lock.
+pub(super) fn is_closed(at: &Path, then: Then) -> Result<(), No> {
+    if !saving::is_song(at) {
+        return Err(match fs::symlink_metadata(at) {
+            Err(e) if is_nowhere(&e) => No::Cant(not_there(&folder_name(at))),
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => {
+                cant(at, saving::Because::NotAllowed, then)
+            }
+            _ => cant(at, saving::Because::NoSong, then),
+        });
+    }
+    match saving::is_in_use(at) {
+        true => Err(cant(at, saving::Because::InUse, then)),
+        false => Ok(()),
     }
 }
 
 /// A link that has come since leads to what nobody picked, and another app's songs are never touched.
-fn is_as_it_was(at: &Path) -> Result<(), No> {
+pub(super) fn is_as_it_was(at: &Path) -> Result<(), No> {
     super::is_no_link(at).map_err(No::Cant)?;
     match folders::ours(at) {
         Ok(ours) if ours == at => Ok(()),
@@ -153,29 +190,94 @@ mod tests {
     use crate::folder;
     use crate::library::tests::Place;
     use crate::shelf::Shelf;
+    use crate::songs::{LAST, is_last, remember};
     use song::Song;
+    use std::sync::Arc;
 
-    /// What's left to do for it then has nothing to take back.
+    /// What's left to do for it then has nothing to take back. Also if somebody had moved it in Finder while it was open.
     #[test]
     fn a_song_thats_renamed_just_as_its_closed_keeps_that_name() {
-        for calls_itself in ["Rain", "Dusk"] {
+        for (calls_itself, is_moved) in [
+            ("Rain", false),
+            ("Dusk", false),
+            ("Rain", true),
+            ("Dusk", true),
+        ] {
             let place = Place::new();
             let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
-            for name in ["Rain", "Hail"] {
-                let made = saving::make_from(&at(name), Song::new(translator::nodes())).unwrap();
-                made.saver.close(&made.song).unwrap();
-            }
+            let makes =
+                |name: &str| saving::make_from(&at(name), Song::new(translator::nodes())).unwrap();
+            let (open, hail) = (makes("Rain"), makes("Hail"));
+            hail.saver.close(&hail.song).unwrap();
             let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
-            let mut shelf = Shelf::new(Some(place.sounds()), at("Rain"), &own, 0);
+            let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
+            shelf.keeps_up(Arc::default());
             let rain = shelf.known().numbers([at("Rain")])[0];
-            let after = shelf.opens(at("Hail"), None, calls_itself, 1);
+            let now = match is_moved {
+                true => place.sounds().join("Album").join(format!("Rain.{ENDS}")),
+                false => at("Rain"),
+            };
+            if is_moved {
+                fs::create_dir(now.parent().unwrap()).unwrap();
+                fs::rename(at("Rain"), &now).unwrap();
+            }
+            let after = shelf.opens(hail.place, None, calls_itself, 1);
+            // The last of it is saved where it is now.
+            open.saver.close(&open.song).unwrap();
             let there = shelf.there("Hail", None);
+            assert!(there.numbered(rain).is_ok_and(|at| at == now));
             assert!(there.renames(rain, "Snow").is_ok());
             assert!(after(true).followed.is_ok());
 
+            let snow = now.with_file_name(format!("Snow.{ENDS}"));
             assert_eq!(shelf.known().names(&[rain]), [(rain, "Snow".into())]);
-            assert!(there.numbered(rain).is_ok_and(|now| now == at("Snow")));
-            assert!(at("Snow").is_dir() && !at("Rain").exists() && !at("Dusk").exists());
+            assert!(there.numbered(rain).is_ok_and(|now| now == snow));
+            assert!(snow.is_dir() && !now.exists() && !at("Rain").exists());
+            assert!(!now.with_file_name(format!("Dusk.{ENDS}")).exists());
         }
+    }
+
+    /// Somebody puts it in the Bin after another song is open, and before it's closed. Nothing follows it there.
+    #[test]
+    fn a_song_thats_put_in_the_bin_while_its_closed_isnt_there_any_more() {
+        let place = Place::new();
+        let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
+        let makes =
+            |name: &str| saving::make_from(&at(name), Song::new(translator::nodes())).unwrap();
+        let (open, hail) = (makes("Rain"), makes("Hail"));
+        let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
+        let last = own.keeps(LAST);
+        remember(&last, &at("Rain")).unwrap();
+        let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
+        shelf.keeps_up(Arc::default());
+        let rain = shelf.known().numbers([at("Rain")])[0];
+        let after = shelf.opens(hail.place.clone(), None, "Dusk", 1);
+
+        let bin = place.sounds().join(".Trash");
+        let binned = bin.join(format!("Rain.{ENDS}"));
+        fs::create_dir(&bin).unwrap();
+        fs::rename(at("Rain"), &binned).unwrap();
+        let history = || fs::read(binned.join("history.jsonl")).unwrap();
+        let before = history();
+        let is_closed = open.saver.close(&open.song).is_ok();
+        assert_eq!(open.place.at(), at("Rain"));
+        assert!(is_last(&last, &at("Rain")).unwrap());
+        assert!(after(is_closed).followed.is_ok());
+
+        assert!(is_last(&last, &at("Hail")).unwrap());
+        let there = shelf.there("Hail", None);
+        assert!(there.numbered(rain).is_ok_and(|now| now == at("Rain")));
+        let is_not_there = |no: No| match no {
+            No::Cant(cant) => matches!(cant.because, Some(Because::NotThere)),
+            _ => false,
+        };
+        assert!(
+            there
+                .opens_number(rain, None, None)
+                .is_err_and(is_not_there)
+        );
+        assert!(there.renames(rain, "Snow").is_err_and(is_not_there));
+        assert_eq!(fs::read_dir(&bin).unwrap().count(), 1);
+        assert!(history() == before && !at("Rain").exists() && !at("Dusk").exists());
     }
 }

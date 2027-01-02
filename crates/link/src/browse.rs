@@ -6,6 +6,7 @@
 //! the folders is behind [`Browses`]. There's no room for a path in anything it gives, so none can get into a message.
 use crate::door::{Reads, next};
 use crate::files::NotTaken;
+use crate::inside::{self, FoundInside, NotInside, WantsInside};
 use crate::line::Text;
 use crate::picks::CantPick;
 use crate::{Line, messages};
@@ -161,9 +162,9 @@ pub struct FoundSongs {
     pub not_read: usize,
 }
 
-/// Why a song kept its name, in words for a person, and what messages.ts has for it.
+/// Why nothing was done with a closed song, in words for a person, and what messages.ts has for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NotRenamed {
+pub struct NotDone {
     pub wrong: String,
     pub fix: Option<&'static str>,
     pub why: Option<&'static str>,
@@ -218,11 +219,17 @@ pub trait Browses: Send + Sync {
     /// The songs in all of them whose name, or their folder's, has each word of this. Without any it's all of them.
     fn finds_songs(&self, text: &str) -> FoundSongs;
     /// Gives a song that's closed another name. It's done elsewhere, as long as its disk takes, and `then` is told.
-    fn renames(
+    fn renames(&self, song: u64, name: String, then: Box<dyn FnOnce(Result<(), NotDone>) + Send>);
+    /// Puts a song that's closed into the Mac's Bin, in the same way.
+    fn bins(&self, song: u64, then: Box<dyn FnOnce(Result<(), NotDone>) + Send>);
+    /// Shows a song in Finder, in the same way. The open one too.
+    fn shows_song(&self, song: u64, then: Box<dyn FnOnce(Result<(), NotDone>) + Send>);
+    /// Looks into a song that needn't be open. It's done elsewhere, as long as its disk takes, and `then` is told. Nothing in the song
+    /// is changed.
+    fn looks_inside(
         &self,
-        song: u64,
-        name: String,
-        then: Box<dyn FnOnce(Result<(), NotRenamed>) + Send>,
+        wants: WantsInside,
+        then: Box<dyn FnOnce(Result<FoundInside, NotInside>) + Send>,
     );
     /// These are on that window's screen now, in place of those before, and it wants to know how long they are.
     fn shows(&self, line: u64, sounds: Vec<u64>);
@@ -232,11 +239,12 @@ pub trait Browses: Send + Sync {
     fn waits(&self, seen: u64) -> u64;
     /// That window's connection is over. Whoever waits is woken.
     fn leaves(&self, line: u64);
-    /// The sound with this number, to be used in a song. Nothing if it isn't listed any more. It isn't opened yet.
+    /// The sound with this number, in a folder or in a song, to be used in the song that's open. Nothing if it isn't listed any more.
+    /// It isn't opened yet.
     fn sound(&self, number: u64) -> Option<Box<dyn BringsSound>>;
 }
 
-/// A sound in a picked folder that comes into a song. Once this is gone, nobody reads it any more.
+/// A sound in a picked folder, or in another song, that comes into a song. Once this is gone, nobody reads it any more.
 pub trait BringsSound: Send {
     /// Without where it is.
     fn name(&self) -> String;
@@ -312,7 +320,8 @@ fn says(to: &Line, message: &Value) -> Option<()> {
 /// Says an answer that comes after others that were asked later. If nobody gives one, such as after a fault, it says that it failed.
 struct Later {
     says: Box<dyn Fn(&Value) + Send>,
-    ask: Option<u64>,
+    /// What's said then, as long as there's no answer.
+    failed: Option<Value>,
 }
 
 impl Later {
@@ -324,42 +333,53 @@ impl Later {
                     to.cut();
                 }
             }),
-            ask: None,
+            failed: None,
         }
     }
 
-    /// From here on there's an answer to this.
-    fn to(mut self, ask: u64) -> Later {
-        self.ask = Some(ask);
+    /// From here on there's an answer. `failed`: the one if nobody gives any.
+    fn or(mut self, failed: Value) -> Later {
+        self.failed = Some(failed);
         self
     }
 
-    fn says(mut self, went: Result<(), NotRenamed>) {
-        let Some(ask) = self.ask.take() else { return };
-        (self.says)(&match went {
-            Ok(()) => json!({"is": "answer", "ask": ask}),
-            Err(no) => not_renamed(ask, &no),
-        });
+    fn says(mut self, answer: &Value) {
+        if self.failed.take().is_some() {
+            (self.says)(answer);
+        }
     }
 }
 
 impl Drop for Later {
     fn drop(&mut self) {
-        if let Some(ask) = self.ask {
-            (self.says)(&not_renamed(
-                ask,
-                &NotRenamed {
-                    wrong: "The song couldn't be renamed".into(),
-                    fix: Some("Try again"),
-                    why: Some("failed"),
-                    field: None,
-                },
-            ));
+        if let Some(failed) = &self.failed {
+            (self.says)(failed);
         }
     }
 }
 
-fn not_renamed(ask: u64, no: &NotRenamed) -> Value {
+/// Answers whoever asked for something to be done with a song, once it is. `failed`: what it says if nobody gives an answer.
+fn answers_done(
+    later: Later,
+    ask: u64,
+    failed: &str,
+) -> Box<dyn FnOnce(Result<(), NotDone>) + Send> {
+    let failed = NotDone {
+        wrong: failed.into(),
+        fix: Some("Try again"),
+        why: Some("failed"),
+        field: None,
+    };
+    let later = later.or(not_done(ask, &failed));
+    Box::new(move |went| {
+        later.says(&match went {
+            Ok(()) => json!({"is": "answer", "ask": ask}),
+            Err(no) => not_done(ask, &no),
+        });
+    })
+}
+
+fn not_done(ask: u64, no: &NotDone) -> Value {
     let mut refused = messages::plain(ask, &no.wrong, no.fix);
     for (what, says) in [("why", no.why), ("field", no.field)] {
         if let Some(says) = says {
@@ -469,8 +489,31 @@ fn answers(
             let (Some(song), Some(name)) = (song, name) else {
                 return Err("it doesn't say which song, or its new name");
             };
-            let later = later.to(number);
-            browses.renames(song, name.into(), Box::new(move |went| later.says(went)));
+            let then = answers_done(later, number, "The song couldn't be renamed");
+            browses.renames(song, name.into(), then);
+            return Ok(None);
+        }
+        "bin_song" | "show_song" => {
+            let song = ask.get("song").and_then(Value::as_u64);
+            let song = song.ok_or("it doesn't say which song")?;
+            match is {
+                "bin_song" => {
+                    let failed = "The song couldn't be moved to the Bin";
+                    browses.bins(song, answers_done(later, number, failed));
+                }
+                _ => {
+                    let failed = "Finder couldn't show the song";
+                    browses.shows_song(song, answers_done(later, number, failed));
+                }
+            }
+            return Ok(None);
+        }
+        "inside" => {
+            let wants = WantsInside::read(ask);
+            let wants = wants.ok_or("it doesn't say which song, or what of it")?;
+            let later = later.or(inside::told(number, &Err(NotInside::failed())));
+            let then = move |went| later.says(&inside::told(number, &went));
+            browses.looks_inside(wants, Box::new(then));
             return Ok(None);
         }
         "rows" => {
@@ -646,7 +689,7 @@ mod tests {
         let came = came.clone();
         Later {
             says: Box::new(move |answer| came.lock().unwrap().push(answer.clone())),
-            ask: None,
+            failed: None,
         }
     }
 
@@ -791,19 +834,44 @@ mod tests {
             &self,
             song: u64,
             name: String,
-            then: Box<dyn FnOnce(Result<(), NotRenamed>) + Send>,
+            then: Box<dyn FnOnce(Result<(), NotDone>) + Send>,
         ) {
             self.hears(format!("renames {song} {name:?}"));
             match &*name {
                 "a fault" => drop(then),
                 "Snow" => then(Ok(())),
-                _ => then(Err(NotRenamed {
+                _ => then(Err(NotDone {
                     wrong: "“Rain” is open in another dawai. Quit that one, then rename it again."
                         .into(),
                     fix: None,
                     why: Some("in_use"),
                     field: None,
                 })),
+            }
+        }
+        fn bins(&self, song: u64, then: Box<dyn FnOnce(Result<(), NotDone>) + Send>) {
+            self.hears(format!("bins {song}"));
+            match song {
+                12 => then(Ok(())),
+                _ => drop(then),
+            }
+        }
+        fn shows_song(&self, song: u64, then: Box<dyn FnOnce(Result<(), NotDone>) + Send>) {
+            self.hears(format!("shows song {song}"));
+            match song {
+                12 => then(Ok(())),
+                _ => drop(then),
+            }
+        }
+        fn looks_inside(
+            &self,
+            wants: WantsInside,
+            then: Box<dyn FnOnce(Result<FoundInside, NotInside>) + Send>,
+        ) {
+            self.hears(format!("{wants:?}"));
+            match wants.version {
+                None => then(Ok(FoundInside::default())),
+                Some(_) => drop(then),
             }
         }
         fn shows(&self, line: u64, sounds: Vec<u64>) {
@@ -910,6 +978,62 @@ mod tests {
     }
 
     #[test]
+    fn a_song_goes_to_the_bin_or_is_shown_by_its_number_alone() {
+        let (pretend, came) = (Pretend::default(), Came::default());
+        for name in ["window-bin_song", "window-show_song"] {
+            let mut ask = example(name);
+            for song in [12, 3] {
+                ask["song"] = song.into();
+                let said = answers(ask.as_object().unwrap(), 9, true, &pretend, later(&came));
+                assert_eq!(said, Ok(None));
+            }
+            let came = std::mem::take(&mut *came.lock().unwrap());
+            assert_eq!(came[0], json!({"is": "answer", "ask": ask["ask"]}));
+            let is = (&came[1]["is"], &came[1]["why"], came.len());
+            assert_eq!(is, (&json!("refused"), &json!("failed"), 2));
+        }
+        let heard = ["bins 12", "bins 3", "shows song 12", "shows song 3"];
+        assert_eq!(*pretend.0.lock().unwrap(), heard);
+    }
+
+    #[test]
+    fn whoever_asks_whats_inside_a_song_hears_of_it_later() {
+        let (pretend, came) = (Pretend::default(), Came::default());
+        let asks = |name: &str| {
+            let ask = example(name);
+            let ask = ask.as_object().unwrap();
+            assert_eq!(answers(ask, 9, true, &pretend, later(&came)), Ok(None));
+        };
+        asks("window-inside");
+        asks("window-inside-version");
+        let came = came.lock().unwrap();
+        assert_eq!(
+            (&came[0]["is"], &came[0]["ask"]),
+            (&json!("inside"), &json!(10))
+        );
+        // Nobody answered, and it's said all the same.
+        assert_eq!(
+            (&came[1]["why"], &came[1]["ask"]),
+            (&json!("failed"), &json!(11))
+        );
+        assert_eq!(came.len(), 2);
+        let heard = [
+            "WantsInside { song: 12, version: None, from: 0 }",
+            "WantsInside { song: 12, version: Some(2), from: 200 }",
+        ];
+        assert_eq!(*pretend.0.lock().unwrap(), heard);
+        let no = json!({"is": "inside", "ask": 1, "song": "Rain"});
+        let no = answers(
+            no.as_object().unwrap(),
+            9,
+            true,
+            &pretend,
+            later(&Came::default()),
+        );
+        assert!(no.is_err());
+    }
+
+    #[test]
     fn what_makes_no_sense_reaches_nobody() {
         let pretend = Pretend::default();
         let asks = |ask: Value| {
@@ -931,6 +1055,10 @@ mod tests {
         assert!(asks(json!({"is": "open_folder", "folder": 1})).is_err());
         assert!(asks(json!({"is": "on_screen"})).is_err());
         assert!(asks(json!({"is": "rename_song", "ask": 1, "song": 3})).is_err());
+        for is in ["bin_song", "show_song"] {
+            assert!(asks(json!({"is": is, "ask": 1, "song": "/songs/Rain.dawai"})).is_err());
+            assert!(asks(json!({"is": is, "song": 3})).is_err());
+        }
         assert!(pretend.0.lock().unwrap().is_empty());
     }
 }

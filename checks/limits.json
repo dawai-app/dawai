@@ -4,8 +4,9 @@
   "deep": { "seconds": 3600, "reason": "The plan's limit, in plan/workspace.md." },
   "build": { "seconds": 240, "reason": "The first build in a new copy. One used 209 s of processor time on 23 December, and that's what a busy machine counts. To be lowered when the Rust tests build fewer programs." },
   "on GitHub": {
-    "full rest": { "seconds": 420, "reason": "Everything but the screen tests. Set by the chief architect on 26 December 2026 (#1655): over 30 % more than the slowest of eight runs in the merge queue, 309 s, with 4 processors. See which step grew before raising this." },
-    "full screens": { "seconds": 490, "reason": "The screen tests alone, on a computer of their own. Set by the chief architect on 28 December 2026 (#2004): 30 % over the slowest run in the merge queue, 377.8 s. The tests had grown by a third in two days, with the new window. It comes down again when they run on two computers." },
+    "full rest": { "seconds": 330, "reason": "Everything but the screen tests and the Rust tests. Set by the chief architect on 2 January 2027 (#2004): one and a half times the slowest of five runs, 204.6 s, up to the next 30 s. That one had all of the-nodes-rule, 36 s, which most changes leave out." },
+    "full rust-tests": { "seconds": 300, "reason": "The Rust tests alone, on a computer of their own. Set by the chief architect on 2 January 2027 (#2004): one and a half times the slowest of five runs, 192.0 s, up to the next 30 s." },
+    "full screens": { "seconds": 360, "reason": "Each half of the screen tests, on a computer of its own. Set by the chief architect on 2 January 2027 (#2004): one and a half times the slowest half in the first nine runs of the merge queue, 236.7 s, up to the next 30 s." },
     "deep": { "seconds": 9000, "reason": "Not measured yet: two and a half times the Mac's." },
     "build": { "seconds": 330, "reason": "One and a half times the slowest of five runs, 218 s, on 25 December, with 4 processors." }
   }

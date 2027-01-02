@@ -2,7 +2,8 @@
 # start one by hand. It starts in four ways:
 # - by hand, with a level.
 # - for a change in the merge queue: `./check full`, on the very commit that becomes main if it passes.
-#   Two computers do it side by side: one the screen tests, and one everything else. The job `queue` says whether both passed.
+#   Four computers do it side by side: two with half of the screen tests each, one with the Rust tests, and one with everything
+#   else. The job `queue` says whether all four passed.
 # - for a pull request: that only says that the queue will test it, and runs nothing of it. GitHub wants the check `queue`
 #   to have passed there too, before a change can go into the queue.
 # - after a change to what we build on is in main: a full check, which keeps what it built for every later run.
@@ -32,12 +33,12 @@ permissions:
   contents: read
 jobs:
   check:
-    # A full check is done in two parts, and the other levels in one piece. One part that fails doesn't stop the other, so
+    # A full check is done in four parts, and the other levels in one piece. One part that fails doesn't stop the other, so
     # one run shows all that's wrong.
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((inputs.level || 'full') == 'full' && '["rest", "screens"]' || '["all"]') }}
+        part: ${{ fromJSON((inputs.level || 'full') == 'full' && '["rest", "rust-tests", "screens-1", "screens-2"]' || '["all"]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: ${{ inputs.level == 'deep' && 180 || 30 }}
     # A new run for a branch stops the one of the same kind before it, part by part. Only its check: if this were for the
@@ -48,7 +49,9 @@ jobs:
     # What each part said: `passed`, or why not. Each has a name of its own, because GitHub puts them together.
     outputs:
       rest: ${{ steps.check.outputs.rest || steps.code.outputs.rest }}
-      screens: ${{ steps.check.outputs.screens || steps.code.outputs.screens }}
+      rust-tests: ${{ steps.check.outputs.rust-tests || steps.code.outputs.rust-tests }}
+      screens-1: ${{ steps.check.outputs.screens-1 || steps.code.outputs.screens-1 }}
+      screens-2: ${{ steps.check.outputs.screens-2 || steps.code.outputs.screens-2 }}
     env:
       LEVEL: ${{ inputs.level || 'full' }}
       PART: ${{ matrix.part }}
@@ -119,10 +122,11 @@ jobs:
       - run: .aaw/setup.sh
         if: steps.what.outputs.todo == 'everything'
       # The browser that the screen tests open. `rest` opens none, and only gets it to keep it: without what it needs to run.
+      # `rust-tests` doesn't even get it.
       - run: |
           needs=--with-deps
           if [ "$PART" = rest ]; then needs=; fi
-          [ "$LEVEL" = first-build ] || npx playwright install $needs chromium
+          [ "$LEVEL" = first-build ] || [ "$PART" = rust-tests ] || npx playwright install $needs chromium
         if: steps.what.outputs.todo == 'everything'
         working-directory: app
       # Never with an `if`: GitHub counts what's skipped as passed. Whatever this doesn't know, it fails.
@@ -157,7 +161,7 @@ jobs:
               exit 1 ;;
           esac
           echo "$PART=passed" >> "$GITHUB_OUTPUT"
-      # What's ours goes first: it's built anew each time, and it was 19 of 20 GB, which took both parts a minute and a half to get.
+      # What's ours goes first: it's built anew each time, and it was 19 of 20 GB, which took every part a minute and a half to get.
       - id: ours
         if: github.ref == 'refs/heads/main' && env.LEVEL == 'full' && matrix.part == 'rest' && steps.kept.outputs.cache-hit != 'true'
         run: |
@@ -167,7 +171,7 @@ jobs:
           cargo clean --release $ours
           rm -rf target/debug/incremental target/release/incremental
           du -sh target
-      # Only main keeps anything, and every branch reads it. Only from `rest`: the screens' part builds nothing. GitHub has
+      # Only main keeps anything, and every branch reads it. Only from `rest`: the screens' parts build nothing. GitHub has
       # room for 10 GB, and throws out the oldest.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/main' && env.LEVEL == 'full' && matrix.part == 'rest' && steps.kept.outputs.cache-hit != 'true'
@@ -177,7 +181,7 @@ jobs:
             ~/.cache/ms-playwright
             target
           key: ${{ steps.kept.outputs.cache-primary-key }}
-  # What main asks for. It always runs, because GitHub counts what's skipped as passed, and passes only when both parts ran to
+  # What main asks for. It always runs, because GitHub counts what's skipped as passed, and passes only when all four parts ran to
   # their end and said so. A part that failed, was stopped or skipped, or isn't there, is a failure. A run by hand has
   # another name, so it can't stand for it.
   queue:
@@ -191,13 +195,15 @@ jobs:
           LEVEL: ${{ inputs.level || 'full' }}
           RESULT: ${{ needs.check.result }}
           REST: ${{ needs.check.outputs.rest || 'nothing' }}
-          SCREENS: ${{ needs.check.outputs.screens || 'nothing' }}
+          RUST_TESTS: ${{ needs.check.outputs.rust-tests || 'nothing' }}
+          SCREENS_1: ${{ needs.check.outputs.screens-1 || 'nothing' }}
+          SCREENS_2: ${{ needs.check.outputs.screens-2 || 'nothing' }}
         run: |
-          echo "GitHub says of the check: $RESULT. The screen tests said: $SCREENS. Everything else said: $REST."
-          case "$LEVEL $RESULT $REST $SCREENS" in
-            "full success passed passed")
-              echo "PASSED: both parts." ;;
-            "deep success nothing nothing" | "first-build success nothing nothing")
+          echo "GitHub says of the check: $RESULT. The two halves of the screen tests said: $SCREENS_1, $SCREENS_2. The Rust tests said: $RUST_TESTS. Everything else said: $REST."
+          case "$LEVEL $RESULT $REST $RUST_TESTS $SCREENS_1 $SCREENS_2" in
+            "full success passed passed passed passed")
+              echo "PASSED: all four parts." ;;
+            "deep success nothing nothing nothing nothing" | "first-build success nothing nothing nothing nothing")
               echo "PASSED: $LEVEL, in one piece." ;;
             *)
               echo "FAILED: not everything passed."
@@ -222,7 +228,9 @@ jobs:
           BASE: ${{ github.event.merge_group.base_sha }}
           RESULT: ${{ needs.check.result }}
           REST: ${{ needs.check.outputs.rest }}
-          SCREENS: ${{ needs.check.outputs.screens }}
+          RUST_TESTS: ${{ needs.check.outputs.rust-tests }}
+          SCREENS_1: ${{ needs.check.outputs.screens-1 }}
+          SCREENS_2: ${{ needs.check.outputs.screens-2 }}
           REPO: ${{ github.server_url }}/${{ github.repository }}
           LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -280,7 +288,7 @@ jobs:
             first="This change did not pass in the queue. Whether it is out, and whether the fault is its own, could not be found out: look."
           fi
           said=""
-          for part in "$REST" "$SCREENS"; do
+          for part in "$REST" "$RUST_TESTS" "$SCREENS_1" "$SCREENS_2"; do
             if [ -n "$part" ] && [ "$part" != passed ]; then said="${said:+$said }$part"; fi
           done
           said="$(printf %s "$said" | tr -cd 'A-Za-z0-9 ,.:/_-' | cut -c 1-600)"

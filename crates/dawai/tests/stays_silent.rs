@@ -57,11 +57,8 @@ impl Session {
         let own = folder::open(&place.at("data")).unwrap();
         let asked = Asked::First(place.at("songs"));
         let found = songs::open(&asked, &own).ok().expect("it opens");
-        let Found {
-            opened,
-            folder: its,
-        } = found;
-        let shelf = Shelf::new(asked.songs().unwrap(), its, &own, MOST);
+        let Found { opened, .. } = found;
+        let shelf = Shelf::new(asked.songs().unwrap(), opened.place.clone(), &own, MOST);
         let reader = Reader::start(Memory::new(MOST), find_in(opened.samples.clone())).unwrap();
         let you = dawai::You::nobody();
         let windows = dawai::windows("run".into(), &you);

@@ -4,7 +4,7 @@ use crate::keys;
 use crate::memory::Full;
 use crate::open_song::tries::why;
 use crate::recordings::State;
-use crate::shelf::Ready;
+use crate::shelf::{ForAgents, Ready};
 use crate::{OpenSong, Owner, Render, Rendering, What};
 use song::saving::{CantVersion, MadeVersion, Versions};
 use song::{By, Id, Records, Song, Step, Who};
@@ -267,13 +267,12 @@ impl tools::Dawai for OpenSong {
         Ok(Box::new(move |is_wanted| comes.for_an_agent(is_wanted)))
     }
 
-    fn measures_old(
+    fn fits(
         &mut self,
-        track: Id,
-        before: &[Step],
+        of: stage::levels::ToFit,
         until: std::time::Instant,
     ) -> Option<stage::levels::Measuring> {
-        self.measures_old(track, before, until)
+        Some(self.fits(of, until))
     }
 
     fn saves_rack(&self, rack: Id, name: &str) -> Result<tools::SavesRack, tools::Refusal> {
@@ -395,6 +394,11 @@ impl tools::Dawai for OpenSong {
     fn songs(&self, copies: bool) -> Result<Box<dyn Songs>, String> {
         let there = self.there(copies)?;
         Ok(Box::new(there))
+    }
+
+    fn songs_for_agents(&self, copies: bool, name: &str) -> Result<Box<dyn Songs>, String> {
+        let there = self.there(copies)?;
+        Ok(Box::new(ForAgents::new(there, self.folders(), name)))
     }
 
     fn exporter(
@@ -529,6 +533,13 @@ impl Sound for Heard {
 
     fn shown(&self) -> Vec<Showed> {
         Sound::shown(&self.rendering)
+    }
+
+    fn leaves(&mut self, to: Ticks, node: Id) -> Option<Box<dyn Sound>> {
+        let mut again = self.again.clone();
+        let from = Ticks(0);
+        again.what = What::Leaving { from, to, node };
+        Some(Box::new(again.begin().ok()?))
     }
 
     fn find_push(&mut self, find: &Find) -> Result<Push, String> {

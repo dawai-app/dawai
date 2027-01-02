@@ -20,17 +20,17 @@ export interface SavingAs {
 }
 
 type FormProps = {
-  asked: Asked; song: Song; now: Now; act: Act; saved: Saved; saving: SavingAs;
+  asked: Asked; /** The folder for a new song, if it was asked for in one. */ into?: InFolder; song: Song; now: Now; act: Act; saved: Saved; saving: SavingAs;
   /** The person has asked for another song, or it turned out that none comes. */
   onChoosing: (choosing: boolean) => void;
   onRenamed: () => void; onBack: () => void;
 };
-export function SongForm({ asked, song, now, act, saved, saving, onChoosing, onRenamed, onBack }: FormProps) {
+export function SongForm({ asked, into, song, now, act, saved, saving, onChoosing, onRenamed, onBack }: FormProps) {
   const at = useRef<HTMLDivElement>(null);
   /** The "Save as" that was on its way, or refused, when the form came. */
   const [before] = useState(asked === "save_as" ? saving.is : undefined);
   const [name, type] = useState(asked === "rename" ? song.name : before?.name ?? ""), typed = useRef(asked === "rename" || !!before);
-  const [folder, choose] = useState<InFolder | undefined>(before?.at), [called, call] = useState(before?.called ?? ""), [unread, unreadable] = useState<string>();
+  const [folder, choose] = useState<InFolder | undefined>(before ? before.at : into), [called, call] = useState(before?.called ?? ""), [unread, unreadable] = useState<string>();
   const [own, refuse] = useState<NotOpened>(), [opening, go] = useState(false), [long, slow] = useState(false);
   const saves = asked === "save_as", going = saves ? saving.going : opening, no = saves ? own ?? saving.is?.wrong : own;
   /** The proposed name that's on its way. */

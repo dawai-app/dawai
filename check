@@ -3,7 +3,8 @@
 
   ./check quick   while building: only the steps this branch's changes can affect
   ./check full    before a merge: every quick and full step
-                  --part screens does only the screen tests, and --part rest all the others: GitHub does them side by side
+                  --part screens-1 and --part screens-2 do half of the screen tests each, --part rust-tests the Rust
+                  tests, and --part rest all the other steps: GitHub does the four side by side
   ./check deep    when someone starts it: everything
 
 A step is any executable file in checks/quick, checks/full or checks/deep. It passes when it exits 0.
@@ -17,7 +18,8 @@ import argparse, fnmatch, hashlib, json, os, re, resource, signal, subprocess, s
 from pathlib import Path
 
 LEVELS = ["quick", "full", "deep"]
-SCREENS = Path("checks/full/look")  # the one step of the part `screens`. All others are the part `rest`, a new one too
+# The parts of a full check that are one step, which the two of the screens share. All other steps are `rest`, a new one too.
+ONE_STEP = {"screens-1": Path("checks/full/look"), "screens-2": Path("checks/full/look"), "rust-tests": Path("checks/quick/rust-test")}
 root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
 os.chdir(root)
 
@@ -99,7 +101,7 @@ def worth_showing(step, output):
 
 args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 args.add_argument("level", choices=LEVELS)
-args.add_argument("--part", choices=["screens", "rest"], help="only this part of the full check")
+args.add_argument("--part", choices=[*ONE_STEP, "rest"], help="only this part of the full check")
 args = args.parse_args()
 if args.part and args.level != "full":
     sys.exit("FAILED: only the full check has parts.")
@@ -108,16 +110,20 @@ what = f"{args.level} {args.part}" if args.part else args.level
 limits = json.loads(Path("checks/limits.json").read_text())
 if os.environ.get("GITHUB_ACTIONS") == "true":  # its computers are slower
     limits |= limits.get("on GitHub", {})
-limit = limits.get(what, limits[args.level])["seconds"]
+limit = limits.get(re.sub(r"-\d$", "", what), limits[args.level])["seconds"]  # both halves have the same one
 changed = changed_files() if args.level == "quick" else None
 # For a step that can do less when little changed. Without it, it does everything.
 os.environ.pop("CHANGED_FILES", None)
 known = "\n".join(changed or [])
 if 0 < len(os.fsencode(known)) < 100_000:  # Linux takes no more than 128 KB
     os.environ["CHANGED_FILES"] = known
+# Which half of the screen tests, for gallery/run.ts. Without it, it runs them all.
+os.environ.pop("SCREENS_HALF", None)
+if args.part and args.part.startswith("screens-"):
+    os.environ["SCREENS_HALF"] = args.part.removeprefix("screens-")
 todo = [step for step in steps(args.level) if args.level != "quick" or affected(step, changed)]
 if args.part:
-    todo = [step for step in todo if (step == SCREENS) == (args.part == "screens")]
+    todo = [step for step in todo if (step == ONE_STEP[args.part] if args.part in ONE_STEP else step not in ONE_STEP.values())]
     if not todo:
         sys.exit(f"FAILED: there's no step for {what}, so nothing was checked.")
 times, used, failed, counted, took, started = {}, {}, [], 0.0, 0.0, time.monotonic()

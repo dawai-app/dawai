@@ -76,8 +76,8 @@ pub use saved::{BringsRack, CantUse, InPlaceOf, RackHere, Saved as SavedOne, Sav
 pub use seen::{Seen, Shown};
 pub use skill::{SKILL, instructions};
 pub use songs::{
-    Asks, Because, Cant, Closing, Listed, No, Other, Saved, Songs, Went, Which, check_name,
-    check_new_name, list_songs, open_another, open_this,
+    Asks, Because, Cant, Closing, KnownAs, Listed, Missing, No, Other, Saved, Songs, Went, Which,
+    as_listed, check_name, check_new_name, is_same, list_songs, open_another, open_this,
 };
 pub use undo::undo;
 pub use volume::Volume;
@@ -247,12 +247,10 @@ pub trait Dawai {
             "Build it from nodes instead",
         ))
     }
-    /// Begins to measure what the effects in the Notes boxes of this track's instrument take away, once `before` is done, for what
-    /// comes in its place. It returns at once. Nothing if it can't.
-    fn measures_old(
+    /// Begins to measure how loud a new sound has to be to fit in the old one's place. It returns at once. Nothing if it can't.
+    fn fits(
         &mut self,
-        _track: Id,
-        _before: &[Step],
+        _of: stage::levels::ToFit,
         _until: Instant,
     ) -> Option<stage::levels::Measuring> {
         None
@@ -333,6 +331,10 @@ pub trait Dawai {
     /// is the only one.
     fn songs(&self, _copies: bool) -> Result<Box<dyn Songs>, String> {
         Err("this dawai has only this song".into())
+    }
+    /// The same for the agent that's called `_name`: it also hears of songs in folders, and can rename one.
+    fn songs_for_agents(&self, copies: bool, _name: &str) -> Result<Box<dyn Songs>, String> {
+        self.songs(copies)
     }
     /// Whether everything that was done to the song is on the disk. It doesn't wait.
     fn saved(&mut self) -> Saved {

@@ -47,7 +47,7 @@ test("the folders have a row each, with what's wrong under the name, and only th
   await page.setViewportSize({ width: 1440, height: 900 });
   await panel(page).getByRole("button", { name: "Add a folder" }).click();
   await folder(page, 4).waitFor();
-  assert.equal(await page.locator(".notice", { hasText: "dawai only reads" }).count(), 0, "not the first");
+  assert.equal(await page.locator(".notice", { hasText: "dawai only changes" }).count(), 0, "not the first");
   // Removed by its menu, and said.
   await opens(page, 4).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove from browser" }).click();
@@ -81,7 +81,7 @@ test("every way a folder can be says so in plain words", async () => {
   await clean(page);
   // The first one that's added is said, and only that one.
   await panel(page).getByRole("button", { name: "Add a folder" }).click();
-  await says(page, "dawai only reads your folders. It never changes what’s in them.");
+  await says(page, "dawai only changes its own songs there.");
   assert.deepEqual(faults, []);
 });
 

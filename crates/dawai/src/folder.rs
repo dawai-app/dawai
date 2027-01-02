@@ -28,6 +28,11 @@ impl Folder {
         Kept::new(self.path.clone(), name)
     }
 
+    /// Where it really is.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Where something of this name is in it, there or not.
     pub(crate) fn at(&self, name: &'static str) -> PathBuf {
         self.path.join(name)
