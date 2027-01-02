@@ -754,6 +754,20 @@ fn steps_are_measured_and_nothing_changes() {
     }
 }
 
+/// `main` alone measures only the final mix (#2165), and says the same of it.
+#[test]
+fn main_alone_gives_the_numbers_of_the_mix() {
+    let mut desk = Desk::new();
+    let all = desk.hears(json!({"bars": "1-2"}));
+    let alone = desk.hears(json!({"bars": "1-2", "what": ["main"]}));
+    assert_eq!(line(&alone, "Together"), line(&all, "Together"));
+    assert!(
+        alone.contains(" weren't measured by themselves,"),
+        "{alone}"
+    );
+    assert!(!alone.contains("Each track by itself"), "{alone}");
+}
+
 #[test]
 fn a_track_that_is_only_tried_is_heard_by_its_name() {
     let mut desk = Desk::new();
