@@ -20,6 +20,8 @@ const focused = (page: Page, text: string) => page.waitForFunction((text) => { c
 const asked = (page: Page) => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "open_song" || m.is === "new_song" ? [(({ ask, ...rest }) => rest)(m)] : [])));
 /** dawai's answer to the next request. */
 const newField = (page: Page) => panel(page).getByRole("textbox", { name: "Name of the new song" });
+/** Shut, and the window has heard so. A hidden panel counts as gone a moment before that, and a key in between is lost. */
+const shut = (page: Page) => page.locator(".songs-panel").waitFor({ state: "detached" });
 const refuses = (page: Page, no: { wrong: string; field?: string }) => page.evaluate((no) => { (window as unknown as { pretend: { refusal: unknown } }).pretend.refusal = no; }, no);
 
 test("by keyboard alone: a new song under a free name, and the first one again from Open Recent", async () => {
@@ -231,7 +233,7 @@ test("Save as: from the menu and by Shift Cmd S, under a free name, refused wher
   await page.keyboard.press("Escape");
   await focused(page, "Save as…"); // back on the item
   await page.keyboard.press("Escape");
-  await panel(page).waitFor({ state: "detached" });
+  await shut(page);
   await page.keyboard.press("Control+Shift+S");
   await inField(page, `${was} 2`);
   await page.keyboard.type("Rain 2");
@@ -245,7 +247,7 @@ test("Save as: from the menu and by Shift Cmd S, under a free name, refused wher
   await newField(page).fill("Radio edit");
   await save(page).click();
   await says(page, `You’re in “Radio edit” now. “${was}” is as it was.`);
-  await panel(page).waitFor({ state: "detached" });
+  await shut(page);
   await onName(page, "Radio edit");
   assert.deepEqual(await saved(page), [["Rain 2", undefined], ["Radio edit", { save_in: 2 }]]);
   assert.deepEqual(await asked(page), [], "no other song was opened or made");
@@ -262,7 +264,7 @@ test("while recordings are copied the form has a bar, shutting the panel doesn�
   assert.deepEqual(await problems(page), []);
   // Shut, and opened again: it's still going.
   await name(page).click();
-  await panel(page).waitFor({ state: "detached" });
+  await shut(page);
   await pretend(page, (p) => p.copied(0.75));
   await name(page).click();
   await item(page, "Save as… 75 %").click();
@@ -278,7 +280,7 @@ test("while recordings are copied the form has a bar, shutting the panel doesn�
   await save(page).click();
   await panel(page).getByRole("progressbar").waitFor();
   await name(page).click();
-  await panel(page).waitFor({ state: "detached" });
+  await shut(page);
   await pretend(page, (p) => p.savedAs());
   await says(page, `Saved as “${was} 2”. These recordings couldn’t be brought along: rain.wav.`);
   await page.waitForFunction((now) => document.title === now, `${was} 2`);
