@@ -24,6 +24,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 /// The folders to look through, in dawai's own folder.
 pub const FOLDERS: &str = "folders.json";
 
+/// The number of the songs folder among those to look through. Nobody has to pick it. None that's picked ever gets as far.
+pub(crate) const SONGS_FOLDER: u64 = 1 << 32;
+
 /// A folder that dawai may read the sounds in. Nothing in it is changed but dawai's own songs: see [`ForSongs`].
 pub struct ToBrowse {
     name: String,
@@ -71,6 +74,11 @@ impl ToBrowse {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Whether this is in it, going by the names alone.
+    pub(crate) fn has(&self, at: &Path) -> bool {
+        at.starts_with(&self.path)
     }
 
     /// Where it is, if it may be read now, by the same rules as when it was picked. Something else can have come in its place,
@@ -223,6 +231,8 @@ pub enum Trouble {
 struct All {
     trouble: Option<Trouble>,
     last: u64,
+    /// The person's folder of songs, if dawai was given one. It's not in the file.
+    songs: Option<Arc<ToBrowse>>,
     browse: BTreeMap<u64, Arc<ToBrowse>>,
     exports: BTreeMap<u64, Arc<ForExports>>,
 }
@@ -302,7 +312,11 @@ impl Picked {
                     home: home.into(),
                     path: real,
                 };
-                self.with(|all| number(&mut all.last, &mut all.browse, folder))
+                self.with(|all| {
+                    let is_songs = all.songs.as_deref() == Some(&folder);
+                    let number = number(&mut all.last, &mut all.browse, folder);
+                    if is_songs { SONGS_FOLDER } else { number }
+                })
             }
             PickFor::Exports => {
                 // Reading in the other app's folders is allowed, and writing never is.
@@ -322,25 +336,57 @@ impl Picked {
         Ok((number, name))
     }
 
-    /// Those to look through, in the order they were picked.
+    /// This is the person's folder of songs, which is always there to look through. It's not looked at yet.
+    pub(crate) fn has_songs_folder(&self, path: &Path) {
+        let Some(home) = &self.home else { return };
+        let folder = ToBrowse {
+            name: path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into(),
+            path: path.into(),
+            home: home.clone(),
+        };
+        self.with(|all| all.songs = Some(Arc::new(folder)));
+    }
+
+    /// Those to look through: the songs folder, and then the others in the order they were picked. If somebody picked the songs
+    /// folder too, it's there only once.
     pub fn all_to_browse(&self) -> Vec<(u64, Arc<ToBrowse>)> {
         self.with(|all| {
-            let each = all.browse.iter();
-            each.map(|(number, one)| (*number, one.clone())).collect()
+            let songs = all.songs.iter().map(|songs| (SONGS_FOLDER, songs.clone()));
+            let picked = all.browse.iter();
+            let picked = picked.filter(|(_, one)| Some(*one) != all.songs.as_ref());
+            songs
+                .chain(picked.map(|(number, one)| (*number, one.clone())))
+                .collect()
+        })
+    }
+
+    /// Whether somebody has picked the songs folder as well.
+    pub(crate) fn has_picked_songs(&self) -> bool {
+        self.with(|all| {
+            all.browse
+                .values()
+                .any(|one| Some(one) == all.songs.as_ref())
         })
     }
 
     /// One of those to look through, or a folder in it, to put a new song in. `way`: the names of the folders from that one on.
     pub(crate) fn for_songs(&self, number: u64, way: &[String]) -> Option<ForSongs> {
-        let folder = self.with(|all| all.browse.get(&number).cloned())?;
+        let folder = self.with(|all| match number {
+            SONGS_FOLDER => all.songs.clone(),
+            _ => all.browse.get(&number).cloned(),
+        })?;
         let path = way
             .iter()
             .fold(folder.path.clone(), |at, name| at.join(name));
         Some(ForSongs::at(path, &folder.home))
     }
 
-    /// Takes it out of the list of those to look through. Nothing on its disk is touched. The list is only on the disk after
-    /// [`save`](Self::save).
+    /// Takes it out of the list of those to look through, but for the songs folder. Nothing on its disk is touched. The list is
+    /// only on the disk after [`save`](Self::save).
     pub(crate) fn takes_out(&self, number: u64) -> bool {
         self.with(|all| all.browse.remove(&number).is_some())
     }

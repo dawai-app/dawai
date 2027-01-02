@@ -84,6 +84,7 @@ pub use volume::Volume;
 
 use serde_json::{Map, Value};
 use slow::Turn;
+use song::saving::{CantVersion, MadeVersion, Versions};
 use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
 use std::sync::Arc;
@@ -267,6 +268,21 @@ pub trait Dawai {
     /// Puts a line in History that this agent saved a rack, which the browser has as `rack`. Only once it's on disk, and in the
     /// song that it came from.
     fn a_rack_was_saved(&mut self, _who: &Who, _rack: &str) {}
+    /// Makes a version of the song as it is now, with what still waits to land, unless nothing has changed since the one it's
+    /// on. `called`: what the agent is called. It never waits for the disk: what comes back says how it went, once it's on
+    /// disk. Nothing if the song isn't kept in a folder.
+    fn makes_version_for(
+        &mut self,
+        _name: Option<String>,
+        _who: &Who,
+        _called: &str,
+    ) -> Option<Receiver<Result<MadeVersion, CantVersion>>> {
+        None
+    }
+    /// The song's versions, as far as they're known yet.
+    fn song_versions(&self) -> Option<Arc<Versions>> {
+        None
+    }
     /// As [`works`](Self::works), but for what reads a person's own files. The Mac can ask the person first whether dawai may, and
     /// until they answer, nothing else that's asked for here gets done.
     fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
