@@ -268,7 +268,7 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
       : <span className="name" data-hint={i.name}>{i.name}</span>;
     const at = chosen?.id === i.id ? chosen : undefined;
     return (
-      <Row key={i.id} id={`sound-${i.id}`} depth={depth} flat title="" past={!!i.cant} what={<><Icon name={effect ? "effect" : own || i.file ? "sample" : "instrument"} />{name}{at && says && !going ? <span className={at.plays ? "says" : "says dim"}>{says}</span> : about && <span className={!sought && (own || i.file) && !going ? "dim long" : "dim"} data-hint={about}>{about}</span>}{own && !searching && <i data-under hidden />}{at && <i data-chosen hidden />}{going && <i data-coming hidden />}</>}
+      <Row key={i.id} id={`sound-${i.id}`} depth={depth} flat title="" past={!!i.cant} what={<><Icon name={effect ? "effect" : own || i.file ? "sample" : "instrument"} />{name}{at && says && !going ? <span className={at.plays ? (own || i.file ? "says unseen" : "says") : "says dim"}>{says}</span> : about && <span className={!sought && (own || i.file) && !going ? "dim long" : "dim"} data-hint={about}>{about}</span>}{own && !searching && <i data-under hidden />}{at && <i data-chosen hidden />}{going && <i data-coming hidden />}</>}
         hint={i.cant ?? i.name} refusal={why}
         actions={going ? (going.landing ? [] : [{ name: "Cancel", label: `Cancel adding ${i.name}`, onPress: () => folders!.close(i.file!.sound) }]) : [
           { name: "Add", label: `Add ${i.name}`, cannot: i.cant ?? (effect && !on ? "Select a track first." : undefined), onPress: () => void add(i) },
@@ -489,7 +489,7 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
     if (d.is === "room") return <li key={d.key} className="room" aria-hidden style={{ height: roomHeight(d.many) }} />;
     if (d.is === "sound") return row(fromFolders.find((i) => i.file === d.file)!, d.depth);
     if (d.is === "song") return songRows.row(d.id, d.file, d.depth);
-    if (d.is === "note") return <li key={d.id} className="dim end tree" style={{ "--depth": d.depth } as CSSProperties}>{d.text}</li>;
+    if (d.is === "note") return <li key={d.id} className={d.id.startsWith("note-") ? "dim end tree" : "dim end tree within"} style={{ "--depth": d.depth } as CSSProperties}>{d.text}</li>;
     if (d.is === "group") return <Fold key={d.id} id={d.id} rowId={d.id} kind="tree group" name={d.name} open={d.open} holds={d.holds} says={d.open && d.name === "Sounds" ? "Now" : undefined} depth={d.depth} onFold={(to) => folders!.unfold(d.id, to)} />;
     if (d.is === "in-sound") return row(files.find((i) => i.id === `file-${d.sound.sound}@${d.place}`)!, d.depth);
     if (d.is === "in-version") return songRows.version(d.id, d.version, d.song, d.depth);

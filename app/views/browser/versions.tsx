@@ -71,7 +71,7 @@ export function useVersionRows(song: Song, act: Act, folders: FoldersHere | unde
       </Fold>
       {open && listed.map((v) => [row(v), within(v, sounds)])}
       {open && rest > 0 && <li className="show-more deeper"><button type="button" data-item onClick={more}>Show {rest} more</button></li>}
-      {open && versions && !versions.length && <li className="dim none under">No versions yet</li>}
+      {open && versions && !versions.length && <li className="dim none under deeper">No versions yet</li>}
     </>
   ) : null;
   const of = (at: Element) => versions?.find((v) => `version-${v.version}` === at.closest("li[id^='version-']")?.id && !v.cant);

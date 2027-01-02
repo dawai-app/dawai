@@ -20,8 +20,10 @@
 .sounds .line.flat[id^="song-"]:has(.state) > .top > .what { flex-wrap: wrap; contain: none; }
 .sounds .line[id^="song-"] .what > .state { order: 1; flex-basis: 100%; min-width: 0; padding-left: 44px; font-size: var(--text-small); white-space: normal; }
 /* The two groups in a song. */
-.browser .sounds .list > li.day.fold.tree.group { padding-block: 0; padding-left: calc(5px + var(--depth) * 16px); font-weight: var(--weight-normal); }
-.browser .sounds .list > li.show-more.tree { height: 28px; padding-block: 0; padding-left: calc(27px + var(--depth) * 16px); }
+/* The step in is counted from the song's own place, however deep in folders that is: see browser.css. */
+.browser .sounds .list > li.day.fold.tree.group { padding-block: 0; padding-left: calc(var(--depth) * 16px - 11px + var(--step)); font-weight: var(--weight-normal); }
+.browser .sounds .list > li.line[data-depth]:is([id*="@"], [id^="in-"]), .browser .sounds .list > li.dim.end.tree.within { padding-left: calc(var(--depth) * 16px - 5px + 2 * var(--step)); }
+.browser .sounds .list > li.show-more.tree { height: 28px; padding-block: 0; padding-left: calc(var(--depth) * 16px - 5px + 2 * var(--step)); }
 /* A version of a song that isn't open: one line, with when it was made. */
 .sounds li[id^="in-"] { user-select: none; }
 .sounds .line[id^="in-"] > .top { min-height: var(--size-small); }
@@ -30,9 +32,4 @@
 .sounds .line[id^="in-"] .what > .dim { flex: none; }
 .sounds .line[id^="in-"]:not(:focus-within) > .top > .button { display: none; }
 @media (width < 1200px) { .sounds .line[id^="in-"] > .top > .button { display: none; } }
-.sounds .line .what > .arrow { align-self: center; } /* the row's words stand on a line, and it has none */
-/* What's inside a song stands three levels in, which leaves a narrow browser little room for names: the steps are smaller. */
-@media (width < 1200px) {
-  .browser .sounds .list > li.day.fold.tree.group { padding-left: calc(5px + var(--depth) * 11px); }
-  .browser .sounds .list > li.line[data-depth]:is([id*="@"], [id^="in-"]), .browser .sounds .list > li.show-more.tree { padding-left: calc(16px + var(--depth) * 11px); }
-}
+.sounds .line.flat > .top > .what:has(> .arrow) { align-items: center; } /* the arrow has no line to stand on, and the words stay level with it */

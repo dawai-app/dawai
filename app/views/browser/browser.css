@@ -19,17 +19,21 @@
 /* A heading that folds, the whole width of the list, and the rows that stand under a deeper one. */
 .browser .sounds .list > li.day.fold { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; padding-block: 10px 0; color: var(--ink); }
 .browser .sounds .list > li.day.fold:first-child { padding-top: 0; }
-.browser .sounds .list > li.day.fold[style*="--depth: 1"] { padding-block: 0; padding-left: 21px; font-weight: var(--weight-normal); }
+.browser .sounds .list > li.day.fold[style*="--depth: 1"] { padding-block: 0; padding-left: calc(5px + var(--step)); font-weight: var(--weight-normal); }
+/* Everything inside something starts further right than it: its arrow is one step right of the arrow it's under, and what has
+   no arrow stands 22px past where one would be. Folders in folders keep their own step (folders.css). */
+.browser .sounds { --step: 16px; }
+@media (width < 1200px) { .browser .sounds { --step: 8px; } }
 .browser .sounds .list > li.day.fold.is-song { padding-block: 0; }
 .sounds .fold > [aria-expanded] { flex: 1 1 0; min-width: 0; min-height: 28px; display: flex; align-items: center; gap: 7px; padding: 0; background: none; text-align: left; font-weight: inherit; }
 .sounds .fold .icon { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .sounds .fold .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sounds .fold .at-end { flex: none; margin-left: auto; color: var(--dim); font-size: var(--text-small); font-weight: var(--weight-normal); font-variant-numeric: tabular-nums; }
 .sounds .fold .where { flex-basis: 100%; padding-left: 22px; color: var(--dim); font-size: var(--text-small); }
-.browser .sounds .list > li.line:has([data-under]), .browser .sounds .list > li.dim.under { padding-left: 34px; }
+.browser .sounds .list > li.line:has([data-under]), .browser .sounds .list > li.dim.under { padding-left: calc(27px + 2 * var(--step)); }
 .browser .sounds .list > li.dim.none:not(.under) { padding-left: 27px; }
 .sounds .list > li.dim.none { padding-block: 5px; font-size: var(--text-small); }
-.sounds .list > li.show-more { padding-left: 34px; }
+.sounds .list > li.show-more { padding-left: calc(27px + 2 * var(--step)); }
 .sounds .show-more button { min-height: var(--size-small); padding: 0; background: none; color: var(--dim); }
 .sounds .show-more button:hover { color: var(--ink); }
 

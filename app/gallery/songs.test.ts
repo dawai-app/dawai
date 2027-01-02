@@ -43,8 +43,6 @@ test("by keyboard alone: a new song under a free name, and the first one again f
   await onName(page, "Slow river");
   await page.keyboard.press("Enter");
   await focused(page, "New song…");
-  // The menu gives it the keyboard once more a frame later, which would take it back from what's focused here.
-  await page.evaluate(() => new Promise(requestAnimationFrame));
   await item(page, "Open Recent").focus();
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(() => document.activeElement!.querySelector(".name")?.textContent === "Night bus");
@@ -57,17 +55,39 @@ test("by keyboard alone: a new song under a free name, and the first one again f
   assert.deepEqual(faults, []);
 });
 
-test("Open Recent has the last songs only, and the arrows go through them", async () => {
+test("the menu has the keyboard as it opens and as it comes back, not a frame later", async () => {
+  const { page, faults } = await open("=versions");
+  await name(page).waitFor();
+  // Read right after the press, before any frame. The one step waited for is when React draws what was pressed.
+  const pressed = (what: string) => page.evaluate(async (what) => { document.querySelector<HTMLElement>(what)!.click(); await null; return document.activeElement!.textContent; }, what);
+  assert.equal(await pressed(".song-name > .button"), "New song…");
+  await item(page, "Open Recent").click();
+  await row(page, "Rain 2").waitFor();
+  assert.equal(await pressed(".songs-panel .recent .back button"), "Open Recent");
+  assert.deepEqual(faults, []);
+});
+
+test("the other songs stand under the last ones, by name, and the arrows go through both", async () => {
   const { page, faults } = await open();
-  await pretend(page, (p) => { p.newest = 3; p.others.push("Song 9"); });
-  await recent(page);
-  assert.deepEqual(await panel(page).locator(".recent .one > .name").allTextContents(), ["Night bus", "Rain 2"]);
-  assert.equal(await panel(page).getByRole("heading", { name: "Other songs" }).count(), 0); // they're in the browser's Files
+  await pretend(page, (p) => { p.newest = 2; p.others.push("Song 10", "Song 9"); });
+  await name(page).click();
+  await item(page, "Open Recent").click();
+  await row(page, "Song 10").waitFor();
+  const names = () => panel(page).locator(".recent .one > .name").allTextContents();
+  assert.deepEqual(await names(), ["Night bus", "Rain 2", "Song 9", "Song 10"]);
+  await panel(page).getByRole("heading", { name: "Other songs" }).waitFor();
   await page.waitForFunction(() => document.activeElement!.querySelector(".name")?.textContent === "Night bus");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await page.locator(".song-name > .button > .name", { hasText: "Rain 2" }).waitFor();
-  assert.equal((await asked(page)).length, 1);
+  assert.deepEqual(await asked(page), [{ is: "open_song", name: "Rain 2" }]);
+  // With none of the last ones, only the others.
+  await pretend(page, (p) => { p.newest = 1; });
+  await name(page).click();
+  await item(page, "Open Recent").click();
+  await row(page, "Song 9").waitFor();
+  await panel(page).getByRole("heading", { name: "Other songs" }).waitFor();
+  assert.equal((await names()).length, 4);
   assert.deepEqual(faults, []);
 });
 
@@ -148,6 +168,27 @@ test("the Mac’s menu: Open Recent has the others with their folders, and Expor
   await page.waitForFunction(() => window.dawaiRecent);
   assert.equal(await ask("dawai-export"), true);
   await page.getByRole("dialog", { name: "Loudness" }).waitFor(); // Export is in it
+  assert.deepEqual(faults, []);
+});
+
+test("a double-click in Finder: the song opens as from Open Recent, and the open one stays as it is", async () => {
+  const { page, faults } = await open();
+  const ask = (detail: unknown) => page.evaluate((detail) => !window.dispatchEvent(new CustomEvent("dawai-open", { cancelable: true, detail })), detail);
+  await page.waitForFunction(() => window.dawaiRecent);
+  const number = (of: string) => page.evaluate((of) => (window as unknown as Its).pretend.songNumber(of), of);
+  const was = (await name(page).textContent())!;
+  assert.equal(await ask({ name: was, song: await number(was) }), true);
+  await frames(page);
+  assert.deepEqual(await asked(page), []);
+  assert.equal(await panel(page).count(), 0);
+  assert.equal(await ask({ name: "Elsewhere", wrong: "That folder isn’t a song", fix: "Choose one that ends in .dawai" }), true);
+  await says(page, /That folder isn’t a song\. Choose one that ends in \.dawai\./);
+  await pretend(page, (p) => { p.missing.add("Night bus"); });
+  assert.equal(await ask({ name: "Night bus", song: await number("Night bus") }), true);
+  await panel(page).getByText("Can’t be found").waitFor();
+  assert.deepEqual(await problems(page), []);
+  assert.equal(await ask({ name: "Rain 2", song: await number("Rain 2") }), true);
+  await says(page, "You opened “Rain 2”.");
   assert.deepEqual(faults, []);
 });
 

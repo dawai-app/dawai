@@ -169,6 +169,7 @@ impl OpenSong {
             at,
             is_told,
             instead,
+            at_version,
         } = ready;
         let moves = std::mem::replace(&mut self.moves, Moves::Nothing);
         let next = OpenSong::opened(opened, moves, self.you.clone()).read_by(reader);
@@ -226,6 +227,8 @@ impl OpenSong {
         self.visitors.retain(|one| !one.is_person);
         self.names(&named);
         self.tells_who_there_is();
+        // Last, so that it's as if they had opened it in a song that's open.
+        self.at_version = at_version.map(|at| self.goes_to(at));
 
         let (mut saver, stage) = (old.saver.take(), old.stage);
         if let Some(saver) = &mut saver {

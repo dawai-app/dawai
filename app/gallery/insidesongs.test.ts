@@ -172,6 +172,8 @@ test("a song with hundreds of sounds draws only the rows near what's in sight, a
   await panel(page).getByRole("button", { name: "Show 7 more" }).waitFor();
   for (const [width, height] of [[1080, 700], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });
+    // Tab goes to the row used last, and the check can't follow it hundreds of rows down.
+    await panel(page).locator("#fold-song").focus();
     await page.locator(".sounds").evaluate((e) => e.closest(".scrolls")!.scrollTo(0, 0));
     await clean(page);
   }

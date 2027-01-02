@@ -159,14 +159,20 @@ export class Folders {
   look = (song: number, version?: number) => {
     const key = insideKey(song, version), had = this.#state.inside.get(key);
     if (had?.reading) return;
-    this.#inside(key, { ...had, reading: true });
+    const mine: InsideNow = { ...had, reading: true };
+    this.#inside(key, mine);
     void (async () => {
       const sounds: SoundInSong[] = [];
       let versions: readonly Version[] = [];
       for (;;) {
         const got = await this.#ask("inside", { song, ...(version !== undefined && { version }), ...(sounds.length && { from: sounds.length }) });
-        // The connection broke: all of it is gone by now.
-        if (!got) return;
+        // Not connected. A broken connection has taken it all; if not, it isn't being read, and can be asked for again.
+        if (!got) {
+          if (this.#state.inside.get(key) !== mine) return;
+          const inside = new Map(this.#state.inside);
+          inside.delete(key);
+          return this.#tell({ inside });
+        }
         if (got.is === "refused") return this.#inside(key, { why: curly(reason(got)), ...(got.versions && { versions: got.versions }) });
         if (got.is !== "inside") return;
         if (!sounds.length) versions = got.versions;
