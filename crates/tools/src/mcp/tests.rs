@@ -13,6 +13,7 @@ mod again;
 mod bars;
 mod copies;
 mod landings;
+mod opening;
 mod racks;
 mod saving;
 mod slices;
@@ -43,6 +44,8 @@ struct Stand {
     saves_racks: Option<racks::Saves>,
     /// The racks that got a line in History.
     lines: Vec<String>,
+    /// The sound device is still being opened until this says it isn't.
+    opens: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -94,6 +97,11 @@ impl Dawai for Stand {
 
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         self.stage.cue(title, acts, ask)
+    }
+
+    fn still_opens(&self) -> Option<crate::StillOpens> {
+        let opens = self.opens.clone()?;
+        Some(Box::new(move || opens()))
     }
 
     fn cancel(&mut self, number: u64, by: By) -> Result<stage::Cancelled, Refused> {
@@ -209,6 +217,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         calls: vec![],
         saves_racks: None,
         lines: vec![],
+        opens: None,
     }));
     let song = stand.clone();
     let bell = Bell::default();

@@ -172,10 +172,10 @@ const LOOKS: Duration = Duration::from_millis(250);
 /// With an `aim` the bars are played about this many times over.
 const AIM_TIMES: f64 = 6.0;
 
-/// Where `hear` is once it has had the song.
+/// Where `hear` or `cue` is once it has had the song.
 pub(crate) enum Halfway {
     Answer(Later),
-    /// It waits for a player's code, without the song. Then it needs the song again.
+    /// It waits for a player's code or the sound device, without the song. Then it needs the song again.
     Again(Box<dyn FnOnce(GoesOn) -> Result<Again, Refusal> + Send>),
 }
 

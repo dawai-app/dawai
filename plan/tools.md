@@ -346,6 +346,7 @@ Anything else is refused.
 - **The reply to `play` says the bar it begins at.** While nothing plays, `look` says where `play` would begin, and that it's the person's play marker if the song stands elsewhere. Agents can't move the marker.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already does nothing, and the reply says so. **`stop` while nothing plays does nothing,** and the reply says that nothing was playing, and what ends something that still rings: turning down or switching off what makes it, which is heard at once. It says so each time, because nobody looks whether anything rings. Neither is a refusal.
 - **What `play` starts is heard, at once.** The reply says so. If no sound comes out, because dawai was started muted, there's no sound device or Volume is off, it says that instead. After a person's Pause an agent can start the music again, but only does if the person asks: the instructions for agents say so.
+- **`play` right after dawai has opened waits for the sound device,** for 3 seconds at most, if that's still being opened (#2146). Everybody else goes on meanwhile. If it isn't open by then, the refusal only says to try again in a moment. Any other reason why it can't play sends the person to the Mac's sound.
 - **If a person presses Play or Stop, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
 
 **A moved tempo is beside the song:** see [core.md](core.md#performing).
@@ -447,6 +448,15 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 - **`open` only takes a name that `list` gives.** Capitals only matter if they tell two songs apart. `list` has the songs folder, and every song that has been open since dawai started, wherever it is, so there's always a way back. The reply says which song was open before.
 - **Nothing is ever written over.** A name that's taken is refused, and so is one with `/`, `\` or `:` in it, one that begins or ends with a dot or a space, and one of more than 80 characters.
 - **What was begun in one song never goes on in the next.** An edit that needed something slow, or a `look` that waits, ends and says so. Every other agent is told in its next reply who opened what. If that reply isn't to `look`, what it asked for isn't done.
+
+### Coming: versions, and songs in folders
+
+Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). The words aren't settled: they're tried with a fresh agent first, and something else gets shorter to make room.
+
+- **Versions** ([#2268](https://github.com/dawai-app/dawai/issues/2268)): an agent can make a version, and `look` says which one the song is on and what they're called. It can't open one: that changes everybody's work at once, so it's the person's.
+- **Songs in folders** ([#2269](https://github.com/dawai-app/dawai/issues/2269)): `list` has the songs in the open song's folder and in those under "Folders" in the browser, and any other that has been open since dawai started, written `Album/Rain` and never as a path. Nothing is read for an agent that a person hasn't opened in the browser: if a folder isn't read yet, the reply says so. An agent opens one by the rules above, and can rename any. It makes a new one only in the open song's folder, or in one under "Folders" that has a song in it already.
+- It can't put a song in the Bin or show it in Finder.
+- **`copy` becomes "Save as"** ([#2266](https://github.com/dawai-app/dawai/issues/2266)): everything comes along, and the work goes on in the new song.
 
 ## A player's code
 
