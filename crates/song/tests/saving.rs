@@ -101,6 +101,7 @@ struct Work {
     /// The song's file in each version that was made, by its number less one.
     versions: Vec<Vec<u8>>,
     makes_versions: bool,
+    saves: usize,
 }
 
 impl Work {
@@ -116,6 +117,7 @@ impl Work {
             gone: vec![],
             versions: vec![],
             makes_versions: with_versions(seed),
+            saves: 0,
         }
     }
 
@@ -146,6 +148,7 @@ impl Work {
             gone,
             versions: vec![],
             makes_versions: work.makes_versions,
+            saves: 0,
         }
     }
 
@@ -255,7 +258,8 @@ impl Work {
         }
         // Without the dice, so a song is the same with versions and without. Three are enough: with more of them each opening
         // takes longer, and nothing else happens.
-        if self.makes_versions && self.versions.len() < 3 && handed % 3 == 0 {
+        self.saves += 1;
+        if self.makes_versions && self.versions.len() < 3 && self.saves.is_multiple_of(3) {
             self.makes_a_version(steps);
         }
     }
