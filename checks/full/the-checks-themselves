@@ -534,13 +534,12 @@ class SideBySide(unittest.TestCase):
             subprocess.run([sys.executable, "-B", "-c", code, str(REAL / "checks")], cwd=self.work, stdout=out, check=True)
 
     @unittest.skipUnless(sys.platform == "linux", "a Mac has another way to give way")
-    def test_all_are_equally_nice_but_the_test_of_giving_way(self):
+    def test_all_are_equally_nice_but_those_that_cant_be(self):
         both = [self.program(name, f"nice > {name}-is") for name in ("other", "gives")]
-        both[1].name = f"mac, {programs.GIVES_WAY}"
+        both[1].name = next(iter(programs.NOT_NICE))
         programs.run_all(both, 2)
         usual = os.nice(0)
         self.assertEqual([int((self.work / f"{name}-is").read_text()) for name in ("other", "gives")], [min(usual + 10, 19), usual])
-        self.assertTrue(list(REAL.glob(f"crates/*/{programs.GIVES_WAY}")))
 
     def test_what_takes_longest_starts_first(self):
         all_four = [self.program(name, f"echo {name} >> order") for name in ("a", "b", "long", "words")]
@@ -548,8 +547,8 @@ class SideBySide(unittest.TestCase):
         programs.run_all(all_four, 1)
         self.assertEqual((self.work / "order").read_text().split(), ["words", "long", "a", "b"])
 
-    def test_what_runs_first_or_alone_is_still_there(self):
-        for name in [*programs.FIRST, *programs.ALONE]:
+    def test_what_runs_in_its_own_way_is_still_there(self):
+        for name in [*programs.FIRST, *programs.ALONE, *programs.NOT_NICE]:
             self.assertTrue((REAL / "crates" / name.replace(", ", "/")).exists(), name)
 
 
