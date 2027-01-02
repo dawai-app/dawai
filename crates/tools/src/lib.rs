@@ -76,8 +76,8 @@ pub use saved::{BringsRack, CantUse, InPlaceOf, RackHere, Saved as SavedOne, Sav
 pub use seen::{Seen, Shown};
 pub use skill::{SKILL, instructions};
 pub use songs::{
-    Asks, Cant, Closing, Listed, No, Other, Saved, Songs, Went, Which, check_name, check_new_name,
-    list_songs, open_another,
+    Asks, Because, Cant, Closing, Listed, No, Other, Saved, Songs, Went, Which, check_name,
+    check_new_name, list_songs, open_another, open_this,
 };
 pub use undo::undo;
 pub use volume::Volume;

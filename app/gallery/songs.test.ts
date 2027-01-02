@@ -172,3 +172,77 @@ test("while the song can’t be saved, “Make a copy” is off", async () => {
   assert.equal(await copy.getAttribute("aria-disabled"), "true");
   assert.equal(await copy.getAttribute("data-hint"), "This song can’t be saved now, so it stays open. The disk is full.");
 });
+
+const newName = (page: Page) => panel(page).getByRole("textbox", { name: "Name of this song" });
+/** The keyboard is in the field, on this. The top bar's button can say the same, so the field is asked for. */
+const inField = (page: Page, text: string) => page.waitForFunction((text) => { const at = document.activeElement as HTMLInputElement; return at.tagName === "INPUT" && at.value === text && at.selectionStart === 0 && at.selectionEnd === text.length; }, text);
+const onName = (page: Page, text: string) => page.waitForFunction((text) => !!document.activeElement?.matches(".song-name > .button") && document.activeElement.textContent === text, text);
+/** What's been asked of the song's name. */
+const renames = (page: Page) => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "edit" ? m.steps.flatMap((s) => ("set" in s && s.set === "song" && s.field === "name" ? [s.now] : [])) : [])));
+
+test("a new name: asked for under “Rename…”, refused where it’s typed, then in the bar, with Undo", async () => {
+  const { page, faults } = await open(), was = (await name(page).textContent())!;
+  await name(page).click();
+  await panel(page).getByRole("button", { name: "Rename…" }).click();
+  await inField(page, was);
+  assert.equal(await panel(page).getByText(/stops playback/).count(), 0);
+  assert.deepEqual(await problems(page), []);
+  await newName(page).focus(); // the check above left the keyboard elsewhere
+  await page.keyboard.press("Escape");
+  await focused(page, "Rename…");
+  await page.keyboard.press("Enter");
+  await inField(page, was);
+  await page.keyboard.type("rain 2");
+  await page.keyboard.press("Enter");
+  await panel(page).getByText("There’s already a song called “rain 2” in this folder.", { exact: true }).waitFor();
+  assert.equal(await newName(page).getAttribute("aria-invalid"), "true");
+  assert.deepEqual(await problems(page), []);
+  await newName(page).fill("");
+  await panel(page).getByRole("button", { name: "Rename", exact: true }).click();
+  await panel(page).getByText("Give it a name.", { exact: true }).waitFor();
+  assert.equal(await name(page).textContent(), was);
+  await newName(page).fill("Dusk");
+  await newName(page).press("Enter");
+  await panel(page).waitFor({ state: "detached" });
+  await onName(page, "Dusk");
+  assert.equal(await page.locator(".notice").count(), 0);
+  await page.keyboard.press("Control+z");
+  await onName(page, was);
+  assert.deepEqual(await renames(page), ["rain 2", "", "Dusk"]);
+  assert.deepEqual(faults, []);
+});
+
+test("the same name asks for nothing, and other capitals are a new name", async () => {
+  const { page } = await open(), was = (await name(page).textContent())!;
+  await name(page).click();
+  await panel(page).getByRole("button", { name: "Rename…" }).click();
+  await inField(page, was);
+  await page.keyboard.press("Enter");
+  await panel(page).waitFor({ state: "detached" });
+  await onName(page, was);
+  await page.keyboard.press("Enter");
+  await panel(page).getByRole("button", { name: "Rename…" }).click();
+  await newName(page).fill(was.toUpperCase());
+  await newName(page).press("Enter");
+  await onName(page, was.toUpperCase());
+  assert.deepEqual(await renames(page), [was.toUpperCase()]);
+});
+
+test("“Rename…” in the Mac’s menu opens the form, and “Rename” rests while the song can’t be saved", async () => {
+  const { page } = await open(), was = (await name(page).textContent())!;
+  const menu = () => page.evaluate(() => !window.dispatchEvent(new Event("dawai-rename", { cancelable: true })));
+  assert.equal(await menu(), true);
+  await inField(page, was);
+  await page.keyboard.press("Escape");
+  await panel(page).getByRole("button", { name: "New song" }).click(); // from another form too
+  await focused(page, "New song");
+  assert.equal(await menu(), true);
+  await inField(page, was);
+  await pretend(page, (p) => { p.saving = { saving: "failing", why: "The disk is full." }; p.say({ is: "saving", saving: p.saving }); });
+  const rename = panel(page).getByRole("button", { name: "Rename", exact: true });
+  await page.waitForFunction(() => document.querySelector(".songs-panel .buttons button")!.getAttribute("aria-disabled") === "true");
+  assert.equal(await rename.getAttribute("data-hint"), "This song can’t be saved now. The disk is full.");
+  await newName(page).fill("Dusk");
+  await newName(page).press("Enter");
+  assert.deepEqual(await renames(page), []);
+});

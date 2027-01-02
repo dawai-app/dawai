@@ -84,6 +84,7 @@ const TAKES: &[&str] = &[
     "open_song",
     "new_song",
     "copy_song",
+    "songs_anywhere",
     "find",
     "older",
     "would_keep",
@@ -331,6 +332,11 @@ struct Window {
     hands: BTreeMap<String, Vec<Step>>,
     /// Is there while the songs are being listed for it.
     listing: Weak<()>,
+    /// And the newest ones.
+    recent: Weak<()>,
+    /// Each is there while a folder is looked in for a free name. A person can go on to another folder before the first has
+    /// answered.
+    looking: [Weak<()>; 4],
     /// Is there while an export is being taken on for it.
     exporting: Weak<()>,
     /// Is there while Finder is asked to show an export for it.
@@ -360,6 +366,12 @@ struct Uses {
 struct Given {
     ask: u64,
     answer: Said,
+}
+
+/// One that nothing goes on with, or else any.
+fn free_one(all: &mut [Weak<()>; 4]) -> &mut Weak<()> {
+    let free = all.iter().position(|one| one.strong_count() == 0);
+    &mut all[free.unwrap_or(0)]
 }
 
 enum Said {
@@ -732,6 +744,8 @@ impl Windows {
                 watches: vec![],
                 hands: BTreeMap::new(),
                 listing: Weak::new(),
+                recent: Weak::new(),
+                looking: Default::default(),
                 exporting: Weak::new(),
                 showing: Weak::new(),
                 making: Weak::new(),
@@ -853,6 +867,7 @@ impl Windows {
             louder: messages::louder(stage.song().records().final_mix_louder()),
             failed: messages::failed(&dawai.failed()),
             your_name: dawai.your_name().into(),
+            song_in: dawai.song_in().into(),
             ..self.now.clone()
         };
         // While a song opens, each recording that arrives makes another list of all that are left.
@@ -1275,6 +1290,15 @@ impl Windows {
         wants: OfSongs,
     ) -> Result<(), &'static str> {
         let (is_busy, why) = match wants {
+            // It waits for no disk, so it isn't held up by one that hangs.
+            OfSongs::Recent => (
+                &mut self.windows[window].recent,
+                "dawai is still looking for your songs.",
+            ),
+            OfSongs::FreeName { .. } => (
+                free_one(&mut self.windows[window].looking),
+                "dawai is still looking in other folders. Try again in a moment.",
+            ),
             OfSongs::List => (
                 &mut self.windows[window].listing,
                 "dawai is still looking for your songs.",
@@ -1311,7 +1335,10 @@ impl Windows {
                 &mut self.naming,
                 "Your name is being changed already. Try again in a moment.",
             ),
-            OfSongs::Open(_) | OfSongs::New(_) | OfSongs::Copy(_) => (
+            OfSongs::Open(_)
+            | OfSongs::OpenNumber { .. }
+            | OfSongs::New { .. }
+            | OfSongs::Copy(_) => (
                 &mut self.opening,
                 "Another song is being opened already. Try again in a moment.",
             ),

@@ -5,17 +5,20 @@
 //! Each request has a thread, which waits for the disk and takes turns on the song's. `link` sees to it that there are few.
 use crate::OpenSong;
 use crate::bring_in::reason;
+use crate::browser::Browser;
 use crate::owner::Back;
+use crate::shelf::There;
 use crate::you::NotRenamed;
-use link::{CutInto, OfSongs, SongsAsked, SongsWent, WantsExport};
+use link::{CutInto, InFolder, OfSongs, SongsAsked, SongsWent, WantsExport};
 use serde_json::Map;
 use song::{Id, Who};
 use std::io::Write;
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 use tools::{
-    Asks, Call, Cant, CutAt, Depth, Made, No, Refusal, Which, begin_export, cut_sample, list_songs,
-    make_sample, open_another,
+    Asks, Because, Call, Cant, CutAt, Depth, Made, No, Refusal, Went, Which, begin_export,
+    check_new_name, cut_sample, list_songs, make_sample, open_another, open_this,
 };
 
 /// How long it goes on at most, where it isn't the disk that hangs. By then the window has been told.
@@ -53,6 +56,10 @@ pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
     let thread = thread::Builder::new().name("songs".into());
     // Without a thread the window hears that it took too long.
     let _ = thread.spawn(move || {
+        if is_about_folders(&asked.wants) {
+            // Songs are looked at for iCloud before they're opened. This is for what goes online after that.
+            let _ = mac::only_reads();
+        }
         let back = person.back.clone();
         let went = match begun {
             Some(does) => Some(does()),
@@ -62,6 +69,18 @@ pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
             back.answers(asked.went(went));
         }
     });
+}
+
+/// Whether it looks in folders where a part can be online.
+fn is_about_folders(wants: &OfSongs) -> bool {
+    matches!(
+        wants,
+        OfSongs::List
+            | OfSongs::Open(_)
+            | OfSongs::OpenNumber { .. }
+            | OfSongs::New { .. }
+            | OfSongs::FreeName { .. }
+    )
 }
 
 /// Nothing once another song is open.
@@ -75,7 +94,16 @@ fn does(
             Some(SongsWent::Listed(all.collect()))
         }),
         OfSongs::Open(name) => opens(person, Which::Open, name),
-        OfSongs::New(name) => opens(person, Which::New, name),
+        OfSongs::OpenNumber { song, instead } => {
+            return opens_number(person, *song, *instead).unwrap_or_else(|no| Some(cant_open(no)));
+        }
+        OfSongs::New { name, at } => {
+            return makes(person, name, *at).unwrap_or_else(|no| Some(cant_open(no)));
+        }
+        OfSongs::Recent => return Some(recent(&person.back)),
+        OfSongs::FreeName { save_as, at } => {
+            return Some(free_name(person, *save_as, *at).unwrap_or_else(cant_open));
+        }
         OfSongs::Copy(name) => opens(person, Which::Copy, name),
         OfSongs::Export(wants) => return Some(exports(person, wants)),
         OfSongs::MakeSample { of, bars, tail } => {
@@ -94,10 +122,7 @@ fn does(
         }
     };
     went.unwrap_or_else(|no| {
-        if let No::Cant(Cant { why, said: Some(_) }) = &no {
-            // The window's words send them here.
-            say(&format!("What's wrong exactly: {why}"));
-        }
+        says_exactly(&no);
         Some(SongsWent::Refused {
             wrong: no.for_a_person(),
             field: no.is_about_the_name().then_some("name"),
@@ -105,11 +130,102 @@ fn does(
     })
 }
 
+/// The window's words send a person to the log.
+fn says_exactly(no: &No) {
+    if let No::Cant(Cant {
+        why, said: Some(_), ..
+    }) = no
+    {
+        say(&format!("What's wrong exactly: {why}"));
+    }
+}
+
 fn opens(person: &impl Asks, which: Which, name: &str) -> Result<Option<SongsWent>, No> {
-    let went = open_another(person, which, name)?;
-    // The windows have the new song by now, with its own notes.
+    open_another(person, which, name).map(is_open)
+}
+
+/// The windows have the new song by now, with its own notes.
+fn is_open(went: Went) -> Option<SongsWent> {
     went.closing.iter().for_each(|note| say(note));
-    Ok(None)
+    None
+}
+
+/// The songs there are, as they are now.
+fn there(
+    person: &Person<impl Fn() -> bool + Send + Clone + 'static>,
+) -> Result<(There, Option<Arc<Browser>>), No> {
+    let there = person.on_song(|open| Ok::<_, String>((open.there(false)?, open.folders())))?;
+    there.map_err(|why| No::Cant(why.into()))
+}
+
+fn opens_number(
+    person: &Person<impl Fn() -> bool + Send + Clone + 'static>,
+    song: u64,
+    instead: Option<u64>,
+) -> Result<Option<SongsWent>, No> {
+    let (songs, _) = there(person)?;
+    let looks = || songs.numbered(song).map(drop);
+    let gets = || songs.opens_number(song, instead);
+    let names = ("", songs.open_name());
+    open_this(person, Which::Open, names, looks, gets).map(is_open)
+}
+
+fn makes(
+    person: &Person<impl Fn() -> bool + Send + Clone + 'static>,
+    name: &str,
+    at: Option<InFolder>,
+) -> Result<Option<SongsWent>, No> {
+    // Before the disk is asked which others there are.
+    check_new_name(name, [])?;
+    let (songs, browser) = there(person)?;
+    let browser = browser.as_deref();
+    let looks = || songs.may_make(name, at, browser);
+    let gets = || songs.makes_in(name, at, browser);
+    let names = (name, songs.open_name());
+    open_this(person, Which::New, names, looks, gets).map(is_open)
+}
+
+/// It waits for no disk.
+fn recent(back: &Back) -> SongsWent {
+    let there = back.ask(|open| open.there(false));
+    // A song that's kept nowhere has no others beside it.
+    let (songs, save_in) = match there {
+        Ok(Ok(songs)) => songs.recent(),
+        _ => Default::default(),
+    };
+    SongsWent::Recent { songs, save_in }
+}
+
+fn free_name(
+    person: &Person<impl Fn() -> bool + Send + Clone + 'static>,
+    save_as: bool,
+    at: Option<InFolder>,
+) -> Result<SongsWent, No> {
+    let (songs, browser) = there(person)?;
+    let (name, lies_in) = songs.free_name(save_as, at, browser.as_deref())?;
+    Ok(SongsWent::FreeName { name, lies_in })
+}
+
+/// The same as for a song from the list, and what's in the way in one word, so that the window can offer something.
+fn cant_open(no: No) -> SongsWent {
+    says_exactly(&no);
+    let wrong = no.for_a_person();
+    if no.is_about_the_name() {
+        return SongsWent::Refused {
+            wrong,
+            field: Some("name"),
+        };
+    }
+    let why = match no.because().unwrap_or(Because::Failed) {
+        Because::NotThere => "not_there",
+        Because::OnlyOnline => "only_online",
+        Because::InUse => "in_use",
+        Because::Newer => "newer",
+        Because::Damaged => "damaged",
+        Because::NotAllowed => "not_allowed",
+        Because::Failed => "failed",
+    };
+    SongsWent::CantOpen { wrong, why }
 }
 
 fn exports(
@@ -260,16 +376,17 @@ fn your_name(back: &Back, name: &str) -> SongsWent {
 }
 
 /// On the error stream. Nobody has to be listening.
-fn say(line: &str) {
+pub(crate) fn say(line: &str) {
     let _ = writeln!(std::io::stderr(), "dawai: {line}");
 }
 
-impl<W: Fn() -> bool + Send + Clone + 'static> Asks for Person<W> {
-    fn turn<T: Send + 'static>(
+impl<W: Fn() -> bool + Send + Clone + 'static> Person<W> {
+    /// On the song's thread, if what they asked is still about the song that's open and their window still waits.
+    fn on_song<T: Send + 'static>(
         &self,
-        run: impl FnOnce(&mut Call) -> T + Send + 'static,
+        run: impl FnOnce(&mut OpenSong) -> T + Send + 'static,
     ) -> Result<T, Refusal> {
-        let (who, song, is_wanted) = (self.who.clone(), self.run, self.is_wanted.clone());
+        let (song, is_wanted) = (self.run, self.is_wanted.clone());
         let done = self.back.ask(move |open| {
             if open.run() != song {
                 return Err(refusal("Another song was opened meanwhile"));
@@ -278,16 +395,28 @@ impl<W: Fn() -> bool + Send + Clone + 'static> Asks for Person<W> {
             if !is_wanted() {
                 return Err(too_late());
             }
-            Ok(run(&mut Call {
+            Ok(run(open))
+        });
+        done.map_err(refusal)?
+    }
+}
+
+impl<W: Fn() -> bool + Send + Clone + 'static> Asks for Person<W> {
+    fn turn<T: Send + 'static>(
+        &self,
+        run: impl FnOnce(&mut Call) -> T + Send + 'static,
+    ) -> Result<T, Refusal> {
+        let who = self.who.clone();
+        self.on_song(move |open| {
+            run(&mut Call {
                 by: &who,
                 name: "the person",
                 is_new: false,
                 fields: &Map::new(),
                 here: &[],
                 dawai: open,
-            }))
-        });
-        done.map_err(refusal)?
+            })
+        })
     }
 
     fn goes_on(&self) -> Result<(), Refusal> {

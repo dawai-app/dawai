@@ -603,7 +603,15 @@ export class Pretend {
     if (m.is === "older") return this.say(done({ is: "answer", ask: m.ask, older: this.#older(m) }));
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
     if ((m.is === "new_song" || m.is === "copy_song") && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
+    if (m.is === "open_song" && "song" in m) return this.say(done({ is: "refused", ask: m.ask, wrong: "That song can't be found.", why: "not_there" })); // it has no numbers yet
     if (m.is === "new_song" || m.is === "copy_song" || m.is === "open_song") return this.opens(m.name);
+    // A new name for the song is checked as dawai does. The one it has already is no change.
+    const named = m.is === "edit" ? m.steps.find((s) => "set" in s && s.set === "song" && s.field === "name") as { now: string } | undefined : undefined;
+    if (named) {
+      const to = named.now.trim(), no = !to ? "Give it a name" : this.others.some((o) => o.toLowerCase() === to.toLowerCase()) ? `There's already a song called “${to}” in this folder` : undefined;
+      if (no) return this.say(done({ is: "refused", ask: m.ask, wrong: no, ...(to && { fix: "Give another name" }) }));
+      if (to === this.called) return this.say(done({ is: "answer", ask: m.ask }));
+    }
     // As dawai does, it says nothing of where a hand has what's gone from the song.
     if (m.is === "turn" && m.all.some((to) => this.song.has(to.set))) {
       for (const { set, field, now } of m.all) if (this.song.has(set)) this.moved = [...this.moved.filter((x) => x.set !== set || x.field !== field), { set, field, now, by: "p1", does: "hand", on: true, back: "song" }];

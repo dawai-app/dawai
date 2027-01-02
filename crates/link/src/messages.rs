@@ -2,7 +2,7 @@
 //! for them.
 use crate::edits::Told;
 use crate::files::NotTaken;
-use crate::picks::CantPick;
+use crate::picks::{CantPick, PickFor};
 use crate::racks;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
@@ -72,9 +72,13 @@ pub fn no_file(no: &NotTaken) -> Vec<u8> {
     text(&json!({"is": "no", "version": VERSION, "why": why.word(), "wrong": wrong, "fix": fix}))
 }
 
-/// The number a picked folder has from now on, and what it's called.
-pub fn picked(folder: u64, name: &str) -> Vec<u8> {
-    text(&json!({"is": "picked", "folder": folder, "name": name}))
+/// The number a picked folder or song has from now on, and what it's called.
+pub fn picked(what: PickFor, number: u64, name: &str) -> Vec<u8> {
+    let of = match what {
+        PickFor::Song => "song",
+        PickFor::Browse | PickFor::Exports | PickFor::SaveIn => "folder",
+    };
+    text(&json!({"is": "picked", of: number, "name": name}))
 }
 
 /// Instead of that.
@@ -127,6 +131,8 @@ pub struct Opened<'a> {
     pub by: Option<&'a str>,
     /// The one before, as the list of songs has it.
     pub before: Option<&'a str>,
+    /// The number of this one.
+    pub song: Option<u64>,
     /// What was wrong with it. A window is told here of what only a sentence can say, and of the rest by [`troubles`].
     pub notes: &'a [Note],
 }
@@ -149,6 +155,9 @@ pub fn hello(
         "you": you,
         "takes": takes,
     });
+    if let Some(song) = opened.song {
+        hello["song"] = song.into();
+    }
     if let Some(name) = opened.by {
         hello["opened_by"] = name.into();
     }
@@ -381,6 +390,7 @@ pub fn whole(
         ("louder", &now.louder),
         ("racks", &*now.racks),
         ("your_name", &now.your_name),
+        ("song_in", &now.song_in),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -467,6 +477,8 @@ pub struct Now {
     pub versions: Arc<Json>,
     /// The name that goes with the songs of the person at this Mac.
     pub your_name: Json,
+    /// What the folder is called that the open song is in.
+    pub song_in: Json,
 }
 
 impl Now {
@@ -564,6 +576,7 @@ impl Now {
             ("measuring", &self.measuring, &before.measuring),
             ("racks", &*self.racks, &*before.racks),
             ("your_name", &self.your_name, &before.your_name),
+            ("song_in", &self.song_in, &before.song_in),
         ];
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
@@ -1547,6 +1560,23 @@ impl Answer {
                 });
                 json!({"is": "answer", "ask": ask, "songs": all.collect::<Vec<_>>()})
             }
+            SongsWent::Recent { songs, save_in } => {
+                let songs = songs
+                    .iter()
+                    .map(|one| json!({"song": one.number, "name": one.name, "in": one.lies_in}));
+                let mut recent = json!({"songs": songs.collect::<Vec<_>>()});
+                if let Some((number, name)) = save_in {
+                    recent["save_in"] = json!({"save_in": number, "name": name});
+                }
+                json!({"is": "answer", "ask": ask, "recent_songs": recent})
+            }
+            SongsWent::FreeName { name, lies_in } => {
+                let free = json!({"name": name, "in": lies_in});
+                json!({"is": "answer", "ask": ask, "free_name": free})
+            }
+            SongsWent::CantOpen { wrong, why } => {
+                json!({"is": "refused", "ask": ask, "wrong": wrong, "why": why})
+            }
             SongsWent::Exports(number) => {
                 json!({"is": "answer", "ask": ask, "export": number})
             }
@@ -2078,11 +2108,11 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::HowBusy;
     use crate::exports::{self, Apart, Export, ExportIs};
     use crate::measuring::{
         self, Broke, Clash, End, FoundPush, Measured, Measurement, MeasurementIs, ToMeasure,
     };
+    use crate::{HowBusy, RecentSong};
     use nodes as _;
     use song::saving::BesideLine;
     use song::saving::text::Reader;
@@ -2613,6 +2643,7 @@ mod tests {
         let opened = Opened {
             by: Some("Moss"),
             before: Some("First song"),
+            song: Some(4),
             notes: &notes,
         };
         let songs = [("First song", true), ("Night bus", false)];
@@ -2620,6 +2651,26 @@ mod tests {
         let taken = SongsWent::Refused {
             wrong: "There's already a song called “Rain 2”.".into(),
             field: Some("name"),
+        };
+        let recent = |number, name: &str, lies_in: &str| RecentSong {
+            number,
+            name: name.into(),
+            lies_in: lies_in.into(),
+        };
+        let recent = SongsWent::Recent {
+            songs: vec![
+                recent(1, "First song", "dawai"),
+                recent(4, "Intro", "Night album"),
+            ],
+            save_in: Some((2, "Night album".into())),
+        };
+        let free = SongsWent::FreeName {
+            name: "New song 2".into(),
+            lies_in: "Night album".into(),
+        };
+        let gone = SongsWent::CantOpen {
+            wrong: "“Intro” can't be found. It may have been moved or renamed, or its disk isn't connected.".into(),
+            why: "not_there",
         };
         let not_renamed = SongsWent::NotRenamed {
             wrong: "“Growl” is taken already".into(),
@@ -2661,6 +2712,22 @@ mod tests {
                 json(Answer::songs(14, &SongsWent::Listed(songs.into())).text()),
             ),
             ("dawai-refused-name", json(Answer::songs(16, &taken).text())),
+            (
+                "dawai-answer-recent",
+                json(Answer::songs(19, &recent).text()),
+            ),
+            (
+                "dawai-answer-free-name",
+                json(Answer::songs(20, &free).text()),
+            ),
+            ("dawai-refused-song", json(Answer::songs(15, &gone).text())),
+            (
+                "dawai-song_in",
+                now(Now {
+                    song_in: "Night album".into(),
+                    ..Now::default()
+                }),
+            ),
             (
                 "dawai-refused-rename",
                 json(Answer::songs(33, &not_renamed).text()),
@@ -3788,6 +3855,7 @@ mod tests {
             louder: example["louder"].clone(),
             versions: Arc::default(),
             your_name: example["your_name"].clone(),
+            song_in: example["song_in"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),
@@ -4114,7 +4182,10 @@ mod tests {
 
     #[test]
     fn what_the_app_is_told_of_a_picked_folder_is_the_example() {
-        assert_eq!(json(picked(7, "Drums")), example("dawai-picked"));
+        let folder = json(picked(PickFor::Browse, 7, "Drums"));
+        assert_eq!(folder, example("dawai-picked"));
+        let song = json(picked(PickFor::Song, 9, "Intro"));
+        assert_eq!(song, example("dawai-picked-song"));
         let no = not_picked(CantPick::AnotherApp);
         assert_eq!(json(no), example("dawai-no-folder"));
     }

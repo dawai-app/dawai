@@ -12,7 +12,7 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
-//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song`, `copy_song` and `your_name`, for
+//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song`, `copy_song`, `recent_songs`, `free_name` and `your_name`, for
 //   30 at most. Later requests are answered before them. A window that comes back can get such an answer again. `export` is one
 //   of these: it looks at the disk. So is `make_sample`, which records first, and
 //   so are the three about saved racks.
@@ -250,9 +250,26 @@ export interface Asks {
   /** Another song in place of this one, for every window and agent: one by its name in `songs`, or a new, empty one. This one is
    *  saved first, and the other is paused. When it works there's no answer. Every connection is cut instead, and each window
    *  comes back to the other song, with another `run`. If it's refused, this one stays open. For all windows together only one
-   *  of these is on its way at a time. */
-  open_song: { name: string };
-  new_song: { name: string };
+   *  of these is on its way at a time.
+   *
+   *  The rest is only for a dawai that has `songs_anywhere` in `takes`. `song`: by its number, wherever it is. `instead`, for
+   *  "Find it…": once it's open, it takes that one's place among `recent_songs`. Refused with `why`: `not_there`, `only_online`
+   *  (the Mac doesn't have all of it, and dawai fetches nothing), `in_use` (another dawai has it open), `newer`, `damaged`,
+   *  `not_allowed` or `failed`. `at`: the folder for a new one. Without it, it's the one a person last made a song in, or the
+   *  songs folder if that isn't there. One that's named and isn't there is refused with `why`, as above, and never made. If
+   *  it's about the name, `field` is "name" and there's no `why`. */
+  open_song: { name: string } | { song: number; instead?: number };
+  new_song: { name: string; at?: InFolder };
+  /** The songs that were open last, the newest first, 10 at most, with the open one, and the folder that a person last made a song
+   *  in. The answer has both in `recent_songs`. Nothing of it was looked up on a disk, so a song in it may be gone. */
+  recent_songs: object;
+  /** A name for the field that comes filled in. Ask when it opens, and again for each other folder. Without `at` it's the folder
+   *  used last. `new`: "New song", or "New song 2" if that's taken there. `save_as`: the open song's name with the next free number,
+   *  also in another folder, so that two songs don't get one name by accident. The answer has it in `free_name`. It's only a
+   *  proposal: by the time Enter is pressed the name can be taken, and is then refused as any other. It looks at the disk, so show
+   *  the field at once, and never put the answer over what somebody has typed. Refused with `why` as `open_song` is, if the folder
+   *  can't be read. */
+  free_name: { for: "new" | "save_as"; at?: InFolder };
   /** A copy of this song under another name, as agents' `copy` makes it, with what's waiting to land and the recordings.
    *  It opens as the two above do, and nothing from before can be undone in it. This one stays as it is. */
   copy_song: { name: string };
@@ -349,6 +366,8 @@ export interface Asks {
    *  isn't the one there is, it's refused with `not_there`. */
   cancel_measure: { measuring: number };
 }
+/** Where a new song goes: the number of a folder that was picked for it, or that `recent_songs` gave, or one in Files, as in `rows`. */
+export type InFolder = { save_in: number } | { folder: number; in?: number };
 /** It rings on and the sample is longer, or it's folded onto the start, so that a loop keeps its echo. */
 export type Tail = "keep" | "wrap";
 /** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
@@ -398,9 +417,10 @@ export interface Watches { is: "watches"; nodes: Id[] }
  *  changes when dawai starts, and is only there for what the window says. `opened_by`: who opened this song in place of another, "You" for the
  *  person at this Mac. `before`: that other one, by its name in `songs`. `notes`: what was wrong with this song when it was opened
  *  and isn't in `troubles`, in sentences for a person. It's the same each time a window comes to this `run`. `window` is this window's name, to come back with. `you` is who its edits are by.
- *  `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
+ *  `song`: this song's number. Every song has one, wherever it's listed, and it's the same until dawai stops. Left out by a dawai
+ *  from before `songs_anywhere`. `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
  *  got here. Any later one was never made. It's left out if this is another run, or if too many answers were missed. */
-export interface Hello { is: "hello"; version: number; run: string; started: string; opened_by?: string; before?: string; notes?: string[]; window: string; you: string; takes: string[]; back?: { until: number } }
+export interface Hello { is: "hello"; version: number; run: string; started: string; song?: number; opened_by?: string; before?: string; notes?: string[]; window: string; you: string; takes: string[]; back?: { until: number } }
 
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }
@@ -576,6 +596,7 @@ export interface Whole {
   louder?: Louder | null;
   racks?: Racks | null;
   your_name?: string;
+  song_in?: string | null;
   measuring?: Measuring | FindingPush | null;
   happened?: { change: Past; tracks?: Id[]; together?: string }[];
   gone?: Partial<Record<Id, string>>;
@@ -820,6 +841,9 @@ export interface Version { version: number; name?: string; date: number; by: str
 /** All of the song's versions, newest first. It comes after the whole song and whenever it's different. `on`: the one that's
  *  open now, and whether the song has changed since. It's left out when there's none. */
 export interface VersionsNow { is: "versions"; versions: Version[]; on?: { version: number; changed: boolean } }
+/** What the folder is called that the open song is in, never where that is. None if it's kept nowhere. It's in `whole`, and comes by
+ *  itself whenever it's different. */
+export interface SongInNow { is: "song_in"; song_in: string | null }
 /** The name others see for the person at this Mac, in songs they're sent. In `people` they're "You". Agents never get it. */
 export interface YourNameNow { is: "your_name"; your_name: string }
 export interface PeopleNow { is: "people"; people: Someone[] }
@@ -873,6 +897,8 @@ export interface Answer {
   beside?: number;
   without?: SavedWithout[];
   songs?: SongName[];
+  recent_songs?: RecentSongs;
+  free_name?: { name: string; in: string }; // `in`: what the folder is called that it's free in
   found?: Found[];
   more?: number;
   older?: Older;
@@ -903,7 +929,9 @@ export interface WaveformNow { is: "waveform"; note: number; seconds: number; pa
  *  plays on. `stays`: the changes that still wait, because a person's needs them, or a later edit that isn't cancelled does. */
 export interface Stopped { cancelled: number; ramps: number; players: number; stays: number[] }
 export interface SongName { name: string; open?: true }
-export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
+/** `in`: what the folder is called that it's in. `save_in`: the folder used last, left out if this dawai has none for songs. */
+export interface RecentSongs { songs: { song: number; name: string; in: string }[]; save_in?: { save_in: number; name: string } }
+export type Why = "only_online" | "newer" | "damaged" | "failed" | "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.
  *  `step`: which of an edit's steps it's about, counted from 0, if that's known. For
  *  `would_keep` and `keep`: `field` is "bars" or "at" if it's about one of them, `needs_place`: it has to be said where the bars
@@ -957,6 +985,7 @@ export type FromDawai =
   | RacksNow
   | YourNameNow
   | VersionsNow
+  | SongInNow
   | MeasuringNow
   | Answer
   | Refused
@@ -1065,17 +1094,18 @@ export type AboutRack = RackRead | NoFile | No;
 
 // A connection for a folder that a person picked in the Mac's own dialog. Only the Mac app has it, never the page: the secret is
 // `app_secret` in running.json, which no page is given, and dawai doesn't take it from one. The app says hello with the folder,
-// dawai answers once, and the connection closes. So it can do nothing else, and a window's or an agent's can't do this. The page
+// dawai answers once, and the connection closes. A song is picked the same way: on the disk it's a folder too. So it can do nothing else, and a window's or an agent's can't do this. The page
 // asks the app with `POST /pick`, and gets the number and the name or why not, never where the folder is: see shell/program.ts.
 
-/** `for`: to look through for sounds, and then nothing is ever written there, or for exports. `path`: where it is on this Mac. */
+/** `for`: to look through, for exports, to keep songs in (`save_in`), or a `song` to open. `path`: where it is on this Mac. */
 export interface HelloApp { is: "hello"; version: number; secret: string; picked: { for: PickFor; path: string } }
-export type PickFor = "browse" | "exports";
-/** `folder`: its number, good only for what it was picked for. One for exports is good until dawai stops. `name`: what it's called. */
-export interface Picked { is: "picked"; folder: number; name: string }
+export type PickFor = "browse" | "exports" | "save_in" | "song";
+/** `folder`: its number, good only for what it was picked for. One for exports or for songs is good until dawai stops.
+ *  `song`: a song's number, for `open_song`. `name`: what it's called. */
+export type Picked = { is: "picked"; name: string } & ({ folder: number; song?: never } | { song: number; folder?: never });
 /** Why a folder isn't taken. `not_there`: gone, or no folder. `whole_disk`, `home`, `library`: macOS would ask about one place after
- *  another. iCloud Drive is fine, and to look through also other clouds and the Mac's own loops. `another_app`: nothing of ours may be written there. It's only for `exports`. */
-export type CantPick = "not_there" | "whole_disk" | "home" | "library" | "another_app";
+ *  another. iCloud Drive is fine, and to look through also other clouds and the Mac's own loops. `another_app`: nothing of ours may be written there. It's for all but `browse`. `not_a_song`: only for `song`. `is_a_song`: only for `save_in`, a folder that is a song or in one. */
+export type CantPick = "is_a_song" | "not_a_song" | "not_there" | "whole_disk" | "home" | "library" | "another_app";
 /** Instead of `picked`. `wrong` and `fix` are for a person, and don't say where the folder is. */
 export interface NotPicked extends No { why: CantPick }
 /** With the wrong secret, or from another version, it's a `No` without `why`. */
