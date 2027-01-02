@@ -31,7 +31,7 @@ fn a_folder_never_gets_a_name_thats_taken() {
     fs::create_dir(&to).unwrap();
     let went = gives_name(&from, &to, cant);
     assert_eq!(went.unwrap_err().kind(), ErrorKind::AlreadyExists);
-    let went = gives_name(&from, &to, mac::rename_onto_nothing);
+    let went = gives_name(&from, &to, system::rename_onto_nothing);
     assert_eq!(went.unwrap_err().kind(), ErrorKind::AlreadyExists);
     assert!(from.exists());
     fs::remove_dir(&to).unwrap();

@@ -2,9 +2,9 @@
 //! always there before the song goes on.
 use common::Pretend;
 use dawai::{Moves, OpenSong, test_song};
-use mac::{Out, Speakers};
 use players::{Ask as ToRun, Helper, Stopped, To};
 use song::{By, Id, Kind, Song, Step, Value, Who};
+use speakers::{Out, Speakers};
 use stage::{Act, Ask, Ended, LoopPlays, PlayerIs, When};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
@@ -12,7 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use time::Ticks;
 
-#[path = "../../mac/tests/common/mod.rs"]
+#[path = "../../speakers/tests/common/mod.rs"]
 mod common;
 
 const RATE: u32 = 48_000;

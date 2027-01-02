@@ -3,7 +3,7 @@
 //! what it gives, nor in an error, nor in the log. Only where a song is goes to `known.rs`, which gives it its number. A song is
 //! known by its folder's name alone, and nothing in it is looked at before somebody asks: see `inside.rs`. `plan/drafts/window-f/folders.md` says why.
 //!
-//! - Every reading has a thread of its own, set by [`mac::only_reads`] before it touches the disk: then macOS fetches nothing
+//! - Every reading has a thread of its own, set by [`system::only_reads`] before it touches the disk: then macOS fetches nothing
 //!   that's only online, and leaves the time a file was last read. If macOS refuses that, nothing is read.
 //! - Nobody waits for such a thread. A disk may hang: [`Asked::state`] says so, the thread is left to it, and another reads the
 //!   other folders. There are never more than [`THREADS`].
@@ -12,7 +12,6 @@
 use crate::picked::{Cant, ToBrowse};
 use crate::songs::ENDS;
 use link::CantPick;
-use mac::{OnlyReads, Refused};
 use song::folders::{self, NotOpened};
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::{OsStr, OsString};
@@ -25,6 +24,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
+use system::{OnlyReads, Refused};
 
 mod inside;
 pub mod order;
@@ -313,7 +313,7 @@ impl Library {
             bell: Condvar::new(),
             disk: Box::new(Real),
             now: Box::new(Instant::now),
-            sets: Box::new(mac::only_reads),
+            sets: Box::new(system::only_reads),
             // Nobody has to be listening.
             log: Box::new(|line| {
                 let _ = writeln!(io::stderr(), "dawai: {line}");
@@ -677,7 +677,7 @@ impl Shared {
         let work = move || {
             let _ends = ends;
             let Some(does) = takes(&its) else { return };
-            let _ = mac::gives_way(); // if it's refused it only gives way less
+            let _ = system::gives_way(); // if it's refused it only gives way less
             match (shared.sets)() {
                 Ok(only) => does(Ok(&Here {
                     shared: &shared,

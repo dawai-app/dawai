@@ -52,7 +52,7 @@ impl You {
         let couldnt = |e| format!("it couldn't make an id for you in {PERSON}: {e}");
         let you = You {
             who: Who::new(&format!("p{}", tools::random(RANDOM).map_err(couldnt)?)),
-            name: mac::account_name().unwrap_or_else(|| "Someone".into()),
+            name: system::account_name().unwrap_or_else(|| "Someone".into()),
             kept: None,
         };
         let written = json!({"id": you.who.id(), "name": you.name});

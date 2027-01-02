@@ -74,15 +74,15 @@ impl Helps for SavingAs {
     }
 
     fn free(&self, at: &Path) -> Option<u64> {
-        mac::free_on_disk(at)
+        system::free_on_disk(at)
     }
 
     fn clones(&self, from: &Path, to: &Path) -> io::Result<bool> {
-        mac::clones(from, to)
+        system::clones(from, to)
     }
 
     fn gives_name(&self, from: &Path, to: &Path) -> io::Result<()> {
-        gives_name(from, to, mac::rename_onto_nothing)
+        gives_name(from, to, system::rename_onto_nothing)
     }
 }
 

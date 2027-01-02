@@ -7,14 +7,15 @@ license.workspace = true
 engine = { path = "../engine" }
 kit = { path = "../kit" }
 link = { path = "../link" }
-mac = { path = "../mac" }
 measure = { path = "../measure" }
 nodes = { path = "../nodes" }
 players = { path = "../players" }
 serde_json = "1"
 song = { path = "../song" }
 sound-files = { path = "../sound-files" }
+speakers = { path = "../speakers" }
 stage = { path = "../stage" }
+system = { path = "../system" }
 time = { path = "../time" }
 tools = { path = "../tools" }
 translator = { path = "../translator" }

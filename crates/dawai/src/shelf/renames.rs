@@ -64,7 +64,7 @@ impl There {
 
         let to = folder.join(format!("{name}.{ENDS}"));
         let went = moves(&places.kept, &at, &to, &mut |_| (), |_| {
-            saving::rename_folder(&at, &to, mac::rename_onto_nothing)
+            saving::rename_folder(&at, &to, system::rename_onto_nothing)
         });
         went.map_err(|not| match not {
             NotMoved::Unknown(why) => No::Cant(Cant::because(Because::Failed, &why)),

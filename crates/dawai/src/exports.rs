@@ -184,7 +184,7 @@ impl Export {
     }
 
     /// Has `opens` show it to a person, if it's still where dawai put it. An error is for them too. It looks at the disk, so
-    /// **never on the song's thread.** `opens` is [`mac::show_in_finder`], or stands in for it in a test.
+    /// **never on the song's thread.** `opens` is [`system::show_in_finder`], or stands in for it in a test.
     pub fn show(&self, opens: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
         opens(&self.to_show()?)
     }
@@ -638,7 +638,7 @@ impl Exports {
         // Looked at again, as for one file.
         let folder = goes.folder().map_err(HowItIs::Failed)?;
         let rendering = render.begin().map_err(HowItIs::Failed)?;
-        let free = mac::free_on_disk(&folder);
+        let free = system::free_on_disk(&folder);
         has_room(stems.len(), rendering.at_most(), format, free).map_err(HowItIs::Failed)?;
 
         // Declared before the files in it, so that those are closed and gone before it's removed.

@@ -21,10 +21,11 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `stage` | Who is here, when changes land, performing, hearing | song, translator, measure, sound-files, players, note-tools, time |
 | `tools` | The seven tools: text in, text out | stage, song, measure, time |
 | `link` | The window's connection | stage, song, time, and kit for what nodes say about themselves |
-| `mac` | The Mac's sound device | engine, kit, time |
+| `speakers` | Plays through the computer's sound device | engine, kit, time |
+| `system` | What else is asked of the computer: the Bin, Finder, room on the disk, memory, who's logged in, giving way | – |
 | `dawai` | The program, which joins them up | anything |
 
-**What "the core" means when a builder is chosen:** `src` in `time`, `kit`, `song`, `engine`, `translator`, `stage`, `players`, `sound-files`, `mac` and `dawai`, and the doors: `door.rs` in `tools` and `link`, and `key.rs`. It's always written on opus, however small the change.
+**What "the core" means when a builder is chosen:** `src` in `time`, `kit`, `song`, `engine`, `translator`, `stage`, `players`, `sound-files`, `speakers`, `system` and `dawai`, and the doors: `door.rs` in `tools` and `link`, and `key.rs`. It's always written on opus, however small the change.
 
 - **Only `translator` knows both the song and the engine.** `song` learns which nodes exist through a list the translator hands it.
 - **`tools` and `link` both stand on `stage`,** so agents and the window have the same actions.

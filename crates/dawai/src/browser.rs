@@ -680,7 +680,7 @@ impl Browses for Browser {
     }
 
     fn finds(&self, wants: &WantsSounds) -> Option<FoundSounds> {
-        let _ = mac::gives_way(); // if it's refused it only gives way less
+        let _ = system::gives_way(); // if it's refused it only gives way less
         self.looks_for(wants)
     }
 

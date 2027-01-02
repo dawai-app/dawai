@@ -72,7 +72,7 @@ pub fn open_found(real: &Path) -> Result<File, NotOpened> {
 fn failed(e: io::Error) -> NotOpened {
     match e.kind() {
         ErrorKind::NotFound | ErrorKind::NotADirectory => NotOpened::NotThere,
-        // What a thread gets that never fetches: see `mac::only_reads`.
+        // What a thread gets that never fetches: see `system::only_reads`.
         ErrorKind::Deadlock => NotOpened::OnlyOnline,
         _ => NotOpened::Failed(e),
     }

@@ -1,8 +1,8 @@
 //! Writes what the muted device would have been given to a file, for a test to look at. The audio thread only copies it:
-//! see `Hands::keep` in `mac`. Here a thread of its own takes it from there, so a slow disk holds up nobody.
+//! see `Hands::keep` in `speakers`. Here a thread of its own takes it from there, so a slow disk holds up nobody.
 use crate::RATE;
-use mac::{Kept, Progress};
 use sound_files::NewWav;
+use speakers::{Kept, Progress};
 use std::path::{Path, PathBuf};
 use std::thread::{Builder, JoinHandle, sleep};
 use std::time::{Duration, SystemTime};

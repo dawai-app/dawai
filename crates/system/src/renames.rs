@@ -52,7 +52,7 @@ fn at_once(from: &Path, to: &Path) -> io::Result<()> {
 
 #[test]
 fn nothing_is_ever_replaced() {
-    let place = std::env::temp_dir().join(format!("mac-renames-{}", std::process::id()));
+    let place = std::env::temp_dir().join(format!("system-renames-{}", std::process::id()));
     let at = |name: &str| place.join(name);
     for folder in ["Rain", "Empty", "Full"] {
         fs::create_dir_all(at(folder)).unwrap();

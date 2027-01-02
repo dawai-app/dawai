@@ -91,7 +91,7 @@ impl Hears {
 
 impl KeepsUp for Hears {
     fn where_is(&self, file: &File) -> io::Result<PathBuf> {
-        mac::where_is(file)
+        system::where_is(file)
     }
 
     fn has_moved(&self, from: &Path, to: &Path) {

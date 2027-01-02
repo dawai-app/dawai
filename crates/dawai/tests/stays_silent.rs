@@ -10,16 +10,16 @@ use dawai::recordings::{Reader, find_in};
 use dawai::songs::{self, Asked, Found};
 use dawai::{FIRST, Moves, OpenSong, Owner, Shelf, folder};
 use link::Door;
-use mac::{Out, Speakers};
 use place::Place;
 use serde_json::{Value, json};
 use song::{By, Id, Kind, Step, Who};
+use speakers::{Out, Speakers};
 use stage::Ask;
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 use window::Window;
 
-#[path = "../../mac/tests/common/mod.rs"]
+#[path = "../../speakers/tests/common/mod.rs"]
 mod common;
 #[path = "common/mod.rs"]
 mod place;

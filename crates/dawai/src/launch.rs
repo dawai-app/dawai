@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::{ports, songs};
 use link::Door;
-use mac::Out;
+use speakers::Out;
 
 const HOW: &str = "Start it with: dawai --stepped --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. It starts 24 dB quieter than the song, and Volume in the window turns it up. Only the owner's own app says --aloud, never a test. For tests there's also --test-song <number> and not --songs, and --time-for-sound <part>, from 0 to 1: then it warns that the Mac can't keep up as if only that part of the time were there.";
 const HOW_TO_RENDER: &str = "Write: dawai render --first-song --to <file.wav>. For a small song for tests, put --test-song <number> in place of --first-song.";

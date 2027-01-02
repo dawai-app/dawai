@@ -18,11 +18,11 @@ use crate::{Exports, MOST, Render, Renders, What, You};
 use engine::{CableId, NodeId, Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
 use link::{Once, Saving, Silent, Someone, ToMeasure, TryNote};
-use mac::{Speakers, State};
 use measure::LatelyMeter;
 use song::saving::{Beside, BesideLine, Did, Note, Opened, Samples, Saver, Trouble};
 use song::{By, Fact, Id, Kind, People, Records, Refusal, Song, Step, Value, Who};
 use sound_files::NewWav;
+use speakers::{Speakers, State};
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press,
     RecordingOver, Refused, Stage, StoppedAgents, Told, Turn, When,
@@ -387,10 +387,10 @@ enum PlayedBy {
     /// Whoever calls [`OpenSong::go_on`], and how many samples they've been given.
     Steps(Box<Player>, i64),
     /// The sound device.
-    Device(mac::Heard),
+    Device(speakers::Heard),
 }
 
-/// A player that was let go. The sound device does the same with one of its own: see [`mac::Hands::let_go`].
+/// A player that was let go. The sound device does the same with one of its own: see [`speakers::Hands::let_go`].
 struct Leaves {
     player: Box<Player>,
     /// How many samples of it are still heard.
@@ -2694,7 +2694,7 @@ impl OpenSong {
     }
 
     /// Cuts what plays from any thread, also while this one is busy or hangs. Nothing without a sound device.
-    pub(crate) fn cut_from_anywhere(&self) -> Option<mac::Cut> {
+    pub(crate) fn cut_from_anywhere(&self) -> Option<speakers::Cut> {
         match &self.moves {
             Moves::Speakers(speakers) => Some(speakers.cut()),
             _ => None,
@@ -2824,7 +2824,7 @@ impl OpenSong {
         let numbers = speakers.map(Speakers::numbers);
         // Those that came with nothing to hear don't matter to anyone.
         let part =
-            |longest: mac::Longest| longest.took.as_secs_f64() / longest.allowed.as_secs_f64();
+            |longest: speakers::Longest| longest.took.as_secs_f64() / longest.allowed.as_secs_f64();
         Health {
             is_saved: self.is_saved(),
             saving: self.saving(),

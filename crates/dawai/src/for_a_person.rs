@@ -64,7 +64,7 @@ pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
     let _ = thread.spawn(move || {
         if is_about_folders(&asked.wants) {
             // Songs are looked at for iCloud before they're opened. This is for what goes online after that.
-            let _ = mac::only_reads();
+            let _ = system::only_reads();
         }
         let back = person.back.clone();
         let went = match (begun, &asked.wants) {
@@ -345,7 +345,7 @@ fn shows(person: &Person<impl Fn() -> bool + Send + Clone + 'static>, number: u6
         if !(person.is_wanted)() {
             return Err("That took too long.".into());
         }
-        mac::show_in_finder(file).map_err(|why| {
+        system::show_in_finder(file).map_err(|why| {
             // Where a picked folder is isn't said, and the Mac's own words can have it.
             if let Some(folder) = export.picked() {
                 say("Finder couldn't show an export in a folder that was picked.");

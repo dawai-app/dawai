@@ -1,5 +1,5 @@
 //! Somebody moves or renames the open song's folder in Finder. On a Mac the answer where it is comes from macOS, and on Linux from
-//! what stands in for it: see `mac::where_is`.
+//! what stands in for it: see `system::where_is`.
 use super::agent::{Agent, opens};
 use super::common::{Dawai, Place};
 use super::picks::{comes, goes, new, open, writes};

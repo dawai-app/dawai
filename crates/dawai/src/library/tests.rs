@@ -393,7 +393,7 @@ pub struct Try {
 
 impl Try {
     pub fn new() -> Try {
-        Try::with(mac::only_reads)
+        Try::with(system::only_reads)
     }
 
     fn with(sets: fn() -> Result<OnlyReads, Refused>) -> Try {

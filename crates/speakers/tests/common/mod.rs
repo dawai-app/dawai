@@ -2,7 +2,7 @@
 #![allow(dead_code)] // each test program uses some of this
 use engine::*;
 use kit::describe::find;
-use mac::*;
+use speakers::*;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;

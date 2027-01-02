@@ -88,7 +88,7 @@ pub struct Owner {
     /// The song is kept in a folder, so there's something to lose.
     is_kept: Arc<AtomicBool>,
     /// Once there's a song. Nothing if it has no sound device.
-    cut: Arc<OnceLock<Option<mac::Cut>>>,
+    cut: Arc<OnceLock<Option<speakers::Cut>>>,
 }
 
 impl Owner {
@@ -154,7 +154,7 @@ impl Owner {
         self.bell.clone()
     }
 
-    fn cut(&self) -> Option<&mac::Cut> {
+    fn cut(&self) -> Option<&speakers::Cut> {
         self.cut.get()?.as_ref()
     }
 

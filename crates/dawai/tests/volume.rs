@@ -1,9 +1,9 @@
 //! Volume, from a window's request to what the device is given, with the real song and a pretend device.
 use common::Pretend;
 use dawai::{Moves, OpenSong, Owner, test_song};
-use mac::{Out, Speakers};
 use serde_json::{Value, json};
 use song::{By, Id, Step, Who};
+use speakers::{Out, Speakers};
 use stage::Ask;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -11,7 +11,7 @@ use std::time::Duration;
 use time::Ticks;
 use window::Window;
 
-#[path = "../../mac/tests/common/mod.rs"]
+#[path = "../../speakers/tests/common/mod.rs"]
 mod common;
 #[path = "common/echo.rs"]
 mod echo;

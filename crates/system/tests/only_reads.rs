@@ -22,7 +22,7 @@ fn only_the_thread_that_asks_only_reads() {
     let (tell, told) = channel();
     let (go, wait) = channel::<()>();
     let reads = thread::spawn(move || {
-        let took = mac::only_reads().map(drop);
+        let took = system::only_reads().map(drop);
         tell.send((took, set())).expect("someone waits");
         // It's still there while the others are looked at.
         let _ = wait.recv();

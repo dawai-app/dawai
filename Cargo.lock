@@ -140,7 +140,6 @@ dependencies = [
  "engine",
  "kit",
  "link",
- "mac",
  "measure",
  "nodes",
  "players",
@@ -148,7 +147,9 @@ dependencies = [
  "signal-hook",
  "song",
  "sound-files",
+ "speakers",
  "stage",
+ "system",
  "time",
  "tools",
  "translator",
@@ -350,22 +351,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "mac"
-version = "0.0.0"
-dependencies = [
- "coreaudio-rs",
- "engine",
- "kit",
- "libc",
- "nodes",
- "objc2",
- "objc2-core-audio",
- "objc2-foundation",
- "rtrb",
- "time",
-]
 
 [[package]]
 name = "measure"
@@ -733,6 +718,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "speakers"
+version = "0.0.0"
+dependencies = [
+ "coreaudio-rs",
+ "engine",
+ "kit",
+ "nodes",
+ "objc2-core-audio",
+ "rtrb",
+ "time",
+]
+
+[[package]]
 name = "stage"
 version = "0.0.0"
 dependencies = [
@@ -895,6 +893,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "system"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "objc2",
+ "objc2-foundation",
 ]
 
 [[package]]

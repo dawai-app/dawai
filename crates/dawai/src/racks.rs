@@ -194,7 +194,7 @@ impl Racks {
         folder: &Folder,
         is_read: impl FnOnce() + Send + 'static,
     ) -> Result<Racks, String> {
-        let racks = Racks::new(folder, mac::free_on_disk);
+        let racks = Racks::new(folder, system::free_on_disk);
         let reads = racks.clone();
         let thread = thread::Builder::new().name("racks".into());
         // If it can't, the list says so, and whoever saves one tries again.

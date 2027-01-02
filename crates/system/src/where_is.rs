@@ -32,7 +32,7 @@ pub fn where_is(file: &File) -> io::Result<PathBuf> {
 #[test]
 fn a_file_is_found_where_it_is_now_and_a_deleted_one_where_it_was() {
     use std::fs;
-    let place = std::env::temp_dir().join(format!("mac-where-is-{}", std::process::id()));
+    let place = std::env::temp_dir().join(format!("system-where-is-{}", std::process::id()));
     fs::create_dir_all(place.join("Rain")).unwrap();
     // The system's own folder for such things can be behind a link.
     let place = fs::canonicalize(place).unwrap();

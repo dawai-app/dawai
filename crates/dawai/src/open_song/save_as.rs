@@ -169,7 +169,7 @@ pub(crate) fn saves_as(
     let gone = |why: String| No::Cant(why.into());
     let another = || No::from(Refusal::new("Another song was opened meanwhile", ""));
     // Copying is long work that nobody hears. The step isn't done here, but on the thread that saves.
-    let _ = mac::gives_way(); // if it's refused it only gives way less
+    let _ = system::gives_way(); // if it's refused it only gives way less
     // Before any disk is asked.
     check_new_name(&saving.name, [])?;
     let begins = saving.clone();

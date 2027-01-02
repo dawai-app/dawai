@@ -66,7 +66,7 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 - **A disk that hangs:** nobody waits for the reading thread, not the song, the window, saving or quitting. After 10 seconds without a sign the row says "This disk isn't answering", and another thread takes the other folders. The stuck one isn't tried again until it comes back, nor is any file in it opened, and there are four at most. While all four are stuck, other folders wait too, and say so.
 - **Unplugged or gone:** "This folder isn't there now." It stays in the list, and works again once it's back.
 - **New files, the choice:** looking again when it's opened (pick), or having macOS tell us (FSEvents). Apple calls that list [advisory](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html), so we'd need to look again anyway. The pick costs this: a file added while the folder is open shows only after "Look again".
-- **While music plays:** the thread gives way, by `mac::gives_way`, and does nothing on the song's or the sound's thread but hand over finished pieces. I expect no dropouts. It's measured on GitHub's Mac, as far as that goes without a sound device.
+- **While music plays:** the thread gives way, by `system::gives_way`, and does nothing on the song's or the sound's thread but hand over finished pieces. I expect no dropouts. It's measured on GitHub's Mac, as far as that goes without a sound device.
 
 ## 7. Hearing and using a file (C-B2, C-B3)
 
@@ -82,7 +82,7 @@ Each needs the chief architect's yes. The last needs a designer's too.
 
 | | What | Files |
 |---|---|---|
-| **C-B1a** | Reading a folder: the module, the limits, never fetching, a disk that hangs (#1807). Opus | new `crates/dawai/src/library.rs`, `crates/song/src/folders.rs`, new `crates/mac/src/only_reads.rs` |
+| **C-B1a** | Reading a folder: the module, the limits, never fetching, a disk that hangs (#1807). Opus | new `crates/dawai/src/library.rs`, `crates/song/src/folders.rs`, new `crates/system/src/only_reads.rs` |
 | **C-B1b** | Picking: the dialog, `/pick`, `app_secret`. A reason for iCloud's question, which `build.ts` lacks (`NSFileProviderDomainUsageDescription`). Opus | `app/shell/main.ts`, `program.ts`, `build.ts`, `crates/dawai/src/main.rs`, `crates/link/src/windows.rs` |
 | **C-B1c** | The list, the search and their messages: `folders.json`, numbers, lengths. Opus | `crates/dawai/src/library.rs`, `crates/link/src/`, `app/link/messages.ts` |
 | **B4** | The rows and the search in the browser, with every sentence above. Sonnet | `app/views/sounds.tsx` |

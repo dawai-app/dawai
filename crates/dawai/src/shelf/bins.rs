@@ -6,16 +6,16 @@ use super::{There, is_nowhere, lock, not_there};
 use crate::bring_in::reason;
 use crate::follows::which;
 use crate::songs::{Then, folder_name, is_partly_online, only_online};
-use mac::NotBinned;
 use song::folders;
 use song::saving;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use system::NotBinned;
 use tools::{Because, Cant, No};
 
 impl There {
-    /// Has `goes` put the closed song with this number in the Bin: [`mac::move_to_bin`], or what stands in for it in a test. If it's
+    /// Has `goes` put the closed song with this number in the Bin: [`system::move_to_bin`], or what stands in for it in a test. If it's
     /// refused, the song is where it was. It takes as long as its disk does.
     pub(crate) fn bins(
         &self,
@@ -85,7 +85,7 @@ impl There {
         Ok(())
     }
 
-    /// Has `shows` show the song with this number in Finder: [`mac::show_in_finder`], or what stands in for it in a test. The open one
+    /// Has `shows` show the song with this number in Finder: [`system::show_in_finder`], or what stands in for it in a test. The open one
     /// too. Nothing is opened or changed, and what's damaged or only online is shown as well.
     pub(crate) fn shows(
         &self,

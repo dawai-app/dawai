@@ -50,11 +50,11 @@ use dawai::{
     test_song,
 };
 use link::{App, Beside, CantPick, Door, PickFor};
-use mac::Out;
 use serde_json::{Value, json};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use song::Song;
+use speakers::Out;
 
 /// With this one word, the program only runs players' code for a dawai that's already going. See `players`.
 const RUNS_PLAYERS: &str = "run-players";
@@ -186,7 +186,7 @@ fn run() -> Result<(), Ended> {
         let _ = to_tell.recv().map(|owner| owner.ask(|_| ()));
     })?;
     // A quarter of the Mac's memory is for recordings. If nobody can tell how much that is, it's as if there were 8 GB.
-    let most = mac::memory().unwrap_or(8 << 30) / 4;
+    let most = system::memory().unwrap_or(8 << 30) / 4;
     let memory = Memory::new(most);
     let mut ready = json!({"ready": true, "window_port": ports::number(&window)?});
     // For a window that finds it still running, so that quitting stops this one: see plan/core.md.
@@ -319,7 +319,8 @@ fn run() -> Result<(), Ended> {
 /// The Mac's sound device, open on silence. If that doesn't work, dawai runs without one, and says why on the error stream.
 #[cfg(target_os = "macos")]
 fn speakers(out: Out) -> Moves {
-    let speakers = mac::CoreAudio::new().and_then(|devices| mac::Speakers::open(devices, out));
+    let speakers =
+        speakers::CoreAudio::new().and_then(|devices| speakers::Speakers::open(devices, out));
     match speakers {
         Ok(speakers) => Moves::Speakers(speakers),
         Err(why) => {

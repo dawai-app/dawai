@@ -4,4 +4,4 @@ if [ "$(uname -s)" != Darwin ]; then
   echo "Left out: this isn't a Mac."
   exit 0
 fi
-exec cargo run --quiet --locked --release -p mac --example speakers -- 20
+exec cargo run --quiet --locked --release -p speakers --example speakers -- 20

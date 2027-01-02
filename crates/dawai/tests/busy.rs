@@ -2,9 +2,9 @@
 use common::Place;
 use dawai::{Moves, OpenSong, Owner, test_song};
 use device::Pretend;
-use mac::{Out, Speakers};
 use serde_json::{Value, json};
 use song::{By, Id, Step, Who};
+use speakers::{Out, Speakers};
 use std::net::{Ipv4Addr, TcpListener};
 use std::time::{Duration, Instant};
 use window::Window;
@@ -13,7 +13,7 @@ use window::Window;
 mod agent;
 #[path = "common/mod.rs"]
 mod common;
-#[path = "../../mac/tests/common/mod.rs"]
+#[path = "../../speakers/tests/common/mod.rs"]
 mod device;
 #[path = "../../link/tests/common/window.rs"]
 mod window;

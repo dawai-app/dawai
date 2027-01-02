@@ -38,5 +38,5 @@
 - **A test that plays past the last clip** sets the song's `end` far ahead, or the song stops there.
 - **Comparing loudness:** two sources on a track differ up to 0.7 LU by how their waves meet, so set one to -60 dB first. A Notes box has no level: turn down the source in it. One that's off until an envelope lifts it can't be turned down evenly, so compare peaks too.
 - **Comparing a stepped dawai's sound slice by slice:** cut at `round(i * length / n)`, or the drift looks like a difference.
-- **A test that drops `Speakers`** waits half a second if nobody asks the pretend device any more: `std::mem::forget` it, as in `tests/busy.rs`. `World.hangs` in `crates/mac/tests/common` makes a device slow to open.
+- **A test that drops `Speakers`** waits half a second if nobody asks the pretend device any more: `std::mem::forget` it, as in `tests/busy.rs`. `World.hangs` in `crates/speakers/tests/common` makes a device slow to open.
 - **A disk that's really full,** on GitHub: `sudo mount -t tmpfs -o size=4m,mode=777 tmpfs /tmp/small`, with `--data` and the song in there, filled with `dd`.

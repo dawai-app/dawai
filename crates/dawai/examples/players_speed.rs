@@ -5,15 +5,15 @@
 //! `cargo run --release -p dawai --example players_speed`, and `-- "the shortest loop"` for only the cases with that in their name.
 use common::Pretend;
 use dawai::{Moves, OpenSong};
-use mac::{Out, Speakers};
 use players::{Gave, Helper, Moves as Sets, Note, Point, Setting, Then, To};
 use song::{By, Id, Kind, Song, Step, Value, Who};
+use speakers::{Out, Speakers};
 use stage::{Act, Ask, LoopPlays, PlayerIs, Stage, When};
 use std::thread;
 use std::time::{Duration, Instant};
 use time::Ticks;
 
-#[path = "../../mac/tests/common/mod.rs"]
+#[path = "../../speakers/tests/common/mod.rs"]
 mod common;
 
 const RUNS_PLAYERS: &str = "run-players";

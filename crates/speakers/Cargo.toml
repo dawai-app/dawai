@@ -1,19 +1,16 @@
 [package]
-name = "mac"
+name = "speakers"
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
 engine = { path = "../engine" }
 kit = { path = "../kit" }
-libc = "0.2"
 rtrb = "0.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 coreaudio-rs = "0.14.2"
-objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
 objc2-core-audio = { version = "0.3.2", default-features = false, features = ["std", "AudioHardware", "AudioHardwareDeprecated"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
 
 [dev-dependencies]
 nodes = { path = "../nodes" }

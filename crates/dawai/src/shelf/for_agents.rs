@@ -493,7 +493,7 @@ fn asks_a_disk<T: Send + 'static>(
     let thread = thread::Builder::new().name("looks in a folder".into());
     let begun = thread.spawn(move || {
         // So that nothing that's only online is fetched.
-        let _ = mac::only_reads();
+        let _ = system::only_reads();
         let said = asks();
         lock(&LOOKS).remove(&at);
         let _ = tell.send(said);

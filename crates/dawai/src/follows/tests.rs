@@ -338,7 +338,7 @@ fn a_closed_song_that_gets_another_name_has_one_name_wherever_it_stops() {
             let goes = || {
                 saving::rename_folder(&at, &to, |at, to| {
                     assert!(stops_at != "before", "it stops here, for a test");
-                    mac::rename_onto_nothing(at, to)?;
+                    system::rename_onto_nothing(at, to)?;
                     assert!(stops_at != "after", "it stops here, for a test");
                     Ok(())
                 })
@@ -384,7 +384,7 @@ fn a_song_that_cant_get_another_name_stays_as_it_was() {
         let mut is_tried = false;
         let went = saving::rename_folder(&rain, &snow, |at, to| {
             is_tried = true;
-            mac::rename_onto_nothing(at, to)
+            system::rename_onto_nothing(at, to)
         });
         let kind = went.unwrap_err().kind();
         assert_eq!(kind == ErrorKind::ResourceBusy, what == "is open");

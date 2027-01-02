@@ -1,9 +1,9 @@
 //! Only the thread that asks for it gives way. This needs a real Mac or Linux, and makes no sound.
 #![cfg(any(target_os = "macos", target_os = "linux"))]
 
-use mac::gives_way;
 use std::sync::mpsc::channel;
 use std::thread;
+use system::gives_way;
 
 #[cfg(target_os = "macos")]
 type Class = u32;

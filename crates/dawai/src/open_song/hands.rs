@@ -2,8 +2,8 @@
 //! the stage's to know. Here is which drag it is, and the quick way to the player.
 use super::{Moves, OpenSong};
 use kit::describe::find;
-use mac::State;
 use song::{Fact, Hold, Id, Kind, Records, Setting, Step, Value, Who};
+use speakers::State;
 use stage::{Ask, Asked, Landed, Refused};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use translator::{node_id, number};

@@ -210,7 +210,7 @@ impl Browser {
             "bins a song",
             "Open another one first",
             then,
-            move |there| there.bins(song, mac::move_to_bin),
+            move |there| there.bins(song, system::move_to_bin),
         );
     }
 
@@ -219,7 +219,7 @@ impl Browser {
         // It's never refused for being the open one.
         self.does("shows a song", "Try again", then, move |there| {
             there.shows(song, |at| match asked.elapsed() < SHOWS_WITHIN {
-                true => mac::show_in_finder(at),
+                true => system::show_in_finder(at),
                 false => Err("the disk took too long".into()),
             })
         });
@@ -246,7 +246,7 @@ impl Browser {
         // Without a thread `then` is let go, and answers by itself.
         let _ = thread.spawn(move || {
             // So that nothing that's only online is fetched.
-            let _ = mac::only_reads();
+            let _ = system::only_reads();
             let there = back.ask(|open| open.there()).and_then(|there| there);
             let went = match there {
                 Ok(there) => does(there),

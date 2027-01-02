@@ -30,7 +30,7 @@ pub fn clones(_from: &Path, _to: &Path) -> io::Result<bool> {
 #[test]
 fn a_clone_is_the_same_and_replaces_nothing() {
     use std::fs;
-    let place = std::env::temp_dir().join(format!("mac-clones-{}", std::process::id()));
+    let place = std::env::temp_dir().join(format!("system-clones-{}", std::process::id()));
     fs::create_dir_all(&place).unwrap();
     let [rain, snow] = ["rain", "snow"].map(|name| place.join(name));
     fs::write(&rain, "rain").unwrap();

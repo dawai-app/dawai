@@ -361,7 +361,7 @@ fn another_song_in_its_place_is_left_alone() {
     super::is_same(&other.song, &open(&folder, all_nodes()).unwrap().song);
 }
 
-/// What macOS says of where an open song is. It's in the test's hands: `mac` has tests for what it really says.
+/// What macOS says of where an open song is. It's in the test's hands: `system` has tests for what it really says.
 #[derive(Clone, Default)]
 struct Finder {
     says: Arc<Mutex<PathBuf>>,

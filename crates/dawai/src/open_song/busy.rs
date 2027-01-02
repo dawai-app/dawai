@@ -2,8 +2,8 @@
 //! or stopped for it. The numbers are the chief architect's (#191), and are in plan/core.md.
 use super::{Moves, OpenSong, song_id};
 use link::{Busy, HowBusy};
-use mac::Numbers;
 use song::Id;
+use speakers::Numbers;
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -178,7 +178,7 @@ impl OpenSong {
         self.stage.song().records().get(track).is_some()
     }
 
-    /// For trying the warning: see [`mac::Counts::warns_as_if`].
+    /// For trying the warning: see [`speakers::Counts::warns_as_if`].
     pub fn warns_as_if(&mut self, part: f64) {
         if let Moves::Speakers(speakers) = &self.moves {
             speakers.warns_as_if(part);

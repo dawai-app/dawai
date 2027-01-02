@@ -728,7 +728,7 @@ impl Renders {
         let left = Arc::new(Left::default());
         let counts = left.clone();
         let work = move || {
-            let _ = mac::gives_way(); // if it's refused it only gives way less
+            let _ = system::gives_way(); // if it's refused it only gives way less
             for job in asked {
                 // A fault in one is told to whoever asked for it, by nothing coming, and the next one goes on.
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));

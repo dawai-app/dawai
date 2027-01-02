@@ -2,17 +2,17 @@
 //! at the same moments, and what its device was given has to be in that file.
 use common::Pretend;
 use dawai::{Moves, OpenSong, launch, outside, test_song};
-use mac::{Out, Speakers};
 use serde_json::{Value, json};
 use song::{By, Kind, Step, Who};
 use sound_files::SoundFile;
+use speakers::{Out, Speakers};
 use stage::Ask;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::Ticks;
 
-#[path = "../../mac/tests/common/mod.rs"]
+#[path = "../../speakers/tests/common/mod.rs"]
 mod common;
 
 const RATE: u32 = 48_000;

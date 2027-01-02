@@ -60,7 +60,10 @@ impl Passing {
         // For this one and the copy in the song. Both folders are asked for room for both, because on a Mac two volumes can
         // share one disk.
         let both = bytes.saturating_mul(2);
-        let free = [mac::free_on_disk(&self.folder), self.fresh.free_on_disk()];
+        let free = [
+            system::free_on_disk(&self.folder),
+            self.fresh.free_on_disk(),
+        ];
         if free.into_iter().any(|free| fills_the_disk(both, free)) {
             let why = "the disk would be almost full";
             return Err(NotImported::NotCopied(why.into()));

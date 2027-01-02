@@ -1,6 +1,6 @@
 //! Plays a short song round and round through the Mac's sound device, stops by itself, and says how it went.
 //!
-//!     cargo run --release -p mac --example speakers -- 20
+//!     cargo run --release -p speakers --example speakers -- 20
 //!
 //! That's 20 seconds, **muted**: the device gets silence, and what's measured is the song before that. Anywhere but on
 //! a Mac it plays on a pretend device. Ctrl-C stops it early.
@@ -16,8 +16,8 @@
 #![allow(clippy::needless_range_loop)] // as nodes are written
 use engine::*;
 use kit::describe::find;
-use mac::*;
 use nodes as _;
+use speakers::*;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use time::*;

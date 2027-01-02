@@ -172,7 +172,7 @@ impl Follows {
     ) -> Result<(), Stays> {
         let went = moves(&self.last, at, to, &mut step, |step| {
             saving::move_folder(at, to, name, |at, to| {
-                mac::rename_onto_nothing(at, to)?;
+                system::rename_onto_nothing(at, to)?;
                 step("agrees");
                 Ok(())
             })

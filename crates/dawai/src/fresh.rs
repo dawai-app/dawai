@@ -114,7 +114,7 @@ impl Fresh {
 
     /// How many bytes the disk with the song on it can still take, if that can be found out.
     pub fn free_on_disk(&self) -> Option<u64> {
-        mac::free_on_disk(&self.samples.song_folder())
+        system::free_on_disk(&self.samples.song_folder())
     }
 
     /// Whether there's room for so many samples now.

@@ -3,14 +3,14 @@ use common::Pretend;
 use dawai::songs::{self, Asked};
 use dawai::{FIRST, Moves, OpenSong, Owner, first_song, test_song};
 use link::{Dawai, Silent, TryNote};
-use mac::{Out, Speakers, State};
 use serde_json::json;
 use song::{By, Id, Kind, Part, Song, Step, Who};
+use speakers::{Out, Speakers, State};
 use stage::{Act, Ask, Loops, When};
 use std::time::{Duration, Instant};
 use time::Ticks;
 
-#[path = "../../mac/tests/common/mod.rs"]
+#[path = "../../speakers/tests/common/mod.rs"]
 mod common;
 #[path = "common/echo.rs"]
 mod echo;
