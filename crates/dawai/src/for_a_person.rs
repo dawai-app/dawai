@@ -71,7 +71,8 @@ pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
             (Some(does), _) => Some(does()),
             (None, OfSongs::SaveAs { name, at }) => {
                 let (far, tells) = (asked.is_at(), back.clone());
-                let saving = SavingAs::new(name, move |done| tells.tells_far(far(done)));
+                let saving =
+                    SavingAs::new(name, &person.who, move |done| tells.tells_far(far(done)));
                 let went = saves_as(&back, person.run, Arc::new(saving), |there, browser| {
                     there.saves_as_in(name, *at, browser)
                 });

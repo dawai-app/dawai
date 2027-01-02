@@ -290,12 +290,17 @@ pub trait Dawai {
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
-    /// Hands over this agent's private tries on this song. They're gone when it's closed.
+    /// Hands over this agent's private tries on this song. They wait with it while another one is open, and are gone when dawai
+    /// closes.
     fn take_tries(&mut self, _who: &Who) -> Tries {
         Tries::default()
     }
     /// And back, once a tool is done with them.
     fn keep_tries(&mut self, _who: &Who, _tries: Tries) {}
+    /// The names of those that couldn't be given back, because an older copy of the song was put in its place. Only once.
+    fn lost_tries(&mut self, _who: &Who) -> Vec<String> {
+        vec![]
+    }
     /// Another number for each song that's opened in place of the one before. What a call began in one song never goes on in
     /// the next.
     fn run(&self) -> u64 {
@@ -332,7 +337,7 @@ pub trait Dawai {
         Err("this dawai has only this song".into())
     }
     /// The same for the agent that's called `_name`: it also hears of songs in folders, and can rename one.
-    fn songs_for_agents(&self, _name: &str) -> Result<Box<dyn Songs>, String> {
+    fn songs_for_agents(&self, _by: &Who, _name: &str) -> Result<Box<dyn Songs>, String> {
         self.songs()
     }
     /// Whether everything that was done to the song is on the disk. It doesn't wait.

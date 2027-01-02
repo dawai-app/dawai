@@ -20,7 +20,7 @@ pub(crate) use known_as::missing_lines;
 use known_as::named;
 pub use known_as::{KnownAs, Listed, Missing, as_listed};
 pub use no::{Because, Cant, No};
-pub(crate) use no::{a_sentence, capital, listed};
+pub(crate) use no::{a_sentence, listed};
 
 /// The most characters in a song's name, and the most bytes. A Mac takes 255 bytes for a file, and this gets an ending.
 pub(crate) const LONGEST: usize = 80;
@@ -99,8 +99,8 @@ pub trait Asks {
     fn goes_on(&self) -> Result<(), Refusal>;
     /// When they have to have their answer.
     fn until(&self) -> Instant;
-    /// Whether they may have another song opened now. It's asked first, and again in the turn that does it. Gives who else is
-    /// here.
+    /// Whether they may have another song opened now. It's asked once it's clear which one, and again in the turn that does it. Gives
+    /// who else is here, who are told.
     fn may(call: &Call) -> Result<Vec<String>, Refusal>;
     /// The songs there are for them. An error says why this one is the only one.
     fn songs(call: &Call) -> Result<Box<dyn Songs>, String> {
@@ -220,12 +220,8 @@ pub(crate) fn rename_song<A: Asks>(asks: &A, name: &str, to: &str) -> Result<(St
 /// Has another song open in place of this one, and comes back once the one before is closed. `name`: of the one to open, or of
 /// the new one. After a refusal the song that was open still is.
 pub fn open_another<A: Asks>(asks: &A, which: Which, name: &str) -> Result<Went, No> {
-    // First whether it may be done at all, so that nothing is made for nothing.
     let (may, gives): (May, Gives) = (A::may, A::songs);
-    let songs = asks.turn(move |call| {
-        may(call)?;
-        gives(call).map_err(cant)
-    })??;
+    let songs = asks.turn(move |call| gives(call))?.map_err(cant)?;
     if which != Which::Open {
         // Before the disk is asked which others there are.
         songs.may_be_called(name)?;
@@ -252,8 +248,10 @@ pub fn open_another<A: Asks>(asks: &A, which: Which, name: &str) -> Result<Went,
         let others = others.into_iter().map(|one| one.name.clone());
         Ok((before, one.name.clone(), others.collect(), one.at.clone()))
     };
-    // A wrong name is refused before anything is waited for.
+    // First what's wrong with the name: nobody is asked about a song that isn't there. Then whether it may be opened now, before
+    // anything is waited for or made.
     looks()?;
+    asks.turn(move |call| may(call).map(drop))??;
     until_saved(asks)?;
     // The one before this may only have closed now, and then its folder got its name.
     let (before, now, also, at) = looks()?;
@@ -276,8 +274,8 @@ pub fn open_this<A: Asks>(
     gets: impl FnOnce() -> Result<Other, No>,
 ) -> Result<Went, No> {
     let may: May = A::may;
-    asks.turn(move |call| may(call).map(drop))??;
     looks()?;
+    asks.turn(move |call| may(call).map(drop))??;
     until_saved(asks)?;
     puts_in_place(asks, which, name, before.into(), gets()?)
 }
@@ -293,17 +291,10 @@ pub(crate) struct WentAs {
     pub left_out: Vec<String>,
 }
 
-/// "Save as", which works in every state that the song can be in. `may`: whether whoever asks may do that now.
-pub(crate) fn save_as<A: Asks>(
-    asks: &A,
-    name: &str,
-    may: fn(&Call) -> Result<(), Refusal>,
-) -> Result<WentAs, No> {
+/// "Save as", which works in every state that the song can be in, and whoever is here: they all go on in it.
+pub(crate) fn save_as<A: Asks>(asks: &A, name: &str) -> Result<WentAs, No> {
     let gives: Gives = A::songs;
-    let songs = asks.turn(move |call| {
-        may(call)?;
-        gives(call).map_err(cant)
-    })??;
+    let songs = asks.turn(move |call| gives(call))?.map_err(cant)?;
     songs.may_be_called(name)?;
     let all = songs.all().map_err(cant)?;
     let before = all.iter().find(|one| one.is_open);

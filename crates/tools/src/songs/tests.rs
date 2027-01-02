@@ -122,7 +122,7 @@ fn whats_missing_is_told_and_what_the_person_can_do() {
     };
     let few = [missing("Music", NotRead), missing("Tape", NotAnswering)];
     let no = No::NoSong("Rain".into(), few.into()).for_agents();
-    let said = "There's no song called \"Rain\". \"Music\" isn't read yet, so songs in it may be missing. Only the person \
+    let said = "There's no song called \"Rain\". The folder \"Music\" isn't read yet, so songs in it may be missing. Only the person \
                 can have it read: by opening it under Folders in the browser of dawai's window. Songs in \"Tape\" may be \
                 missing: its disk isn't answering. {\"do\": \"list\"} has the names of all others.";
     assert_eq!(no.to_string(), said);

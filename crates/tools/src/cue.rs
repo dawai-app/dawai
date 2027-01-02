@@ -566,8 +566,10 @@ pub fn news(call: &mut Call) -> String {
     let mut says = vec![];
     let tried = call.dawai.tried(call.by);
     let ended = call.dawai.came_to_its_end(call.by);
+    let lost = call.dawai.lost_tries(call.by);
     let stage = call.dawai.stage();
     says.extend(ended.map(|at| came_to_its_end(stage, at)));
+    says.extend(crate::edit::private::lost(&lost));
     says.extend(tried.iter().flat_map(|one| restarting::told(stage, one)));
     let those = |why: Told| -> Vec<u64> {
         let its = all.iter().filter(|(_, what)| *what == why);

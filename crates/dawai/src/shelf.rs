@@ -489,6 +489,11 @@ impl There {
         songs.ok_or_else(|| NO_FOLDER.into())
     }
 
+    /// The place of the song that was open when this was asked for.
+    pub(crate) fn open_place(&self) -> usize {
+        self.open
+    }
+
     /// What the open song calls itself.
     pub(crate) fn open_name(&self) -> &str {
         &self.name

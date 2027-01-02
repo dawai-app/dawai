@@ -20,7 +20,7 @@ fn named(name: &str) -> Value {
 
 /// Another song, whoever else is here. The agent has seen it after this.
 fn goes(agent: &Agent, what: &str, name: &str) -> String {
-    let said = agent.does("project", json!({"do": what, "name": name, "anyway": true}));
+    let said = agent.does("project", json!({"do": what, "name": name}));
     agent.does("look", json!({}));
     said
 }

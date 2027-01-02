@@ -17,6 +17,7 @@ use crate::owner::Back;
 use crate::picked;
 use crate::songs::ENDS;
 use link::CantPick;
+use song::Who;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
@@ -49,6 +50,7 @@ static LOOKS: Mutex<BTreeMap<PathBuf, Instant>> = Mutex::new(BTreeMap::new());
 pub(crate) struct ForAgents {
     there: There,
     browser: Option<Arc<Browser>>,
+    by: Who,
     /// What the agent is called.
     name: String,
     /// The way to the song's thread, and which song this is about, of those since dawai started.
@@ -98,12 +100,13 @@ impl ForAgents {
     pub(crate) fn new(
         there: There,
         browser: Option<Arc<Browser>>,
-        name: &str,
+        (by, name): (&Who, &str),
         back: (Back, u64),
     ) -> ForAgents {
         ForAgents {
             there,
             browser,
+            by: by.clone(),
             name: name.into(),
             back,
         }
@@ -333,7 +336,7 @@ impl ForAgents {
         let wrong = match not_read {
             0 => format!("dawai knows no folder called {asked:?} that has a song right in it"),
             _ => format!(
-                "{asked:?} isn't read, and only the person can have it read: under Folders in the browser of dawai's window"
+                "The folder {asked:?} isn't read yet, and only the person can have it read: by opening it under Folders in the browser of dawai's window"
             ),
         };
         Err(No::Theirs(Refusal::new(
@@ -417,7 +420,7 @@ impl Songs for ForAgents {
         }
         let to = self.there.place(&real, song);
         let to = to.map_err(|why| No::Cant(why.into()))?;
-        let saving = Arc::new(SavingAs::new(song, |_| {}));
+        let saving = Arc::new(SavingAs::new(song, &self.by, |_| {}));
         let (back, run) = &self.back;
         let went = thread::scope(|scope| {
             let does = saving.clone();
