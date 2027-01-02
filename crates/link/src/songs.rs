@@ -3,6 +3,7 @@
 //! it's only read, and nobody waits for more than one thing at a time.
 use crate::Address;
 use crate::racks::{OfRacks, RackSaved};
+use crate::versions::OfVersions;
 use serde_json::{Map, Value as Json};
 use song::{Id, Kind};
 use std::sync::{Arc, Weak};
@@ -43,6 +44,8 @@ pub enum OfSongs {
     YourName(String),
     /// The racks that are saved for every song.
     Racks(OfRacks),
+    /// The versions of the one that's open.
+    Versions(OfVersions),
 }
 
 /// Where a sample is to be cut.
@@ -184,7 +187,7 @@ impl OfSongs {
                 let wants = export.map(OfSongs::ShowExport);
                 Some(wants.ok_or("it doesn't say which export"))
             }
-            _ => None,
+            is => Some(OfVersions::read(is, ask)?.map(OfSongs::Versions)),
         }
     }
 
@@ -207,6 +210,9 @@ impl OfSongs {
             OfSongs::Racks(OfRacks::BringBack(_)) => "The disk isn't answering. The rack may still come back later.".into(),
             OfSongs::Racks(OfRacks::Rename(..)) => "The disk isn't answering. The rack may still get its new name later.".into(),
             OfSongs::Racks(OfRacks::Replace { .. }) => "The disk isn't answering. The rack may still be replaced later.".into(),
+            // So does the list of these.
+            OfSongs::Versions(OfVersions::New(_)) => "The disk isn't answering. The new version may still turn up later.".into(),
+            OfSongs::Versions(OfVersions::Name(..)) => "The disk isn't answering. The version may still get its new name later.".into(),
             // It may just have been made.
             OfSongs::New(name) | OfSongs::Copy(name) => format!("{stays} “{name}” may turn up in your songs later."),
         }
@@ -262,9 +268,13 @@ pub enum SongsWent {
     NewKey(Address),
     /// The rack was saved.
     Saved(RackSaved),
+    /// This version has the song as it was when it was asked. `same`: nothing had changed since it was made, so it's no new one.
+    Version { version: u64, same: bool },
+    /// A version was opened, by the change with this number. `made`: the version that the work until then became, if it was in none.
+    OpenedVersion { change: u64, made: Option<u64> },
     /// The rack was removed, renamed or replaced, or is back. Or the person has their new name.
     Done,
-    /// A rack can't have the name it was to get. `beside`: the one that has it.
+    /// A rack or a version can't have the name it was to get. `beside`: the one that has it.
     NotRenamed {
         wrong: String,
         fix: String,

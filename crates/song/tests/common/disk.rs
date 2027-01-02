@@ -5,8 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind};
 use std::ops::Range;
 
-/// A folder is an empty file whose name ends with a `/`.
-type Names = BTreeMap<String, usize>;
+/// By the folder it's in and its own name there. A folder is an empty file whose name ends with a `/`, and has what's in it under
+/// its number: so that goes along when it gets another name.
+type Names = BTreeMap<(usize, String), usize>;
+/// The number of the song's own folder.
+const TOP: usize = usize::MAX;
 pub type Failed = BTreeMap<&'static str, usize>;
 
 #[derive(Clone, Debug, Default)]
@@ -123,9 +126,31 @@ impl Pretend {
         self.names_since.push(self.names.clone());
     }
 
+    /// The folder that something is in, and its name there. A folder's own name ends with a `/`.
+    fn place(&self, name: &str) -> io::Result<(usize, String)> {
+        let inside = name.strip_suffix('/').unwrap_or(name);
+        let at = inside.rfind('/').map_or(0, |at| at + 1);
+        let (folder, own) = name.split_at(at);
+        let folder = if at == 0 { TOP } else { self.find(folder)? };
+        Ok((folder, own.into()))
+    }
+
     fn find(&self, name: &str) -> io::Result<usize> {
-        let found = self.names.get(name).copied();
+        let found = self.names.get(&self.place(name)?).copied();
         found.ok_or_else(|| ErrorKind::NotFound.into())
+    }
+
+    /// Everything in a folder, with a `/` after the folders.
+    fn inside(&self, folder: &str) -> Vec<String> {
+        let folder = match folder {
+            "" => TOP,
+            folder => match self.find(&format!("{folder}/")) {
+                Ok(n) => n,
+                Err(_) => return vec![],
+            },
+        };
+        let its = self.names.keys().filter(|(of, _)| *of == folder);
+        its.map(|(_, name)| name.clone()).collect()
     }
 
     /// What's in a file, for a test to look at or spoil.
@@ -136,19 +161,18 @@ impl Pretend {
 
     /// Every file in a folder.
     pub fn files(&self, folder: &str) -> Vec<String> {
-        let its = self.names.keys().filter_map(|name| {
-            let (of, name) = name.rsplit_once('/').unwrap_or(("", name));
-            (of == folder && !name.is_empty()).then(|| name.to_string())
-        });
-        its.collect()
+        let mut all = self.inside(folder);
+        all.retain(|name| !name.ends_with('/'));
+        all
     }
 
     pub fn remove(&mut self, name: &str) {
-        self.names.remove(name).expect("it was there");
+        let place = self.place(name).unwrap();
+        self.names.remove(&place).expect("it was there");
     }
 
     pub fn has(&self, name: &str) -> bool {
-        self.names.contains_key(name)
+        self.find(name).is_ok()
     }
 }
 
@@ -205,11 +229,14 @@ impl Moment {
         let names = self.disk.names_since.get(way);
         let mut names = names.unwrap_or(&self.disk.names).clone();
         // What's in a folder goes with it.
-        let there = names.clone();
-        names.retain(|name, _| match name.trim_end_matches('/').split_once('/') {
-            Some((folder, _)) => there.contains_key(&format!("{folder}/")),
-            None => true,
-        });
+        loop {
+            let folders: BTreeSet<usize> = names.values().copied().chain([TOP]).collect();
+            let before = names.len();
+            names.retain(|(folder, _), _| folders.contains(folder));
+            if names.len() == before {
+                break;
+            }
+        }
         let files = self.disk.files.iter().map(|file| {
             let now = file.after(left);
             File {
@@ -254,19 +281,17 @@ impl File {
 
 impl Disk for Pretend {
     fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
-        Ok(self.names.get(name).map(|n| self.files[*n].now.clone()))
+        Ok(self.find(name).ok().map(|n| self.files[n].now.clone()))
     }
 
     fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
         self.step("write")?;
-        if let Some((folder, _)) = name.split_once('/') {
-            self.find(&format!("{folder}/"))?;
-        }
+        let place = self.place(name)?;
         let n = self.find(name).unwrap_or_else(|_| {
             self.files.push(File::default());
             let n = self.files.len() - 1;
             self.change_names(|names| {
-                names.insert(name.into(), n);
+                names.insert(place, n);
             });
             n
         });
@@ -305,10 +330,19 @@ impl Disk for Pretend {
 
     fn rename(&mut self, from: &str, to: &str) -> io::Result<()> {
         self.step("rename")?;
-        let n = self.find(from)?;
+        let (from, to) = match self.has(&format!("{from}/")) {
+            true => (format!("{from}/"), format!("{to}/")),
+            false => (from.into(), to.into()),
+        };
+        // A Mac would put it over one that's empty. Nothing of ours may come to that.
+        if to.ends_with('/') && self.has(&to) {
+            return Err(ErrorKind::DirectoryNotEmpty.into());
+        }
+        let n = self.find(&from)?;
+        let (from, to) = (self.place(&from)?, self.place(&to)?);
         self.change_names(|names| {
-            names.remove(from);
-            names.insert(to.into(), n);
+            names.remove(&from);
+            names.insert(to, n);
         });
         self.done();
         Ok(())
@@ -317,8 +351,9 @@ impl Disk for Pretend {
     fn remove(&mut self, name: &str) -> io::Result<()> {
         self.find(name)?;
         self.step("remove")?;
+        let place = self.place(name)?;
         self.change_names(|names| {
-            names.remove(name);
+            names.remove(&place);
         });
         self.done();
         Ok(())
@@ -327,14 +362,14 @@ impl Disk for Pretend {
     fn sync_names(&mut self, folder: &str) -> io::Result<()> {
         self.step("sync_names")?;
         // Only of this folder. What was done in another one since may still be lost.
-        let inside = |name: &String| {
-            let name = name.trim_end_matches('/');
-            name.rsplit_once('/').map_or("", |(of, _)| of) == folder
+        let folder = match folder {
+            "" => TOP,
+            folder => self.find(&format!("{folder}/"))?,
         };
         for names in &mut self.names_since {
-            names.retain(|name, _| !inside(name));
-            let now = self.names.iter().filter(|(name, _)| inside(name));
-            names.extend(now.map(|(name, n)| (name.clone(), *n)));
+            names.retain(|(of, _), _| *of != folder);
+            let now = self.names.iter().filter(|((of, _), _)| *of == folder);
+            names.extend(now.map(|(place, n)| (place.clone(), *n)));
         }
         self.names_since.dedup();
         if self.names_since.len() == 1 {
@@ -347,11 +382,12 @@ impl Disk for Pretend {
     fn make_folder(&mut self, name: &str) -> io::Result<()> {
         self.step("make_folder")?;
         let name = format!("{name}/");
+        let place = self.place(&name)?;
         if self.find(&name).is_err() {
             self.files.push(File::default());
             let n = self.files.len() - 1;
             self.change_names(|names| {
-                names.insert(name, n);
+                names.insert(place, n);
             });
         }
         self.done();
@@ -359,6 +395,7 @@ impl Disk for Pretend {
     }
 
     fn names(&mut self, folder: &str) -> io::Result<Vec<String>> {
-        Ok(self.files(folder))
+        let all = self.inside(folder).into_iter();
+        Ok(all.map(|name| name.trim_end_matches('/').into()).collect())
     }
 }

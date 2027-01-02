@@ -36,7 +36,7 @@ struct Person<W> {
 }
 
 /// On the song's thread, as soon as it's asked. `song`: the one it's about.
-pub(crate) fn begin(asked: SongsAsked, song: &OpenSong, back: Back) {
+pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
     let person = Person {
         back,
         who: song.you.who.clone(),
@@ -44,16 +44,17 @@ pub(crate) fn begin(asked: SongsAsked, song: &OpenSong, back: Back) {
         until: Instant::now() + MOST,
         is_wanted: asked.is_wanted(),
     };
-    // As the rack is now, not as it is once the disk has time.
-    let racks = match &asked.wants {
+    // As the rack or the song is now, not as it is once the disk has time.
+    let begun = match &asked.wants {
         OfSongs::Racks(wants) => song.does_to_racks(wants.clone()),
+        OfSongs::Versions(wants) => Some(song.does_to_versions(wants.clone())),
         _ => None,
     };
     let thread = thread::Builder::new().name("songs".into());
     // Without a thread the window hears that it took too long.
     let _ = thread.spawn(move || {
         let back = person.back.clone();
-        let went = match racks {
+        let went = match begun {
             Some(does) => Some(does()),
             None => does(&person, &asked.wants),
         };
@@ -84,7 +85,8 @@ fn does(
         OfSongs::ShowExport(number) => return Some(shows(person, *number)),
         OfSongs::NewKey => return Some(new_key(&person.back)),
         OfSongs::YourName(name) => return Some(your_name(&person.back, name)),
-        OfSongs::Racks(_) => {
+        // Those of a version have begun already.
+        OfSongs::Racks(_) | OfSongs::Versions(_) => {
             return Some(SongsWent::NotDone {
                 wrong: "This dawai has no saved racks".into(),
                 fix: "Quit dawai and open it again".into(),

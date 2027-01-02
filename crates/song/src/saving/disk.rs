@@ -11,27 +11,32 @@ use std::sync::{Arc, Weak};
 pub trait Disk: Send {
     /// Nothing, if there's no such file.
     fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>>;
+    /// How many bytes are in it. Nothing, if there's no such file.
+    fn size(&mut self, name: &str) -> io::Result<Option<u64>> {
+        Ok(self.read(name)?.map(|all| all.len() as u64))
+    }
     /// Makes a file with this in it, or empties the one there first.
     fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()>;
     /// Cuts a file off after so many bytes, and adds this. Refused if it's shorter than that, or isn't there.
     fn add(&mut self, name: &str, after: u64, more: &[u8]) -> io::Result<()>;
     /// When this returns, what's in the file is on disk, whoever wrote it.
     fn sync(&mut self, name: &str) -> io::Result<()>;
-    /// Gives a file the name of another, which is then gone.
+    /// Gives a file the name of another, which is then gone. Or gives a folder another name, with what's in it: refused if a
+    /// folder there has anything in it.
     fn rename(&mut self, from: &str, to: &str) -> io::Result<()>;
     fn remove(&mut self, name: &str) -> io::Result<()>;
     /// When this returns, which files are in this folder, and their names, is on disk. `""` is the song's own.
     fn sync_names(&mut self, folder: &str) -> io::Result<()>;
-    /// Makes a folder in the song's own, if it isn't there yet.
+    /// Makes a folder, if it isn't there yet. The one it's in has to be there.
     fn make_folder(&mut self, name: &str) -> io::Result<()>;
-    /// What the files in a folder are called, but for the ones macOS puts beside others on some disks, such as
+    /// What the files and folders in a folder are called, but for the ones macOS puts beside others on some disks, such as
     /// `._song.jsonl` on exFAT. Nothing, if there's no such folder.
     fn names(&mut self, folder: &str) -> io::Result<Vec<String>>;
 }
 
 /// The folder a file is in.
 fn folder_of(name: &str) -> &str {
-    name.split_once('/').map_or("", |(folder, _)| folder)
+    name.rsplit_once('/').map_or("", |(folder, _)| folder)
 }
 
 /// What a file is called until it's all there.
@@ -124,10 +129,13 @@ impl Folder {
     /// Where to write this file. A folder that's a link would take it somewhere else.
     fn to_write(&self, name: &str) -> io::Result<PathBuf> {
         self.may_write()?;
-        let folder = folder_of(name);
-        if !folder.is_empty() && self.path.join(folder).is_symlink() {
-            let why = format!("{folder} is a link, and should be a folder");
-            return Err(io::Error::other(why));
+        let mut folder = folder_of(name);
+        while !folder.is_empty() {
+            if self.path.join(folder).is_symlink() {
+                let why = format!("{folder} is a link, and should be a folder");
+                return Err(io::Error::other(why));
+            }
+            folder = folder_of(folder);
         }
         Ok(self.path.join(name))
     }
@@ -163,6 +171,14 @@ impl Disk for Folder {
             Ok(there) if !there.is_file() => Err(io::Error::other("it isn't a file")),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
             _ => fs::read(path).map(Some),
+        }
+    }
+
+    fn size(&mut self, name: &str) -> io::Result<Option<u64>> {
+        match fs::metadata(self.path.join(name)) {
+            Ok(there) if !there.is_file() => Err(io::Error::other("it isn't a file")),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            there => Ok(Some(there?.len())),
         }
     }
 

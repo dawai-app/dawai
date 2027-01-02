@@ -229,7 +229,7 @@ fn someone_new_is_there_before_their_first_change() {
 }
 
 /// The edit that puts a recording in the song.
-fn use_it(song: &mut Song, file: &str) -> Id {
+pub fn use_it(song: &mut Song, file: &str) -> Id {
     let id = song.new_id(Kind::Sample);
     let fields = [
         ("name", Value::from("Take")),

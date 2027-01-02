@@ -51,6 +51,7 @@ mod tempo;
 mod tests;
 mod tried_notes;
 pub(crate) mod tries;
+mod versions;
 
 pub(crate) use compares::ToCompare;
 
@@ -2964,6 +2965,10 @@ impl link::Dawai for OpenSong {
 
     fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {
         self.racks.as_ref()?.now(known)
+    }
+
+    fn versions(&self, known: u64) -> Option<(u64, link::VersionsNow)> {
+        self.versions_for_windows(known)
     }
 
     fn brought(&self, line: u64) -> Option<link::Brought> {

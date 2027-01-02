@@ -23,6 +23,8 @@ mod beside;
 mod common;
 #[path = "saving/real.rs"]
 mod real;
+#[path = "saving/versions.rs"]
+mod versions;
 
 fn asked(name: &str, usual: u64) -> u64 {
     let given = std::env::var(name).ok();

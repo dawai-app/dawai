@@ -5,6 +5,7 @@ use crate::from_window::no_more_files;
 use crate::shelf::{Closed, Ready, Shelf};
 use crate::{Export, Exports, Moves, What};
 use link::{Apart, ExportIs, Saving};
+use song::saving::Saver;
 use song::{Id, Song, Step, Who};
 use stage::{Ask, Refused};
 use std::sync::Arc;
@@ -138,6 +139,8 @@ impl OpenSong {
         match self.saving() {
             Saving::Never => Saved::Cant("it isn't kept in a folder".into()),
             Saving::Failing(why) => Saved::Cant(why),
+            // Whoever asked for a version hears of it first.
+            Saving::Yes if self.saver.as_ref().is_some_and(Saver::is_at_a_version) => Saved::NotYet,
             Saving::Yes if self.is_saved() && self.closing.strong_count() == 0 => Saved::All,
             Saving::Yes => Saved::NotYet,
         }
