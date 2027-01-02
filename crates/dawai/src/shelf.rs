@@ -23,7 +23,7 @@ use crate::songs::{
 };
 use crate::{Kept, PERSON, picked, you};
 use link::{CantPick, InFolder, RecentSong};
-use song::saving::{self, Note, Opened, Place, Samples, Trouble};
+use song::saving::{self, Above, Note, Opened, Place, Samples, Trouble};
 use song::{By, Id, Song, Step, Who, folders};
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -34,6 +34,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tools::{Because, Cant, Listed, No, Other, Songs, check_name, check_new_name};
 
+mod bins;
 mod in_finder;
 mod renames;
 
@@ -567,6 +568,10 @@ impl There {
             KeepsIn::Chosen(chosen) => chosen,
         };
         match (chosen.may_be_written(), at, &self.songs) {
+            (Ok(real), ..) if self.known.is_dawais_own(&real) => {
+                let own = picked::Cant::May(CantPick::DawaisOwn);
+                Err(cant_keep_in(chosen.name(), own))
+            }
             (Ok(real), ..) => Ok((folder, real)),
             // Its disk is gone, or it has another name.
             (Err(no), None, Some(songs)) if is_not_there(&no) => {
@@ -613,7 +618,7 @@ impl There {
     ) -> Result<Other, No> {
         self.may_make(name, at, browser)?;
         let makes = || -> Result<Other, Cant> {
-            // Once more, right before it's made: `saving` would make a folder that has gone.
+            // Once more, right before it's made.
             let (folder, real) = self.folder(at, browser)?;
             let made = self.made(self.place(&real, name)?, name)?;
             self.known.keeps_in(&folder);
@@ -622,11 +627,21 @@ impl There {
         makes().map_err(No::Cant)
     }
 
+    /// Only the songs folder is ever made. One that a person chose can be on a disk that's gone.
+    fn above(&self, at: &Path) -> Above {
+        match self.songs.as_deref() == at.parent() {
+            true => Above::IsMade,
+            false => Above::HasToBeThere,
+        }
+    }
+
     fn made(&self, at: PathBuf, name: &str) -> Result<Other, Cant> {
         let song = named(Song::new(translator::nodes()), name)?;
-        let opened = saving::make_from(&at, song).map_err(|why| {
+        let opened = saving::make_in(&at, song, self.above(&at)).map_err(|why| {
             let why = without_path(&why, &at);
             match at.parent() {
+                // Its disk went right before.
+                Some(folder) if !folder.exists() => not_there(&last_part(folder)),
                 Some(folder) if why.ends_with(MAY_NOT_WRITE) => {
                     may_not_write(&last_part(folder), why)
                 }
@@ -758,7 +773,7 @@ impl Songs for There {
         let (song, samples, newest) = self.copies.as_ref().ok_or("there's no song to copy")?;
         let at = self.place(self.songs()?, name)?;
         let song = named(song.clone(), name)?;
-        let opened = saving::copy(&at, song, samples, goes_on);
+        let opened = saving::copy(&at, song, samples, self.above(&at), goes_on);
         let opened = opened.map_err(|why| without_path(&why, &at))?;
         self.known.made(&at);
         self.ready(opened, Some(*newest), None)

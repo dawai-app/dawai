@@ -103,6 +103,16 @@ fn songs_are_listed_by_their_names_alone_and_keep_their_numbers() {
     known.made(&at("Only/New.dawai"));
     until("the new one is there", || finds("").len() == 5);
     assert_eq!(rows(&browser, 1, None, 0).songs, top.songs);
+
+    // One in the Bin is gone at once, and soon it isn't counted any more.
+    let gone = at("Only/New.dawai");
+    fs::remove_dir_all(&gone).unwrap();
+    let number = known.numbers([gone.clone()])[0];
+    known.binned(number as usize - 1, &gone);
+    assert_eq!(finds("").len(), 4);
+    until("it isn't counted", || {
+        browser.folders().folders[0].has.unwrap().songs == 4
+    });
 }
 
 #[test]

@@ -1106,8 +1106,8 @@ export type PickFor = "browse" | "exports" | "save_in" | "song";
  *  `song`: a song's number, for `open_song`. `name`: what it's called. */
 export type Picked = { is: "picked"; name: string } & ({ folder: number; song?: never } | { song: number; folder?: never });
 /** Why a folder isn't taken. `not_there`: gone, or no folder. `whole_disk`, `home`, `library`: macOS would ask about one place after
- *  another. iCloud Drive is fine, and to look through also other clouds and the Mac's own loops. `another_app`: nothing of ours may be written there. It's for all but `browse`. `not_a_song`: only for `song`. `is_a_song`: only for `save_in`, a folder that is a song or in one. */
-export type CantPick = "is_a_song" | "not_a_song" | "not_there" | "whole_disk" | "home" | "library" | "another_app";
+ *  another. iCloud Drive is fine, and to look through also other clouds and the Mac's own loops. `another_app`: nothing of ours may be written there. It's for all but `browse`. `not_a_song`: only for `song`. `is_a_song`: only for `save_in`, a folder that is a song or in one. `dawais_own`: only for `save_in`, where dawai keeps its own files. */
+export type CantPick = "dawais_own" | "is_a_song" | "not_a_song" | "not_there" | "whole_disk" | "home" | "library" | "another_app";
 /** Instead of `picked`. `wrong` and `fix` are for a person, and don't say where the folder is. */
 export interface NotPicked extends No { why: CantPick }
 /** With the wrong secret, or from another version, it's a `No` without `why`. */
@@ -1162,6 +1162,12 @@ export interface AsksOfFolders {
    *  no `why` then. Otherwise `why` is `open` (it's the open one by now), `in_use` (another dawai has it open), `not_there`,
    *  `only_online`, `not_allowed` or `failed`. One at a time for all windows, and a second one waits for its turn. Only for a dawai that has `songs_in_folders` in `takes`. */
   rename_song: { song: number; name: string };
+  /** Puts a song that's closed into the Mac's Bin, whole. It's put back from there in Finder. Not the open one, nor one that
+   *  another dawai has open. The answer has nothing in it, and comes once it's there; `folders` then says what's left.
+   *  If it's `refused`, nothing was moved. Only for a dawai that has `bin_songs` in `takes`, as the next. */
+  bin_song: { song: number };
+  /** "Show in Finder": the song's folder, selected in a Finder window on the Mac that dawai runs on. The open one too. */
+  show_song: { song: number };
 }
 export type AskOfFolders = { [A in keyof AsksOfFolders]: { is: A; ask: number } & AsksOfFolders[A] }[keyof AsksOfFolders];
 /** The sounds whose rows are on the screen now, 200 at most, in place of the last ones. dawai looks up how long those are, and

@@ -81,6 +81,8 @@ pub(crate) enum Then {
     Open,
     /// The same, and it stays closed.
     Rename,
+    /// It goes in the Bin.
+    Bin,
 }
 
 /// What the folder of a song is called, without its ending.
@@ -99,6 +101,7 @@ pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
         Then::Start => "try again",
         Then::Open => "open it again",
         Then::Rename => "rename it again",
+        Then::Bin => "move it to the Bin again",
     };
     let said = match cant.because {
         // It's another app's, or its place makes no sense, and that's said for a person already.
@@ -139,6 +142,7 @@ pub(crate) fn only_online(folder: &Path, then: Then) -> String {
         Then::Start => "try again",
         Then::Open => "open it again",
         Then::Rename => "rename it again",
+        Then::Bin => "move it to the Bin again",
     };
     format!(
         "“{name}” isn't all on this Mac: some of it is only in iCloud. Download it in Finder, then {then}."

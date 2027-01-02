@@ -33,6 +33,8 @@ pub enum CantPick {
     NotASong,
     /// It was picked to keep songs in, and it's a song's own folder, or in one.
     IsASong,
+    /// It was picked to keep songs in, and dawai keeps its own files there.
+    DawaisOwn,
 }
 
 impl CantPick {
@@ -46,6 +48,7 @@ impl CantPick {
             CantPick::AnotherApp => "another_app",
             CantPick::NotASong => "not_a_song",
             CantPick::IsASong => "is_a_song",
+            CantPick::DawaisOwn => "dawais_own",
         }
     }
 
@@ -77,6 +80,10 @@ impl CantPick {
                 "Choose the song's own folder. Its name ends in .dawai",
             ),
             CantPick::IsASong => ("That folder is a song", "Choose the folder that it's in"),
+            CantPick::DawaisOwn => (
+                "That's where dawai keeps its own files",
+                "Choose another folder",
+            ),
         }
     }
 }

@@ -4,6 +4,7 @@ fn known() -> Known {
     Known {
         home: Some("/home".into()),
         songs: Some("/songs".into()),
+        own: "/data".into(),
         all: Mutex::default(),
         kept: Mutex::new(None),
         hears: OnceLock::new(),

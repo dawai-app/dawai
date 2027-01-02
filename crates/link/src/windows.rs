@@ -50,6 +50,7 @@ const SLOW: &str =
 /// a connection of its own. `folder_rows`: that one answers `rows`.
 /// Order doesn't matter: put a new one before the first that follows it in the alphabet, not at the end, where two changes clash.
 const TAKES: &[&str] = &[
+    "bin_songs",
     "edit",
     "turn",
     "record",
