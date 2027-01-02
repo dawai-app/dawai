@@ -289,7 +289,10 @@ impl Side {
             let mut all = plays.iter();
             all.any(|(lowest, highest)| (*lowest..=*highest).contains(&key))
         };
-        if keys.iter().any(|key| takes(f64::from(*key))) {
+        // Outside a box it plays no notes, and sounds all the time.
+        if plays.is_empty() && plays_by_itself(&song, track)
+            || keys.iter().any(|key| takes(f64::from(*key)))
+        {
             return Some(Side {
                 song,
                 what: what.clone(),
@@ -400,6 +403,12 @@ fn alone(song: &Records, track: Id) -> Option<Records> {
 /// A pitch is a whole number in one place and not in another.
 fn number(value: &Value) -> Option<f64> {
     value.number().or(value.whole().map(|whole| whole as f64))
+}
+
+/// Whether there's a sound on the track that can be heard and is in no box.
+fn plays_by_itself(song: &Records, track: Id) -> bool {
+    let mut all = song::heard_sources(song, track).into_iter();
+    all.any(|source| song.get(source).and_then(|it| it.owner()) == Some(track))
 }
 
 /// From which note to which each box plays that has a sound that can be heard.

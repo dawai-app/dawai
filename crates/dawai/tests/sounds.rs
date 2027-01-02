@@ -2517,8 +2517,9 @@ fn what_keeps_the_old_one_quiet_right_now_counts() {
         let (track, node) = added_by_hand(&mut open, "pluck");
         plays_on(&mut open, track, 60);
         let around = the(&open, track, "notes");
+        // By itself: where there's a curve already, the hand would hold it there.
+        turns(&mut open, node, "set.level", level.into());
         does(&mut open, |draft| {
-            draft.step(Step::set(node, "set.level", level)).unwrap();
             let envelope = ("envelope", Where::In(around), &[("sustain", 100.0)][..]);
             moved_by(draft, envelope, (node, "level"), lift);
             if case == "a macro at 0" {
