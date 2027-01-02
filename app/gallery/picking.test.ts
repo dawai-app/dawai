@@ -81,14 +81,18 @@ test("“Map to macro…”: a macro or “+ Macro” is picked, and Pinned open
     await slider(page, knob).focus();
     await page.keyboard.press("Meta+Enter");
     await page.getByRole("menuitem", { name: "Map to macro…" }).press("Enter");
-    // It has failed once here, with all the screen tests at once, and not when run again. So a failure says what it saw.
-    await bar(page).waitFor().catch(async (e) => {
-      console.log("Picking didn't start:", knob, await page.evaluate(() => JSON.stringify({
-        seen: (window as unknown as { seen: string[] }).seen.slice(-50), on: document.activeElement?.outerHTML.slice(0, 200),
-        menus: [...document.querySelectorAll("[role=menu]")].map((m) => `${m.getAttribute("aria-label")}, open: ${m.matches(":popover-open")}`), pinned: !!document.querySelector(".pinned"),
-      })));
-      throw e;
-    });
+    // It has failed here with all the screen tests at once, and not when run again. A failed run keeps only its last lines, so what
+    // this one saw goes in the error itself.
+    try {
+      await bar(page).waitFor();
+    } catch (e) {
+      const saw = await page.evaluate(() => JSON.stringify({
+        on: document.activeElement?.outerHTML.slice(0, 200), pinned: !!document.querySelector(".pinned"),
+        menus: [...document.querySelectorAll("[role=menu]")].map((m) => `${m.getAttribute("aria-label")}, open: ${m.matches(":popover-open")}`),
+        seen: (window as unknown as { seen: string[] }).seen.slice(-50),
+      })).catch((no) => `the page couldn't say: ${no}`);
+      throw new Error(`Picking didn't start for ${knob}: ${(e as Error).message}\nIt saw: ${saw}`);
+    }
   };
   // What's pressed, where the keyboard goes, and what comes and goes.
   await page.evaluate(() => {
