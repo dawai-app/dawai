@@ -302,7 +302,7 @@ export class Pretend {
     this.heardOfFolders.push(m);
     if (m.is === "hello") return this.picks(this.picked);
     if (m.is === "on_screen") return;
-    if (m.is === "find_songs" || m.is === "rename_song") return; // it has no songs in folders: the window's part of #2262 brings them
+    if (m.is === "find_songs" || m.is === "rename_song" || m.is === "inside") return; // it has no songs in folders: the window's part of #2262 brings them
     const at = m.folder === undefined ? undefined : this.picked.find((f) => f.folder === m.folder);
     if (m.folder !== undefined && !at) return this.sayOfFolders({ is: "refused", ask: m.ask, wrong: "That folder isn't in the list any more", fix: "Add it again", why: "not_there" });
     if (m.is === "sounds") {
