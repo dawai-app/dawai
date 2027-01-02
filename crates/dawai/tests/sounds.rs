@@ -2555,7 +2555,7 @@ fn loud_now(open: &OpenSong, track: Id) -> f64 {
 }
 
 /// First song at bar 17, and how loud this track is there. Then how loud it is once it has this sound.
-fn in_first_song(on: &str, id: &str) -> (OpenSong, Id, [f64; 2]) {
+fn swapped_in_first_song(on: &str, id: &str) -> (OpenSong, Id, [f64; 2]) {
     let mut open = the_first_song();
     open.jump(Ticks(16 * 4 * 960)).unwrap();
     let track = track_called(&open, on);
@@ -2580,7 +2580,7 @@ fn ten_sounds_in_a_row_go_by_the_one_before_them() {
         "kick",
     ];
     for (on, id) in [("Bass", "saw"), ("Kick", "kick")] {
-        let (mut open, track, [first, began]) = in_first_song(on, id);
+        let (mut open, track, [first, began]) = swapped_in_first_song(on, id);
         println!("{on} at {first:.1} LUFS, with {id} {began:.1}");
         for next in all {
             uses(&mut open, Of::Sound(next), track);
@@ -2597,8 +2597,8 @@ fn ten_sounds_in_a_row_go_by_the_one_before_them() {
 /// An undo goes on with the row, and what's tried next is as loud as if it had been the first.
 #[test]
 fn a_row_goes_on_after_an_undo() {
-    let (_, _, [_, alone]) = in_first_song("Kick", "saw");
-    let (mut open, track, [_, pluck]) = in_first_song("Kick", "pluck");
+    let (_, _, [_, alone]) = swapped_in_first_song("Kick", "saw");
+    let (mut open, track, [_, pluck]) = swapped_in_first_song("Kick", "pluck");
     assert!(
         pluck < alone - 2.0,
         "a Pluck stays quieter: {pluck}, {alone}"
@@ -2621,7 +2621,7 @@ fn a_row_goes_on_after_an_undo() {
 /// Somebody who sets a level has chosen it.
 #[test]
 fn a_level_that_changes_ends_the_row() {
-    let (mut open, track, [first, tone]) = in_first_song("Bass", "tone");
+    let (mut open, track, [first, tone]) = swapped_in_first_song("Bass", "tone");
     let node = the(&open, track, "tone");
     let level = setting_of_level(&open, node);
     turns(&mut open, node, "set.level", (level - 12.0).into());
