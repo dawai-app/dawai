@@ -421,7 +421,8 @@ impl SongDraft<'_> {
             );
         }
         if new.plays_notes && !in_a_box && role(new) == Role::Control {
-            let wrong = "it follows notes, so it has to be in the box with the notes it follows";
+            let wrong =
+                "it follows notes, so it has to be in the Notes box with the notes it follows";
             return is_no(wrong.into(), "Add it in a Notes box instead");
         }
 

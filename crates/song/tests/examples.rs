@@ -77,7 +77,7 @@ fn a_refusal_says_where_what_and_how_to_fix_it() {
         ),
         (
             Step::Remove(Id::MAIN),
-            "main: the final mix can't be removed. Change its fields instead.",
+            "main: Master can't be removed. Change its fields instead.",
         ),
         (
             Step::Remove("b1".parse().unwrap()),

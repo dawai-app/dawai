@@ -607,7 +607,7 @@ fn what_waits_for_a_recording_is_listed_though_it_is_undone_for_later() {
     let text = desk.look(&["waiting"]);
     let is_held = |line: &str| {
         line.starts_with(&format!("#{edit} "))
-            && line.contains(", waiting for a recording to load, undone by #")
+            && line.contains(", waiting for a sample to load, undone by #")
     };
     assert!(text.lines().any(is_held), "{text}");
 }
@@ -667,17 +667,17 @@ fn samples_that_cant_be_heard_say_why() {
     };
     let ask =
         " Ask the person where the file is, and bring it in again: see \"sound file\" in find.\n";
-    let some = "\nThese recordings can't be heard: break (missing), pad (can't be read) and long (doesn't fit in memory).";
+    let some = "\nThese samples can't be heard: break (missing), pad (can't be read) and long (doesn't fit in memory).";
     let text = look(&all, &[]);
     assert!(
         text.contains(&format!("{some}{ask}Still loading: vocal.\n")),
         "{text}"
     );
     let text = look(&all[..1], &[]);
-    let one = "\nThe recording break can't be heard: it's missing.";
+    let one = "\nThe sample break can't be heard: it's missing.";
     assert!(text.contains(&format!("{one}{ask}")), "{text}");
     let text = look(&all[1..2], &[]);
-    let one = "\nThe recording pad can't be heard: it can't be read.\n";
+    let one = "\nThe sample pad can't be heard: it can't be read.\n";
     assert!(text.contains(one), "{text}");
     let text = look(&[], &[]);
     assert!(!text.contains("can't be heard") && !text.contains("loading"));

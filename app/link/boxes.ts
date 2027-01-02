@@ -8,6 +8,7 @@ import { brokeOf, withPlay } from "./failed.ts";
 import type { Ref, Step } from "./messages.ts";
 import type { Of } from "./held.ts";
 import type { Id } from "./records.ts";
+import { inSentence } from "./shown.ts";
 import { firstAmount } from "./units.ts";
 
 interface With { dawai: Dawai; ask: Dawai["ask"]; say: (m: Said) => void; change: Dawai["edit"]; tell: ReturnType<typeof telling>; named: (id: string) => string | undefined; notice: Notice }
@@ -21,7 +22,7 @@ export const removed = (name: string, inside: number, lostTrigger: readonly stri
 
 /** A cable that's gone because a box went into a Notes box or out of one, in words: `who` sent something to `what`. */
 export const lostWay = (who: string, what: string, into: string, setting: string | undefined) => {
-  return into === "trigger" ? `${what} lost its sidechain.` : setting ? `${who} no longer moves ${what} ${setting.toLowerCase()}.` : `${who} no longer goes into ${what}.`;
+  return into === "trigger" ? `${what} lost its sidechain.` : setting ? `${who} no longer moves ${what} ${inSentence(setting)}.` : `${who} no longer goes into ${what}.`;
 };
 
 /** What's said of a device that's on another track now, or nothing: only what couldn't have been expected. `by`: how many dB
@@ -195,7 +196,7 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
       if (!link) return;
       // A box on the track itself is "in" its track, and the end of that isn’t a way out of it.
       const out = !there.own && to.into === n.in, where = there.own ? "the mixer" : (named(to.into) ?? "it");
-      const says = s ? `${name} moves ${where === "the mixer" ? s.name.toLowerCase() : `${where} ${s.name.toLowerCase()}`}.`
+      const says = s ? `${name} moves ${where === "the mixer" ? inSentence(s.name) : `${where} ${inSentence(s.name)}`}.`
         : other && !old ? `${name} goes ${out ? "out of" : "to"} ${where} as well, so it may be louder.`
         : `${name} goes ${out ? "out of" : "to"} ${where}.`;
       notice("sent sound", curly(says), o.number, { name });

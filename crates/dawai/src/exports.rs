@@ -395,7 +395,7 @@ impl Exports {
             }
         }
         if stems.is_some() != matches!(render.what, What::Stems { .. }) {
-            return Err("it's either stems or the final mix".into());
+            return Err("it's either stems or the mix".into());
         }
         let ending = if stems.is_some() { "" } else { ".wav" };
         // Read before the list is taken hold of: the song's thread waits for that, and a disk can be slow to wake.
