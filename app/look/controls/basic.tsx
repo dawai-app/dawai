@@ -199,13 +199,15 @@ export function Popover({ button, label, kind, small, item, hint, says, children
   );
 }
 
-/** The same panel under something that's already there, for when another thing opens it. Show it while it's wanted. */
+/** The same panel under something that's already there, for when another thing opens it. Show it while it's wanted. The keyboard
+ *  goes to the control with `data-first`, or else the first one, at once: moved later, it would be taken from who's already on
+ *  another. */
 export function PanelUnder({ under, label, onClose, children }: { under: HTMLElement; label: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const panel = ref.current!;
     (panel.showPopover as (o: { source: HTMLElement }) => void)({ source: under }); // so it's placed by it
-    panel.querySelector<HTMLElement>("input, select, button, [tabindex]")?.focus();
+    (panel.querySelector<HTMLElement>("[data-first]") ?? panel.querySelector<HTMLElement>("input, select, button, [tabindex]"))?.focus();
     return () => {
       if (document.activeElement === document.body) under.focus();
     };
