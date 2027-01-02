@@ -3,7 +3,7 @@
 /* Every row of the tree is 28px high, since the room of those that aren't drawn is counted in rows (tree.tsx). Only a picked
    folder that says something is higher. Each level stands 16px further in. */
 .browser .sounds .list > li.day.fold.tree { padding-block: 0; padding-left: calc(5px + var(--depth) * 16px); font-weight: var(--weight-normal); }
-.browser .sounds .list > li.line[data-depth] { height: 28px; padding-left: calc(33px + var(--depth) * 16px); }
+.browser .sounds .list > li.line[data-depth] { height: 28px; padding-left: calc(27px + var(--depth) * 16px); }
 .browser .sounds .list > li.line[data-depth]:has(.refusal, [data-coming]) { height: auto; }
 .browser .sounds .list > li.dim.end.tree { margin: 0; padding-block: 5px; padding-left: calc(27px + var(--depth) * 16px); }
 .browser .sounds .list > li.room { min-height: 0; padding: 0; overflow-anchor: none; }
