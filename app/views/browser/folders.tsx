@@ -1,7 +1,7 @@
-// The browser's "Folders": the folders of sounds that a person picked, what each one says, and what stands round the sounds of
+// The browser's folders: the folders of sounds that a person picked, what each one says, and what stands round the sounds of
 // the one that's open. A sound's row is a row like any other: see sounds.tsx.
 import { useEffect, type RefObject } from "react";
-import { Button, Icon, List, Refusal, Row } from "../../look/index.ts";
+import { Button, Icon, Refusal, Row } from "../../look/index.ts";
 import type { PickedFolder } from "../../link/messages.ts";
 import type { FoldersHere } from "../model.ts";
 
@@ -34,41 +34,22 @@ function Says({ folder }: { folder: PickedFolder }) {
   return words ? <span className="state dim" role="status">{words}</span> : null;
 }
 
-function AddFolder({ folders }: { folders: FoldersHere }) {
-  return (
-    <div className="add-folder">
-      {folders.canPick && <Button small label="Add a folder" onPress={folders.pick}>+ Folder…</Button>}
-      {folders.unpicked && <Refusal text={folders.unpicked} onClose={folders.unpickedClosed} />}
-    </div>
-  );
-}
-
 const full = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
-/** What's wrong with the list itself, for as long as dawai says it. */
-const ListWrong = ({ folders }: { folders: FoldersHere }) => (folders.wrong ? <p className="list-wrong" role="status">{[folders.wrong, folders.fix].flatMap((t) => (t ? [full(t).replaceAll("'", "’")] : [])).join(" ")}</p> : null);
 
-/** All the folders that were picked. */
-export function FolderList({ folders }: { folders: FoldersHere }) {
+/** A row for each folder that was picked, and what's wrong with the list itself. */
+export function folderRows(folders: FoldersHere) {
   const { list, canPick, refused } = folders;
-  if (!list) return null; // dawai hasn't said yet
-  return (
-    <>
-      <ListWrong folders={folders} />
-      {list.length === 0 ? <p className="dim none">{canPick ? "Your own sounds, from any folder on this Mac." : "Folders can be added in the Mac app."}</p> : (
-        <div className="folders">
-          <List label="Folders">
-            {list.map((f) => (
-              <Row key={f.folder} id={`folder-${f.folder}`} flat title="" hint={f.name}
-                refusal={refused?.folder === f.folder ? { text: refused.text, onClose: folders.refusedClosed } : undefined}
-                actions={folderSays(f).again ? [{ name: "Look again", label: `Look again in ${f.name}`, onPress: () => folders.lookAgain(f.folder) }] : []}
-                what={<><Icon name="folder" /><span className="name">{f.name}</span>{f.sounds !== undefined && f.how !== "not_read" && f.how !== "reading" && <span className="dim count">{counted(f.sounds, "sound")}</span>}<Says folder={f} /></>} />
-            ))}
-          </List>
-        </div>
-      )}
-      <AddFolder folders={folders} />
-    </>
-  );
+  if (!list) return []; // dawai hasn't said yet
+  return [
+    ...(folders.wrong ? [<li key="wrong" className="list-wrong"><span role="status">{[folders.wrong, folders.fix].flatMap((t) => (t ? [full(t).replaceAll("'", "’")] : [])).join(" ")}</span></li>] : []),
+    ...(list.length === 0 ? [<li key="none" className="dim none">{canPick ? "Your own sounds, from any folder on this Mac." : "Folders can be added in the Mac app."}</li>] : []),
+    ...list.map((f) => (
+      <Row key={`folder ${f.folder}`} id={`folder-${f.folder}`} flat title="" hint={f.name}
+        refusal={refused?.folder === f.folder ? { text: refused.text, onClose: folders.refusedClosed } : undefined}
+        actions={folderSays(f).again ? [{ name: "Look again", label: `Look again in ${f.name}`, onPress: () => folders.lookAgain(f.folder) }] : []}
+        what={<><Icon name="folder" /><span className="name">{f.name}</span>{f.sounds !== undefined && f.how !== "not_read" && f.how !== "reading" && <span className="dim count">{counted(f.sounds, "sound")}</span>}<Says folder={f} /></>} />
+    )),
+  ];
 }
 
 /** Over the sounds of the folder that's open. */

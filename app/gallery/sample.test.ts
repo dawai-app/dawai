@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { answered, says, type Its } from "./pretending.ts";
+import { half, answered, says, type Its } from "./pretending.ts";
 import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery(), NAME = "Bounce to sample";
@@ -29,6 +29,7 @@ test("beside the note tools it records the clip's bars, and the sample is in the
   await answered(page);
   assert.deepEqual(await asked(page), [{ first: 9, last: 24, tail: "wrap" }]);
   await page.getByRole("button", { name: "Browser", exact: true }).click();
+  await half(page, "Files").click();
   await sample.waitFor();
   await page.locator(".notice", { hasText: "Made “Sample" }).getByRole("button", { name: "Undo" }).click();
   await sample.waitFor({ state: "detached" });
