@@ -55,6 +55,30 @@ test("by keyboard alone: a new song under a free name, and the first one again f
   assert.deepEqual(faults, []);
 });
 
+test("the other songs stand under the last ones, by name, and the arrows go through both", async () => {
+  const { page, faults } = await open();
+  await pretend(page, (p) => { p.newest = 2; p.others.push("Song 10", "Song 9"); });
+  await name(page).click();
+  await item(page, "Open Recent").click();
+  await row(page, "Song 10").waitFor();
+  const names = () => panel(page).locator(".recent .one > .name").allTextContents();
+  assert.deepEqual(await names(), ["Night bus", "Rain 2", "Song 9", "Song 10"]);
+  await panel(page).getByRole("heading", { name: "Other songs" }).waitFor();
+  await page.waitForFunction(() => document.activeElement!.querySelector(".name")?.textContent === "Night bus");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.locator(".song-name > .button > .name", { hasText: "Rain 2" }).waitFor();
+  assert.deepEqual(await asked(page), [{ is: "open_song", name: "Rain 2" }]);
+  // With none of the last ones, only the others.
+  await pretend(page, (p) => { p.newest = 1; });
+  await name(page).click();
+  await item(page, "Open Recent").click();
+  await row(page, "Song 9").waitFor();
+  await panel(page).getByRole("heading", { name: "Other songs" }).waitFor();
+  assert.equal((await names()).length, 4);
+  assert.deepEqual(faults, []);
+});
+
 test("Save in: a chosen folder, with its own free name, and a typed name is never replaced", async () => {
   const { page, faults } = await open("&mac");
   await pretend(page, (p) => { p.albums.set("New song", "Night album"); p.others.push("New song"); p.chooses.folder = { name: "Night album" }; });
