@@ -10,7 +10,8 @@ fn what_was_played_is_there_and_nothing_goes_on_by_itself() {
     let mut t = tried(false);
     let bass = t.tracks[0];
     let now = |who| agent(who, When::Now);
-    cue(&mut t.stage, t.starts(0), now("a1"));
+    let [start, other] = [t.starts(0), t.starts(1)];
+    cue(&mut t.stage, start, now("a1"));
     let launch = Act::Launch { clip: t.clips[1] };
     cue(&mut t.stage, launch, now("a1"));
     cue(&mut t.stage, Act::Solo { track: bass }, now("a1"));
@@ -30,7 +31,7 @@ fn what_was_played_is_there_and_nothing_goes_on_by_itself() {
         Act::Unsolo { track: None },
         person(When::AtBar(7)),
     );
-    cue(&mut t.stage, t.starts(1), agent("a2", When::AtBar(7)));
+    cue(&mut t.stage, other, agent("a2", When::AtBar(7)));
     t.stage.pause();
     let to_keep = ToKeep {
         bars: WhichBars::Last(2),
