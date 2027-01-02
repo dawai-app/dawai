@@ -56,7 +56,7 @@ impl Browser {
         self.lists(known, owner.back());
     }
 
-    fn lists(&self, known: Arc<Known>, back: Back) {
+    pub(super) fn lists(&self, known: Arc<Known>, back: Back) {
         if let Some(songs) = known.songs_folder() {
             self.picked.has_songs_folder(songs);
         }
