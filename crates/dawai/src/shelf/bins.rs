@@ -11,7 +11,7 @@ use song::folders;
 use song::saving;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tools::{Because, Cant, No};
 
 impl There {
@@ -34,6 +34,13 @@ impl There {
             let said = only_online(&at, Then::Bin);
             return Err(No::Cant(Cant::because(Because::OnlyOnline, &said)));
         }
+        // Somebody can have moved the open one in there, and nothing was saved since. It tells others, so nothing may be locked yet.
+        let open = self.known.place(self.open);
+        let open = open.and_then(|place| place.finds().ok());
+        let open = open.unwrap_or_else(|| self.open_at());
+        if is_inside(&open, its) {
+            return Err(has_another(&at, &open));
+        }
 
         self.bins_it(number, its, goes)
     }
@@ -49,6 +56,11 @@ impl There {
         let _places = lock(&self.places);
         // It can just have been closed, and have its own name by now. It's still the same folder.
         let at = self.numbered(number)?;
+        // The open one can have been moved since. Its path comes first: one that's elsewhere can be on a disk that hangs.
+        let open = self.open_at();
+        if open.starts_with(&at) && is_inside(&open, its) {
+            return Err(has_another(&at, &open));
+        }
         is_closed(&at, Then::Bin)?;
         let went = saving::take_away(&at, || {
             // Nobody can open it from here on. Once more, right before it goes: what's there is the song that was asked for, and no
@@ -56,6 +68,9 @@ impl There {
             is_as_it_was(&at)?;
             if which(&at) != Some(its) {
                 return Err(gone(&folder_name(&at)));
+            }
+            if let Some(other) = song_right_inside(&at).map_err(|e| failed(&at, &reason(&e)))? {
+                return Err(has_another(&at, &other));
             }
             goes(&at).map_err(|not| not_binned(&at, not))
         });
@@ -106,6 +121,34 @@ impl There {
 
 fn gone(name: &str) -> No {
     No::Cant(not_there(name))
+}
+
+/// Whether the song at `at` is there, and somewhere in the folder with these numbers. That can be written in another way in its path,
+/// such as in other capitals. If it's that folder itself, another song took its place.
+fn is_inside(at: &Path, folder: (u64, u64)) -> bool {
+    let mut above = at.ancestors().skip(1);
+    which(at).is_some() && above.any(|one| which(one) == Some(folder))
+}
+
+/// A song in this folder, open or not. One that's deeper inside isn't looked for, a link isn't one, and what begins with a dot isn't
+/// one yet.
+fn song_right_inside(at: &Path) -> io::Result<Option<PathBuf>> {
+    for file in fs::read_dir(at)? {
+        let file = file?;
+        let is_hidden = file.file_name().as_encoded_bytes().starts_with(b".");
+        if !is_hidden && file.file_type()?.is_dir() && saving::is_song(&file.path()) {
+            return Ok(Some(file.path()));
+        }
+    }
+    Ok(None)
+}
+
+fn has_another(at: &Path, other: &Path) -> No {
+    let (name, other) = (folder_name(at), folder_name(other));
+    let said = format!(
+        "“{name}” can't go in the Bin, because “{other}” is inside it. In Finder, right-click “{name}”, choose Show Package Contents, and move “{other}” out first."
+    );
+    No::Cant(Cant::because(Because::Failed, &said))
 }
 
 /// Its lock couldn't be had, so it was never asked to go.
@@ -164,7 +207,6 @@ mod tests {
     use crate::songs::ENDS;
     use song::Song;
     use std::os::unix::fs::symlink;
-    use std::path::PathBuf;
     use std::sync::Arc;
 
     /// Rain is open, and Hail and Snow are closed.
