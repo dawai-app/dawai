@@ -373,7 +373,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
   - **When dawai is quit.** If the song's thread hangs, that's done from outside it after a second.
 - **Another player is only made** for the first Play, for another rate, after a node has failed, after what rang was cut, and where the one there can't follow: it has refused a plan, or there's no sound device that runs. Then what still rings fades in 5 ms.
 - **What goes round lasts at least 5 ms.** If a new tempo makes it shorter, the song plays on through its end.
-- **A plan says which tracks begin afresh,** as with a launch. There the rest of a held note plays from the moment on. An edit never does that.
+- **A plan says which tracks begin afresh,** as with a launch. There the rest of a held note plays from the moment on. An edit never does that, with one exception: **opening a version, its Undo and its Redo.** There a track begins afresh if a note that sounds at that moment is gone or another one in what comes, or if a note is held there that isn't sounding: otherwise the music would have holes until the next notes. It also does if what plays the held note is another patch in what comes: otherwise the note would go on in the old one, as after an edit, and the version would only be heard from the next note on. Every other track plays on untouched, its echoes too. Nobody can ask for this in an edit ([#2260](https://github.com/dawai-app/dawai/issues/2260)).
 - **A node that failed stays off when plans change.** Switched off and on again, or by `restart`, it gets another try: as a new node, with nothing in it. In a Notes box that's the whole box, and what sounds rings out in the old one.
 - **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
 - **The tempo can move while the song plays,** smoothly and many times a second: see "A moved tempo" under Performing. Nothing may make that harder. So a changed tempo never needs another player, or the engine to start again. And nothing that comes from beats or bars is worked out in samples once and then kept: it follows the tempo of now.
@@ -504,11 +504,10 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 ## Coming: songs in any folder
 
-Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161), [#2251](https://github.com/dawai-app/dawai/issues/2251)). Until then songs are as above. [Versions](song-format.md#versions) can be made, listed and named. Opening one and "Save as" are in [song-format.md](song-format.md#coming-songs-as-projects). The messages with the window are [on the ticket](https://github.com/dawai-app/dawai/issues/2161#issuecomment-8293742539) until they're in `messages.ts`.
+Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161), [#2251](https://github.com/dawai-app/dawai/issues/2251)). Until then songs are as above. [Versions](song-format.md#versions) can be made, listed, named and opened. "Save as" is in [song-format.md](song-format.md#coming-songs-as-projects). The messages with the window are [on the ticket](https://github.com/dawai-app/dawai/issues/2161#issuecomment-8293742539) until they're in `messages.ts`.
 
 - **Moved in Finder while it's open** ([#2265](https://github.com/dawai-app/dawai/issues/2265), to be tried on a Mac first): dawai asks the Mac where the folder is that it holds the lock on, and goes on saving there. What has come in its place is never written to. In the Bin, on another disk or nowhere, the song stays open and says that it can't be saved.
 - **A song opens up there without being opened** ([#2264](https://github.com/dawai-app/dawai/issues/2264)): only the first part of its file is read, because samples stand before clips and notes, by the threads that read folders. One reader does this for a closed song and for any version. A sound in it is heard and brought in as one from a folder, without its slices, loop or root. The other song isn't changed or locked.
-- **To be tried first:** opening a version changes nearly everything at once. Whether the music can play on through that in a song with 200 tracks isn't known ([#2260](https://github.com/dawai-app/dawai/issues/2260)).
 
 ## Not proven yet
 
