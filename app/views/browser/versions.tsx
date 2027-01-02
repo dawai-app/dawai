@@ -62,7 +62,7 @@ export function useVersionRows(song: Song, act: Act, folders: FoldersHere | unde
   const within = (v: Version, sounds: (version: number) => ReactNode) => {
     if (!unfolded(v)) return null;
     const got = read(v), text = got?.why ?? (!got?.sounds ? "Reading…" : got.sounds.length ? undefined : "No sounds");
-    return text === undefined ? sounds(v.version) : <li key={`in ${v.version}`} className="dim none under deeper" role="status">{text}</li>;
+    return text === undefined ? sounds(v.version) : <li key={`in ${v.version}`} className="dim none under deeper"><span role="status">{text}</span></li>;
   };
   const rows = (sounds: (version: number) => ReactNode) => act.newVersion && shown ? (
     <>

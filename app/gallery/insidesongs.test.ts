@@ -97,7 +97,7 @@ test("a version that can't be opened: the song opens with its latest work, and t
   await arrow(page, "Harbour lights").click();
   await group(page, "Versions").locator("[aria-expanded]").click();
   await version(page, "Version 1").dblclick();
-  await says(page, "“Version 1” can’t be opened. This is the latest work. It’s damaged.");
+  await says(page, "Version 1 can’t be opened. This is the latest work. It’s damaged.");
 });
 
 test("while it's read, and for one that can't be, its row says so", async () => {
@@ -159,6 +159,7 @@ test("a song with hundreds of sounds draws only the rows near what's in sight, a
   await panel(page).getByRole("button", { name: "Show 7 more" }).waitFor();
   for (const [width, height] of [[1080, 700], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });
+    await page.locator(".sounds").evaluate((e) => e.closest(".scrolls")!.scrollTo(0, 0));
     await clean(page);
   }
   assert.deepEqual(faults, []);
