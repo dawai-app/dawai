@@ -79,7 +79,7 @@ struct Where {
 }
 
 /// So often in a row something is done again because the folder was moved in the middle of it. Nobody does that faster.
-const MOVES: usize = 5;
+const MOVES: usize = 6;
 
 /// What a file is, whatever its path: its disk, and its number there.
 type Which = (u64, u64);
@@ -284,27 +284,46 @@ impl Folder {
 }
 
 /// Somebody can move the folder between the look where it is and what's done there. Then nothing is found in the old place, as if it
-/// weren't in the song, so it's done again in the new one. `does` changes nothing if it says that something isn't there.
+/// weren't in the song, so it's done again in the new one. That something isn't there counts only once it's said twice in one place:
+/// the folder can have been away and back.
+///
+/// **Only what said that something isn't there is done again,** and `does` has changed nothing then: it opens a file, and what's
+/// written in that comes after this, or it's a single step of the disk's. So no line is ever added twice.
 fn once_it_rests<T>(
     finds: impl Fn() -> io::Result<PathBuf>,
     mut does: impl FnMut(&Path) -> io::Result<T>,
 ) -> io::Result<T> {
-    let mut at = finds()?;
+    let (mut at, mut is_sure) = (finds()?, false);
     for _ in 0..MOVES {
         let done = does(&at);
-        if !done
-            .as_ref()
-            .is_err_and(|e| e.kind() == ErrorKind::NotFound)
-        {
+        if !matches!(&done, Err(e) if e.kind() == ErrorKind::NotFound) {
             return done;
         }
         let now = finds()?;
-        if now == at {
+        if now == at && is_sure {
             return done;
         }
+        is_sure = now == at;
         at = now;
     }
-    does(&at)
+    Err(io::Error::other(Moving))
+}
+
+/// The folder was somewhere else each time. So nobody knows what's in it just now, and it's never said that something isn't there.
+#[derive(Debug)]
+struct Moving;
+
+impl std::fmt::Display for Moving {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "the song's folder is being moved")
+    }
+}
+
+impl std::error::Error for Moving {}
+
+/// Whether that's all that was wrong. Then it's worth asking again in a moment.
+pub fn is_being_moved(e: &io::Error) -> bool {
+    e.get_ref().is_some_and(|why| why.is::<Moving>())
 }
 
 /// Nothing, if it says that there's no such file.

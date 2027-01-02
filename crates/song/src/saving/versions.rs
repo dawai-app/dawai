@@ -11,7 +11,7 @@
 //! whole, wherever a crash came. The recordings it names are on disk already: each is before the edit that uses it.
 //!
 //! Which one the song is on isn't written down. It's the one with the newest change, of those that the song has.
-use super::disk::{Disk, swap_in};
+use super::disk::{Disk, is_being_moved, swap_in};
 use super::read::{read_song, read_start};
 use super::samples::in_letters;
 use super::text::{NotRead, Reader, as_text};
@@ -252,21 +252,29 @@ impl About {
     }
 }
 
-/// What can be told of one without reading its song.
-fn look_at(disk: &mut impl Disk, number: u64) -> Version {
-    let read = disk.read(&about_in(number)).ok().flatten();
+/// What can be told of one without reading its song. An error only if that can't be said just now.
+fn look_at(disk: &mut impl Disk, number: u64) -> io::Result<Version> {
+    let read = known(disk.read(&about_in(number)))?;
     let (about, cant) = match read.map(|all| About::read(&all)) {
         Some(Ok(about)) => {
-            let is_there = matches!(disk.size(&song_in(number)), Ok(Some(n)) if n == about.bytes);
+            let is_there = known(disk.size(&song_in(number)))? == Some(about.bytes);
             (Some(about), (!is_there).then_some(CantUse::Damaged))
         }
         Some(Err(NotRead::Newer(_))) => (None, Some(CantUse::Newer)),
         Some(Err(NotRead::Damaged(_))) | None => (None, Some(CantUse::Damaged)),
     };
-    Version {
+    Ok(Version {
         number,
         about,
         cant,
+    })
+}
+
+/// A file that can't be read is as good as none, unless the song is just being moved.
+fn known<T>(read: io::Result<Option<T>>) -> io::Result<Option<T>> {
+    match read {
+        Err(e) if is_being_moved(&e) => Err(e),
+        read => Ok(read.ok().flatten()),
     }
 }
 
@@ -319,7 +327,8 @@ impl Kept {
             return Ok(());
         }
         let names = disk.names(VERSIONS)?;
-        self.all = numbers(&names).map(|n| (n, look_at(disk, n))).collect();
+        let all = numbers(&names).map(|n| look_at(disk, n).map(|one| (n, one)));
+        self.all = all.collect::<io::Result<_>>()?;
         self.found = true;
         let changes = self.all.values().filter_map(|version| {
             let about = version.about.as_ref()?;
@@ -461,8 +470,9 @@ impl Kept {
         };
         let named = swap_in(disk, &about_in(number), &about.written());
         // If it failed at the very end, it has the new one all the same.
-        let now = look_at(disk, number);
-        if now.about.is_some() {
+        if let Ok(now) = look_at(disk, number)
+            && now.about.is_some()
+        {
             *version = now;
         }
         Ok(named?)

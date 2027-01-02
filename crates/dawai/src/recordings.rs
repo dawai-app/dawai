@@ -5,7 +5,7 @@
 //! can't be read is looked for again now and then, and comes like any other once it's there. So does one that doesn't fit, once
 //! there's room.
 use crate::memory::{Full, LETS_GO, Memory, NoRoom};
-use song::saving::{Found, Glance, Samples};
+use song::saving::{Found, Glance, Samples, is_being_moved};
 use song::{Kind, Records};
 use sound_files::{SoundFile, Unreadable};
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,6 +25,9 @@ const LOOKS: Duration = Duration::from_secs(5);
 /// How long something new has to stand still before it's read. A long file can take a while to be copied to its place. And
 /// how often it asks whether there's room by now for one that didn't fit.
 const SETTLES: Duration = Duration::from_secs(1);
+
+/// How long it waits for a song that's being moved again and again.
+const MOVES: Duration = Duration::from_millis(10);
 
 type Finds = Box<dyn Fn(&str) -> Result<Option<PathBuf>, String> + Send>;
 
@@ -70,11 +73,18 @@ impl Find {
 /// Looks in the folder of a song that's open.
 pub fn find_in(samples: Samples) -> Find {
     let its = samples.clone();
-    let find = move |file: &str| match samples.find(file) {
-        Ok(Found::At(path)) => Ok(Some(path)),
-        Ok(Found::Missing) => Ok(None),
-        Ok(Found::Changed) => Err("The file isn't the sample this song had.".into()),
-        Err(e) => Err(format!("{e}.")),
+    let find = move |file: &str| loop {
+        return match samples.find(file) {
+            Ok(Found::At(path)) => Ok(Some(path)),
+            Ok(Found::Missing) => Ok(None),
+            Ok(Found::Changed) => Err("The file isn't the sample this song had.".into()),
+            // It looks the same there afterwards, so nobody would ask again.
+            Err(e) if is_being_moved(&e) => {
+                thread::sleep(MOVES);
+                continue;
+            }
+            Err(e) => Err(format!("{e}.")),
+        };
     };
     Find::new(find, move |file| its.glance(file))
 }

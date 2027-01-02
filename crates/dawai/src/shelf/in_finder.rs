@@ -124,8 +124,9 @@ mod tests {
     use crate::folder;
     use crate::known::News;
     use crate::library::tests::Place;
-    use song::saving::{self, Ending, Found, NewVersion};
+    use song::saving::{self, BesideLine, Did, Ending, Found, NewVersion};
     use song::{By, Id, Song, Step, Who};
+    use std::collections::BTreeSet;
     use std::fs;
 
     /// It lands where another song was that's in the list too.
@@ -203,7 +204,7 @@ mod tests {
                 moved
             });
             let samples = open.samples.clone();
-            let (song, saver) = (&mut open.song, &mut open.saver);
+            let (song, saver, beside) = (&mut open.song, &mut open.saver, &mut open.beside);
             let went = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 for n in 0..150_i64 {
                     let take = format!("take {n}");
@@ -213,6 +214,16 @@ mod tests {
                     let step = Step::set(Id::SONG, "name", format!("Rain {n}"));
                     song.edit(vec![step], By::new(&Who::new("p1"), n, 1))
                         .unwrap();
+                    if n % 10 == 9 {
+                        beside.add(BesideLine {
+                            after: n as u64,
+                            date: n,
+                            who: Who::new("p1"),
+                            name: None,
+                            did: Did::SavedRack(format!("Rack {n}")),
+                        });
+                        saver.save_beside(beside);
+                    }
                     saver.save(song);
                     let state = saver.wait();
                     assert_eq!((state.trouble, state.warning), (None, None), "{n}");
@@ -240,6 +251,13 @@ mod tests {
             false => (at(&b), &a),
         };
         assert_eq!(fs::read_dir(left).unwrap().count(), 0);
+        // Each line was added once.
+        for (file, least) in [("history.jsonl", 150), ("beside.jsonl", 15)] {
+            let text = fs::read_to_string(now.join(file)).unwrap();
+            let each: BTreeSet<&str> = text.lines().collect();
+            assert_eq!(each.len(), text.lines().count(), "{file}");
+            assert!(each.len() >= least, "{file}: {}", each.len());
+        }
         let again = saving::open(&now, translator::nodes()).unwrap();
         assert!(again.notes.is_empty());
         assert!(again.song.records().iter().eq(open.song.records().iter()));

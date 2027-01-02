@@ -3,7 +3,7 @@ use crate::common::{all_nodes, by};
 use song::saving::testing::open_nearly_full;
 use song::saving::{
     Because, BesideLine, Did, Ending, Found, Glance, KeepsUp, NewVersion, Opened, Saver, State,
-    agreed_name, make, make_from, open,
+    agreed_name, is_being_moved, make, make_from, open,
 };
 use song::*;
 use std::fs::{self, File, Permissions};
@@ -522,6 +522,85 @@ fn a_song_thats_nowhere_to_be_saved_waits_until_it_is() {
         super::is_same(&made.song, &open(&out, all_nodes()).unwrap().song);
         fs::remove_dir_all(out).unwrap();
     }
+}
+
+/// A folder that's somewhere else each time somebody hears where it is.
+#[derive(Clone)]
+struct Restless {
+    at: Arc<Mutex<PathBuf>>,
+    rests: Arc<AtomicBool>,
+}
+
+impl Restless {
+    fn moves(&self, at: &mut PathBuf) {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let to = at.with_file_name(format!("Away {n}.dawai"));
+        fs::rename(&*at, &to).unwrap();
+        *at = to;
+    }
+}
+
+impl KeepsUp for Restless {
+    fn where_is(&self, _: &File) -> io::Result<PathBuf> {
+        Ok(self.at.lock().unwrap().join("in-use"))
+    }
+
+    fn has_moved(&self, _: &Path, _: &Path) {
+        if !self.rests.load(Ordering::Relaxed) {
+            self.moves(&mut self.at.lock().unwrap());
+        }
+    }
+}
+
+/// Then nobody can tell what's in it. It's never said that something isn't there, and nothing is done twice.
+#[test]
+fn what_cant_be_found_because_the_song_keeps_moving_isnt_taken_for_gone() {
+    let place = Place::new();
+    let at = fs::canonicalize(&place.0).unwrap().join("Morning.dawai");
+    let mut made = make(&at, all_nodes()).unwrap();
+    let take = made.samples.add(&b"a take"[..], Ending::Flac).unwrap();
+    let new = || NewVersion {
+        name: None,
+        date: 0,
+        who: Who::new("p1"),
+        called: None,
+    };
+    let version = made.saver.make_version(&made.song, new());
+    assert_eq!(version.recv().unwrap().unwrap().version, 1);
+    made.saver.close(&made.song).unwrap();
+
+    let mut made = open(&at, all_nodes()).unwrap();
+    is_at_rest(&mut made.saver);
+    let finder = Restless {
+        at: Arc::new(Mutex::new(at)),
+        rests: Arc::default(),
+    };
+    made.place.is_kept_up_by(finder.clone());
+    finder.moves(&mut finder.at.lock().unwrap());
+    let why = made.samples.find(&take).unwrap_err();
+    assert!(is_being_moved(&why), "{why}");
+    let why = made.samples.add(&b"another"[..], Ending::Flac).unwrap_err();
+    assert!(is_being_moved(&why), "{why}");
+    let last = rename(&mut made.song, "After");
+    let version = made.saver.make_version(&made.song, new());
+    let why = version.recv().unwrap().unwrap_err();
+    assert!(format!("{why:?}").contains("being moved"), "{why:?}");
+    let trouble = made.saver.wait().trouble.expect("it says so");
+    assert!(trouble.contains("is being moved"), "{trouble}");
+
+    finder.rests.store(true, Ordering::Relaxed);
+    until(&made.saver, "it's saved", |state| state.saved == last);
+    let at = finder.at.lock().unwrap().clone();
+    let found = Found::At(at.join("samples").join(&take));
+    assert_eq!(made.samples.find(&take).unwrap(), found);
+    let version = made.saver.make_version(&made.song, new());
+    assert_eq!(version.recv().unwrap().unwrap().version, 2);
+    assert_eq!(names(&at.join("versions")), ["1", "2"]);
+    made.saver.close(&made.song).unwrap();
+    let history = fs::read_to_string(at.join("history.jsonl")).unwrap();
+    assert_eq!(history.matches("After").count(), 1, "{history}");
+    super::is_same(&made.song, &open(&at, all_nodes()).unwrap().song);
 }
 
 /// More numbers than are set aside at once. There was some trouble before, but not any more.

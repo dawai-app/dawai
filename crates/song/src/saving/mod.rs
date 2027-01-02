@@ -58,7 +58,7 @@ pub mod testing;
 
 pub use agreed::{Agreed, agreed_name, move_folder, rename_folder};
 pub use beside::{Beside, BesideLine, Did};
-pub use disk::{Disk, KeepsUp, Place};
+pub use disk::{Disk, KeepsUp, Place, is_being_moved};
 pub use rack::SavedRack;
 pub use samples::{Ending, Found, Glance, Samples, is_a_recording};
 pub use sound::{Sound, SoundSort};
