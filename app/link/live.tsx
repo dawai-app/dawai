@@ -9,7 +9,7 @@ import { CouldNotStart, Reaching, Stopped } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { AboutText, heldOnLeaving } from "../views/about-text.ts";
 import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
-import { openedAt } from "./versions.ts";
+import { openedAt, useVersionOpened } from "./versions.ts";
 import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
 import { REAL, type Dawai, type Known } from "./dawai.ts";
@@ -151,6 +151,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   useHeardLater(known, who, say, unsay);
   useMusic(known, say, unsay);
   useSavedAs(known, who, act, say, unsay);
+  useVersionOpened(dawai, known, who, say, unsay);
   const aloud = useEnded(known);
   const over = known.state === "on" || known.state === "stopped" || !!known.fault?.quiet;
   useEffect(() => { if (over) unsay("not stopped"); }, [over]); // it is quiet, or it can be asked again
@@ -323,17 +324,17 @@ function useLeftClips({ plays }: Known, setSaid: (to: (all: Said[]) => Said[]) =
 }
 
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */
-function useComing(dawai: Dawai, { waiting, music, bars, taken, tempoTaken }: Known, who: ReadonlyMap<string, Person>) {
+function useComing(dawai: Dawai, { waiting, music, bars, taken, tempoTaken, versionOpened }: Known, who: ReadonlyMap<string, Person>) {
   const [coming, set] = useState<Change[]>([]), last = useRef<unknown[]>([]);
   useFrame(() => {
     const beat = dawai.beat();
     // Where a ramp goes comes with the place, and so does whether it's there.
     const heading = taken.map((t) => (t.does === "ramp" ? `${t.ends > dawai.running()} ${(dawai.mover(t.set, t.field.slice(4)) as { to?: number } | undefined)?.to}` : "")).join();
-    const now = [waiting, who, music?.time, music && barAt(music, beat), bars, begun(bars ?? [], dawai.running()), taken, tempoTaken, heading];
+    const now = [waiting, who, music?.time, music && barAt(music, beat), bars, begun(bars ?? [], dawai.running()), taken, tempoTaken, heading, versionOpened];
     if (now.every((x, i) => x === last.current[i])) return;
     last.current = now;
     const file = (name: string) => dawai.song.all("sample").find((s) => s.file === name)?.name ?? name;
-    set(music ? [...rampsOf(dawai, { taken, tempoTaken }, who, music, beat, dawai.running(), bars ?? []), ...comingOf(waiting, who, music, beat, dawai.running(), bars, file)] : []);
+    set(music ? [...rampsOf(dawai, { taken, tempoTaken }, who, music, beat, dawai.running(), bars ?? []), ...comingOf(waiting, who, music, beat, dawai.running(), bars, file, versionOpened)] : []);
   });
   return coming;
 }

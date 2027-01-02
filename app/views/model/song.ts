@@ -19,6 +19,8 @@ export type { InFolder, SongName, Version };
 export type Versions = Pick<VersionsNow, "versions" | "on">;
 /** "Version 4", or the name it's been given. */
 export const versionName = (v: Pick<Version, "version" | "name">) => v.name ?? `Version ${v.version}`;
+/** What a version is called in a sentence. Only a given name has quotes. */
+export const versionCalled = (v: Pick<Version, "version" | "name">) => (v.name === undefined ? `Version ${v.version}` : `“${v.name}”`);
 
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
  *  Keep that's being changed, by its line in What's happened. */

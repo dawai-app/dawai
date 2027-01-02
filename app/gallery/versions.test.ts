@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { theGallery } from "./open.ts";
-import { answered, pretend, says } from "./pretending.ts";
+import { answered, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const open = (scene = "versions") => gallery.open(`view=Song&pretend=${scene}`);
@@ -131,4 +131,39 @@ test("at both widths: none yet, and a long list that scrolls inside the panel", 
       await gallery.done(page);
     }
   }
+});
+
+const notices = (page: Page) => page.locator(".notice", { hasText: "opened" });
+/** An agent opens a version, which moves the first clip of the timeline. With `waits` that's heard from bar 15. */
+const agentOpens = (page: Page, opened: { version: number; name?: string; made_version?: number }, waits = false) => page.evaluate(([opened, waits]) => {
+  const p = (window as unknown as Its).pretend, clip = [...p.song.values()].find((x) => x.kind === "clip" && "at" in x)!;
+  p.about = [(clip as unknown as { in: (typeof p.about)[number] }).in];
+  p.opensVersion("a2", opened, [{ set: clip.id, field: "at", now: (clip as unknown as { at: number }).at + 4 }], waits ? { at: 56, running: p.playback.place.running + 15.5 } : undefined);
+}, [opened, waits] as const);
+
+test("an agent opens a version: said once with Undo, and the next one takes its place", async () => {
+  const { page, faults } = await open();
+  await agentOpens(page, { version: 2, name: "Warmer bass", made_version: 5 });
+  await says(page, "Moss opened “Warmer bass”. The latest work is “Version 5”.");
+  assert.deepEqual(await problems(page), []);
+  await agentOpens(page, { version: 3 });
+  await says(page, "Moss opened Version 3.");
+  assert.equal(await notices(page).count(), 1);
+  const number = await pretend(page, (p) => p.number);
+  await notices(page).getByRole("button", { name: "Undo", exact: true }).click();
+  await notices(page).waitFor({ state: "detached" });
+  await answered(page);
+  assert.deepEqual(await pretend(page, (p) => p.heard.flatMap((m) => (m.is === "undo" ? [m.number] : []))), [number]);
+  assert.deepEqual(faults, []);
+});
+
+test("while an agent’s opening waits it’s one line that says what’s to come, and cancelling it takes the notice away", async () => {
+  const { page, faults } = await open();
+  await agentOpens(page, { version: 2, name: "Warmer bass" }, true);
+  await says(page, "Moss opened “Warmer bass”.");
+  const rows = page.getByRole("list", { name: "Upcoming changes" }).getByRole("listitem");
+  await rows.getByRole("button", { name: "Cancel: Open “Warmer bass”" }).click();
+  await notices(page).waitFor({ state: "detached" });
+  await rows.waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
 });

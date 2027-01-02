@@ -237,6 +237,14 @@ export class Pretend {
     if (folder !== from) this.say({ is: "song_in", song_in: folder });
     this.say({ is: "saved_as", by, name, before, ...(this.leftOut.length && { left_out: this.leftOut }) });
   }
+  /** `by` opens a version: the song changes as `steps` say, and this window, which didn't ask, is told. With `lands` it waits
+   *  for that bar. */
+  opensVersion(by: string, opened: { version: number; name?: string; made_version?: number }, steps: readonly Step[], lands?: Place) {
+    const change = Object.assign(this.#edit(by, steps, {}), { title: `opened ${opened.name === undefined ? `Version ${opened.version}` : `“${opened.name}”`}` });
+    if (lands) this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number: change.edit, who: by, title: change.title, tracks: this.about, cue: false, asked: "bar", lands, held: false, needs: [], loading: [] }]) });
+    this.say({ is: "change", change, tracks: this.about });
+    this.say({ is: "version_opened", change: change.edit, by, ...opened });
+  }
   /** In the address for agents. */
   key = "k3y-nobody-sees";
   /** The old one was damaged. */
