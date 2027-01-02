@@ -44,6 +44,13 @@ A fairly standard DAW that agents can play as well as a person can.
 - Song, Clips and Sound views of one song.
 - Keyboard control and readable contrast, checked automatically.
 - **The browser:** sounds, samples, instruments, effects and racks in one list. You listen to a sound before you use it, and drag it onto a track, between two devices, or to a new track. There's a library for the whole app and one for the song. First what comes with dawai, then folders of your own, which dawai looks through for sounds, then what you save yourself. What you save in one song can be used in any other. ([#1508](https://github.com/dawai-app/dawai/issues/1508))
+- **Coming in the browser:** two halves, Devices and Files. Files has the open song and your folders, and a song opens up there like a folder, to its sounds and its versions. ([#2251](https://github.com/dawai-app/dawai/issues/2251))
+- **Coming: songs as projects.** ([#2161](https://github.com/dawai-app/dawai/issues/2161)) The owner said yes on 2 January 2027, to be built after copy 36.
+  - A song is kept wherever you save it. A folder can hold several, such as an album.
+  - Versions of a song: you keep one whenever you like, open any of them and work on from there. None is lost or rewound. The owner: "a version is just a version".
+  - Save as makes a song of its own and brings everything along.
+  - A File menu, with Open Recent.
+  - Agents may rename any song and make versions.
 
 ## Not building
 

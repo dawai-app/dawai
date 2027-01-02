@@ -165,7 +165,7 @@ The newest 4 are kept for each agent, in memory, and only for the song they were
 | `ungroup` | | A rack, by its name. What's in it stays |
 | `add: "macro"` | `name`, `to` | With `to` a rack, a knob of that rack's own. It only moves what's in the rack. `bass/dirt.pinned` puts it beside the song's macros |
 | `add: "row"`, `"section"`, `"tempo"`, `"signature"` | `name`, `at`, `bpm`, `then`, `is`, as they need | A tempo takes `at`, `bpm` and `then` (`hold` without it, or `line` to glide to the next), a signature `at` and `is`. Where one is already, the new one gets its place. The ones at the start are set, never added, moved or removed |
-| `set` | | `{setting: value}`, as many as you like. A list setting takes the whole list. A sample's `slices` takes a list of places, `8 equal` or `hits`. In a sampler's list, `{"slices": "break", "from": "C2"}` stands for all of them, one note each, going up. Places are plain numbers from its start, in beats if the song knows how many it has, otherwise in seconds. The reply gives the places, and what lost its slice. It's refused if someone else has changed how long the sample is, in beats or in itself, and the agent hasn't seen that: the same number would be another place |
+| `set` | | `{setting: value}`, as many as you like. A list setting takes the whole list. One entry of a sampler's `samples` or a Notes box's `rows` can also be set by the id `look` shows, as `{"i12.sample": "choir", "i12.pan": "-20"}`: only what's named changes, and the entry stays the same record. An id never means another entry, so one that's gone, such as after someone set the whole list, is refused with the sampler as it is now. A value an entry hasn't got, and the whole list and one of its entries in the same edit, are refused too. Adding or removing an entry takes the whole list, and a sample's slices aren't set this way. A sample's `slices` takes a list of places, `8 equal` or `hits`. In a sampler's list, `{"slices": "break", "from": "C2"}` stands for all of them, one note each, going up. Places are plain numbers from its start, in beats if the song knows how many it has, otherwise in seconds. The reply gives the places, and what lost its slice. It's refused if someone else has changed how long the sample is, in beats or in itself, and the agent hasn't seen that: the same number would be another place |
 | `notes` | `are`, `also` or `without`, and `bars` | `are` replaces them, in those bars or the whole clip |
 | `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. With `bars`, [nothing outside them changes](song-format.md#one-kind-of-change), and a point can also be exactly at their end. `in` is for a clip's curve. Empty takes them away |
 | `connect` | `to`, `by`, `tap` | See [connections](#connections) |
@@ -346,6 +346,7 @@ Anything else is refused.
 - **The reply to `play` says the bar it begins at.** While nothing plays, `look` says where `play` would begin, and that it's the person's play marker if the song stands elsewhere. Agents can't move the marker.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already does nothing, and the reply says so. **`stop` while nothing plays does nothing,** and the reply says that nothing was playing, and what ends something that still rings: turning down or switching off what makes it, which is heard at once. It says so each time, because nobody looks whether anything rings. Neither is a refusal.
 - **What `play` starts is heard, at once.** The reply says so. If no sound comes out, because dawai was started muted, there's no sound device or Volume is off, it says that instead. After a person's Pause an agent can start the music again, but only does if the person asks: the instructions for agents say so.
+- **`play` right after dawai has opened waits for the sound device,** for 3 seconds at most, if that's still being opened (#2146). Everybody else goes on meanwhile. If it isn't open by then, the refusal only says to try again in a moment. Any other reason why it can't play sends the person to the Mac's sound.
 - **If a person presses Play or Stop, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
 
 **A moved tempo is beside the song:** see [core.md](core.md#performing).
@@ -413,7 +414,7 @@ Anything else is refused.
 - **A note is played alone,** through its whole track and Master. Every setting is as it's set: automation belongs to the timeline, so it's left out. It's heard until it has rung out, at most 10 seconds after it ends.
 - **With `steps` it plays the song as that edit would leave it.** Nothing changes: no number, no line in the log, no sound for anyone. What `edit` would refuse is refused in the same words, but for what others changed since: nothing of theirs is written over. That still doesn't count as seen. Something that's only tried is called by its name and never by an id.
 - **It plays on a copy of the song,** on a thread that gives way to what people hear, and one at a time for all agents. The song is only needed for a moment.
-- **What takes over 45 seconds is refused as soon as that's clear,** with how many bars would fit. After 1.5 seconds it works that out from how fast this song goes on this Mac, so no number is fixed. A line with others before it counts in that time, and then the refusal says dawai was busy.
+- **Some bars that would take over 45 seconds end early,** at the last bar line there's time for (#2165). The first line says so, and with which `bars` to go on. After 1.5 seconds it works that out from how fast this song goes on this Mac, so no number is fixed, and a call that would take nearly all the time ends early too. With an `aim`, one note, a row or a player it's refused as soon as that's clear, because part of those says nothing. So are bars when not even one fits. A line with others before it counts in that time, and then the refusal says dawai was busy.
 
 ## `undo`
 
@@ -447,6 +448,15 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 - **`open` only takes a name that `list` gives.** Capitals only matter if they tell two songs apart. `list` has the songs folder, and every song that has been open since dawai started, wherever it is, so there's always a way back. The reply says which song was open before.
 - **Nothing is ever written over.** A name that's taken is refused, and so is one with `/`, `\` or `:` in it, one that begins or ends with a dot or a space, and one of more than 80 characters.
 - **What was begun in one song never goes on in the next.** An edit that needed something slow, or a `look` that waits, ends and says so. Every other agent is told in its next reply who opened what. If that reply isn't to `look`, what it asked for isn't done.
+
+### Coming: versions, and songs in folders
+
+Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). The words aren't settled: they're tried with a fresh agent first, and something else gets shorter to make room.
+
+- **Versions** ([#2268](https://github.com/dawai-app/dawai/issues/2268)): an agent can make a version, and `look` says which one the song is on and what they're called. It can't open one: that changes everybody's work at once, so it's the person's.
+- **Songs in folders** ([#2269](https://github.com/dawai-app/dawai/issues/2269)): `list` has the songs in the open song's folder and in those under "Folders" in the browser, and any other that has been open since dawai started, written `Album/Rain` and never as a path. Nothing is read for an agent that a person hasn't opened in the browser: if a folder isn't read yet, the reply says so. An agent opens one by the rules above, and can rename any. It makes a new one only in the open song's folder, or in one under "Folders" that has a song in it already.
+- It can't put a song in the Bin or show it in Finder.
+- **`copy` becomes "Save as"** ([#2266](https://github.com/dawai-app/dawai/issues/2266)): everything comes along, and the work goes on in the new song.
 
 ## A player's code
 
