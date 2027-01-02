@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// What a recording is called until it's all there. Only then is its fingerprint known.
@@ -23,7 +23,8 @@ const PIECE: u64 = 1 << 20;
 pub struct Samples {
     /// One recording comes in at a time.
     disk: Arc<Mutex<Folder>>,
-    folder: PathBuf,
+    /// The same folder, to look in while one comes in.
+    reads: Arc<Folder>,
 }
 
 /// How a recording's name ends, so that other programs can open it. It comes from what's in the file, never from what the
@@ -101,14 +102,18 @@ impl Glance {
 impl Samples {
     pub(super) fn new(disk: Folder) -> Samples {
         Samples {
-            folder: disk.path().join(SAMPLES),
+            reads: Arc::new(disk.another()),
             disk: Arc::new(Mutex::new(disk)),
         }
     }
 
     /// The song's own folder, which these are in.
-    pub fn song_folder(&self) -> &Path {
-        self.folder.parent().unwrap_or(&self.folder)
+    pub fn song_folder(&self) -> PathBuf {
+        self.reads.place().at()
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.reads.to_read(SAMPLES)
     }
 
     /// Puts a recording in, and gives what the song calls it: a sample's `file`. Once this returns it's on disk, so do it
@@ -142,9 +147,9 @@ impl Samples {
         let Some(its) = fingerprint_in(file) else {
             return Ok(Found::Missing);
         };
-        let mut found = Found::Missing;
+        let (mut found, folder) = (Found::Missing, self.folder());
         for name in Ending::ALL.map(|ending| name(its, ending)) {
-            let path = self.folder.join(name);
+            let path = folder.join(name);
             // In a song from someone else it could also be a pipe that never answers, or a link to something without an end.
             // Only a file is opened.
             let is_file = match fs::metadata(&path) {
@@ -164,7 +169,8 @@ impl Samples {
     pub fn glance(&self, file: &str) -> Glance {
         let its = fingerprint_in(file).into_iter();
         let names = its.flat_map(|its| Ending::ALL.map(|ending| name(its, ending)));
-        Glance::at(names.map(|name| self.folder.join(name)))
+        let folder = self.folder();
+        Glance::at(names.map(|name| folder.join(name)))
     }
 
     /// Copies every recording that a sample of this song plays into another song's folder. They're on disk once this returns.
@@ -198,7 +204,7 @@ impl Samples {
                 disk.sync_names("")?;
                 has_any = true;
             }
-            let to = disk.path().join(SAMPLES).join(name);
+            let to = disk.to_read(SAMPLES).join(name);
             // On a Mac's own disk it takes no room, however long it is.
             fs::copy(&from, &to)?;
             // Only for reading: one that nobody may write in is copied like that.

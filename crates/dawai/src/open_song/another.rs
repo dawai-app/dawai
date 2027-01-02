@@ -166,10 +166,10 @@ impl OpenSong {
         let Ready {
             opened,
             reader,
-            at,
             is_told,
             instead,
         } = ready;
+        let place = opened.place.clone();
         let moves = std::mem::replace(&mut self.moves, Moves::Nothing);
         let next = OpenSong::opened(opened, moves, self.you.clone()).read_by(reader);
         let mut old = std::mem::replace(self, next);
@@ -200,7 +200,7 @@ impl OpenSong {
         let (mut before, mut remembers) = (String::new(), None);
         if let Some(mut shelf) = old.shelf.take() {
             let was = shelf.open();
-            remembers = Some(shelf.opens(at, instead, old.calls_itself(), self.run));
+            remembers = Some(shelf.opens(place, instead, old.calls_itself(), self.run));
             before = shelf.called(was, self.calls_itself());
             // One that hasn't been told of the last song still thinks of the one before that.
             for one in old.people.iter().filter(|one| !one.is_person) {

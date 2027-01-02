@@ -13,13 +13,13 @@ use crate::bring_in::reason;
 use crate::browser::Browser;
 use crate::folder::Folder;
 use crate::follows::Follows;
-use crate::known::{KeepsIn, Known};
+use crate::known::{At, KeepsIn, Known};
 use crate::memory::Memory;
 use crate::recordings::{Reader, find_in};
 use crate::songs::{ENDS, LAST, Then, folder_name, is_partly_online, only_online, remember, why};
 use crate::{Kept, PERSON, picked, you};
 use link::{CantPick, InFolder, RecentSong};
-use song::saving::{self, Note, Opened, Samples, Trouble};
+use song::saving::{self, Note, Opened, Place, Samples, Trouble};
 use song::{By, Id, Song, Step, Who, folders};
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -83,17 +83,17 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Shelf {
-    /// `songs`: the person's folder of songs, if dawai was given one. `open`: the song that's open. `own`: dawai's own folder.
+    /// `songs`: the person's folder of songs, if dawai was given one. `open`: where the song is that's open. `own`: dawai's own folder.
     /// It looks what's beside that song, so not on the song's thread.
-    pub fn new(songs: Option<PathBuf>, open: PathBuf, own: &Folder, memory: u64) -> Shelf {
+    pub fn new(songs: Option<PathBuf>, open: Place, own: &Folder, memory: u64) -> Shelf {
         let follows = songs.clone();
         let follows = follows.map(|songs| Follows::new(songs, own.keeps(LAST)));
         let names = match follows {
-            Some(_) => names_beside(&open).unwrap_or_default(),
+            Some(_) => names_beside(&open.at()).unwrap_or_default(),
             None => vec![],
         };
         let known = Arc::new(Known::kept(songs.clone(), own));
-        let open = known.opens(&open, None);
+        let open = known.opens(At::Open(open), None);
         known.save();
         Shelf {
             songs,
@@ -164,15 +164,15 @@ impl Shelf {
     /// the song's thread.
     pub(crate) fn opens(
         &mut self,
-        at: PathBuf,
+        open: Place,
         instead: Option<usize>,
         name: &str,
         run: u64,
     ) -> impl FnOnce(bool) -> Closed + Send + use<> {
         let before = self.open;
         self.known.closes(before, name);
-        let was_at = self.known.at(before);
-        let number = self.known.opens(&at, instead);
+        let (was_at, at) = (self.known.at(before), open.at());
+        let number = self.known.opens(At::Open(open.clone()), instead);
         self.open = number;
         {
             // Until the disk has been looked at, which is right after the one before is closed.
@@ -190,6 +190,8 @@ impl Shelf {
         let name = name.to_string();
         move |is_closed| {
             let mut places = lock(&places);
+            // Where they are by now.
+            let (was_at, at) = (known.at(before), open.at());
             // Yet another can have been opened since.
             let remembered = match places.newest < run {
                 true => remember(&places.kept, &at).map_err(|why| {
@@ -243,7 +245,6 @@ impl Shelf {
 pub struct Ready {
     pub opened: Opened,
     pub reader: Reader,
-    pub at: PathBuf,
     /// Its notes say already that the folder of the song before won't get its name.
     pub is_told: bool,
     /// The place of the one that it takes the place of among the newest songs: the same song, which somebody had moved.
@@ -452,8 +453,8 @@ impl There {
         }
         // Another song is there, and that isn't the one that was meant.
         match one.is_gone {
-            true => Err(No::Cant(not_there(&folder_name(&one.at)))),
-            false => Ok(one.at),
+            true => Err(No::Cant(not_there(&folder_name(&one.at())))),
+            false => Ok(one.at()),
         }
     }
 
@@ -495,7 +496,7 @@ impl There {
         })?;
         // It's the same song, also if its folder has just got its name.
         self.known.moved(&was_at, &at);
-        Ok(self.ready(opened, at, None, instead)?)
+        Ok(self.ready(opened, None, instead)?)
     }
 
     /// The folder that a new song is to go in, and where that really is. Nothing is made. `at`: None for the one used last, or for
@@ -592,7 +593,7 @@ impl There {
                 _ => why.into(),
             }
         })?;
-        Ok(self.ready(opened, at, None, None)?)
+        Ok(self.ready(opened, None, None)?)
     }
 
     /// A name that's free in this folder, and what the folder is called. `save_as`: for another one of the open song.
@@ -643,7 +644,6 @@ impl There {
     fn ready(
         &self,
         mut opened: Opened,
-        at: PathBuf,
         made_after: Option<u64>,
         instead: Option<usize>,
     ) -> Result<Other, String> {
@@ -660,7 +660,6 @@ impl There {
             song: Box::new(Ready {
                 opened,
                 reader,
-                at,
                 is_told,
                 instead,
             }),
@@ -680,7 +679,7 @@ impl Songs for There {
         }
         // From outside.
         let others = in_folder.into_iter();
-        let others = others.filter(|at| been.iter().all(|(_, one)| one.at != *at));
+        let others = others.filter(|at| been.iter().all(|(_, one)| one.at() != *at));
         let others = others.map(|at| Listed {
             name: folder_name(&at),
             at,
@@ -688,15 +687,16 @@ impl Songs for There {
         });
         let mut all: Vec<Listed> = others.collect();
         for (place, one) in been {
+            let at = one.at();
             // One that somebody has renamed in Finder is there by its new name. One from elsewhere stays, and opening it says so.
-            let is_ours = songs.is_some() && one.at.parent() == songs;
+            let is_ours = songs.is_some() && at.parent() == songs;
             let is_open = place == self.open;
-            if is_ours && !is_open && is_gone(&one.at) {
+            if is_ours && !is_open && is_gone(&at) {
                 continue;
             }
             all.push(Listed {
                 name: self.known.called(place, self.open, &self.name),
-                at: one.at,
+                at,
                 is_open,
             });
         }
@@ -719,7 +719,7 @@ impl Songs for There {
         let song = named(song.clone(), name)?;
         let opened = saving::copy(&at, song, samples, goes_on);
         let opened = opened.map_err(|why| without_path(&why, &at))?;
-        self.ready(opened, at, Some(*newest), None)
+        self.ready(opened, Some(*newest), None)
     }
 }
 

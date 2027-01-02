@@ -57,7 +57,7 @@ pub mod testing;
 
 pub use agreed::{Agreed, move_folder};
 pub use beside::{Beside, BesideLine, Did};
-pub use disk::Disk;
+pub use disk::{Disk, Place};
 pub use rack::SavedRack;
 pub use samples::{Ending, Found, Glance, Samples, is_a_recording};
 pub use sound::{Sound, SoundSort};
@@ -99,6 +99,8 @@ pub struct Opened {
     pub samples: Samples,
     /// What its folder was called when that was its own name too.
     pub agreed: Agreed,
+    /// Where its folder is.
+    pub place: Place,
     /// What was wrong with it, for the person who opened it. Mostly there's nothing.
     pub notes: Vec<Note>,
 }
@@ -282,6 +284,7 @@ fn make_with(
         }
     })?;
     let (people, beside) = (writer.people().clone(), writer.beside().clone());
+    let place = writer.disk.place().clone();
     let samples = Samples::new(writer.disk.another());
     let agreed = Agreed::read(writer.disk.another());
     let saver = Saver::start(writer, Ok(on_disk), &mut song).map_err(couldnt)?;
@@ -300,6 +303,7 @@ fn make_with(
         saver,
         samples,
         agreed,
+        place,
         notes,
     })
 }
@@ -405,6 +409,7 @@ fn open_on<D: Disk + 'static>(
         },
     };
     let there = disk::Folder::new(real, in_use);
+    let place = there.place().clone();
     let samples = Samples::new(there.another());
     let agreed = Agreed::read(there.another());
     let mut begun = begin(disk(there), nodes, renamed).map_err(|why| why.told(whole))?;
@@ -420,6 +425,7 @@ fn open_on<D: Disk + 'static>(
         saver,
         samples,
         agreed,
+        place,
         notes: begun.notes,
     })
 }
