@@ -76,7 +76,7 @@ pub(crate) struct One {
     closing_as: Option<String>,
     /// Whether it has been open since dawai started. Agents only hear of those, and of what's in the songs folder.
     was_open: bool,
-    /// Another song is where this one was.
+    /// Another song is where this one was. Never the open one: that has its [`Place`], and may be found somewhere else yet.
     pub is_gone: bool,
 }
 
@@ -290,9 +290,9 @@ impl Known {
         }
     }
 
-    /// Somebody has moved the folder of the open song, and its [`Place`] has the new one. `places` would know nothing of it.
-    pub(crate) fn has_moved(&self, from: &Path, to: &Path) {
-        self.all().moves(from, to);
+    /// Somebody has moved the folder of the open song, this one, and its [`Place`] has the new one. `places` would know nothing of it.
+    pub(crate) fn has_moved(&self, place: usize, from: &Path, to: &Path) {
+        self.all().goes(place, from, to);
         self.says(News::Moved(from));
     }
 
@@ -360,12 +360,19 @@ impl Known {
         let was = {
             let mut all = self.all();
             let one = &mut all.songs[place];
+            let was = one.at();
+            let now = now.unwrap_or(&was);
             one.closing_as = None;
-            one.at = At::Closed(one.at());
-            one.at()
+            one.at = At::Closed(now.into());
+            if now != was {
+                all.goes(place, &was, now);
+            } else if all.places.get(&was) != Some(&place) {
+                all.loses_its_place(place);
+            }
+            was
         };
-        if let Some(now) = now {
-            self.moved(&was, now);
+        if now.is_some_and(|now| now != was) {
+            self.says(News::Moved(&was));
         }
         self.says(News::Closed);
     }
@@ -473,14 +480,36 @@ impl All {
 
     /// The song that was at `from` is found at `to` from now on. Gives its place.
     fn moves(&mut self, from: &Path, to: &Path) -> Option<usize> {
-        let goes = self.places.remove(from);
-        // No folder is ever moved onto a song, so whatever was here had gone.
-        if let Some(gone) = self.places.remove(to) {
-            self.songs[gone].is_gone = true;
-            self.newest.retain(|other| *other != gone);
+        let goes = self.places.get(from).copied();
+        match goes {
+            Some(place) => self.goes(place, from, to),
+            None => {
+                if let Some(gone) = self.places.remove(to) {
+                    self.loses_its_place(gone);
+                }
+            }
         }
-        self.places.insert(to.into(), goes?);
         goes
+    }
+
+    /// The same for the one in this place. Another song can be at `from` by now: that one stays.
+    fn goes(&mut self, place: usize, from: &Path, to: &Path) {
+        if self.places.get(from) == Some(&place) {
+            self.places.remove(from);
+        }
+        // No folder is ever moved onto a song, so whatever was here had gone.
+        let was_here = self.places.insert(to.into(), place);
+        if let Some(gone) = was_here.filter(|gone| *gone != place) {
+            self.loses_its_place(gone);
+        }
+    }
+
+    /// Another song is where this one was. What becomes of the open one is seen when it's closed.
+    fn loses_its_place(&mut self, place: usize) {
+        if let At::Closed(_) = self.songs[place].at {
+            self.songs[place].is_gone = true;
+            self.newest.retain(|other| *other != place);
+        }
     }
 
     fn has_folder(&mut self, folder: Arc<ForSongs>) -> usize {

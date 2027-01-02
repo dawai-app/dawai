@@ -89,7 +89,7 @@ impl KeepsUp for Hears {
     }
 
     fn has_moved(&self, from: &Path, to: &Path) {
-        self.known.has_moved(from, to);
+        self.known.has_moved(self.open, from, to);
         // Before the song's thread hears of the name: only what's beside the new place can have it.
         if self.follows {
             looks_beside(&self.taken, self.open, to);
@@ -170,6 +170,47 @@ mod tests {
         assert!(!shelf.in_finder().has_moved);
         assert!(!not_remembered.load(Ordering::Relaxed));
         open.saver.close(&open.song).unwrap();
+    }
+
+    /// The open song is in the Bin, and a closed one gets the name it had. Each keeps its own number, also once the open one is out again.
+    #[test]
+    fn another_song_that_took_its_place_stays_there_when_its_out_of_the_bin() {
+        for comes_out in [true, false] {
+            let place = Place::new();
+            let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
+            let [rain, snow, hail] = ["Rain", "Snow", "Hail"].map(at);
+            let makes = |at: &Path| saving::make_from(at, Song::new(translator::nodes())).unwrap();
+            let (open, other) = (makes(&rain), makes(&snow));
+            other.saver.close(&other.song).unwrap();
+            let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
+            let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
+            shelf.keeps_up(Arc::default());
+            let known = shelf.known();
+            assert_eq!(known.numbers([rain.clone(), snow.clone()]), [1, 2]);
+            let is_gone = |number| known.song(number).unwrap().1.is_gone;
+
+            let bin = place.sounds().join(".Trash");
+            fs::create_dir(&bin).unwrap();
+            fs::rename(&rain, bin.join("Rain")).unwrap();
+            open.samples.add(&b"a take"[..], Ending::Flac).unwrap_err();
+            shelf.there("Rain", None).renames(2, "Rain").unwrap_err();
+            fs::rename(&snow, &rain).unwrap();
+            known.moved(&snow, &rain);
+            assert!(!is_gone(1) && !is_gone(2));
+            assert_eq!(known.numbers([rain.clone()]), [2]);
+
+            if comes_out {
+                fs::rename(bin.join("Rain"), &hail).unwrap();
+                open.samples.add(&b"a take"[..], Ending::Flac).unwrap();
+                assert_eq!(known.numbers([hail.clone(), rain.clone()]), [1, 2]);
+            }
+            open.saver.close(&open.song).unwrap();
+            let now = open.place.at();
+            known.closed(0, Some(&now));
+            assert_eq!((is_gone(1), is_gone(2)), (!comes_out, false));
+            assert_eq!(known.at(1), rain);
+            assert_eq!(known.at(0), if comes_out { hail } else { rain });
+        }
     }
 
     /// Somebody can move it between any two things that are done there. None of them fails or takes its files for gone, and
