@@ -111,7 +111,14 @@ fn plays_with(place: &Songs, name: &str, recordings: u8) -> Owner {
         made.samples.add(&*sound, Ending::Flac).unwrap();
     }
     made.saver.close(&made.song).unwrap();
-    let opened = saving::open(&at, translator::nodes()).unwrap();
+    let mut opened = saving::open(&at, translator::nodes()).unwrap();
+    // As every song that dawai has opened from its folder.
+    opened.saver.agrees(name);
+    let since = Instant::now();
+    while saving::agreed_name(&at).as_deref() != Some(name) {
+        assert!(since.elapsed() < LONG, "it's never written down");
+        thread::sleep(Duration::from_millis(2));
+    }
     let own = folder::open(&place.sounds().with_file_name(format!("data of {name}"))).unwrap();
     let shelf = Shelf::new(Some(place.sounds()), opened.place.clone(), &own, 1_000_000);
     let owner = Owner::start(crate::windows("run".into(), &You::nobody()), move || {
