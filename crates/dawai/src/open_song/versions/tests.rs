@@ -31,15 +31,20 @@ fn two_tracks(is_heard: bool) -> (Song, Id) {
     desk.notes(all[0].1, &chord);
     let note = desk.notes(all[1].1, &[(0.0, 60.0, 36, 120)])[0];
     if !is_heard {
-        let out = desk.song.records().naming_of(all[1].0, Kind::Cable);
-        let main = out.filter(|cable| {
-            let to = desk.song.records().get(*cable).unwrap().get("to");
-            to == Some(&Id::MAIN.into())
-        });
-        let gone = main.map(Step::Remove).collect();
-        desk.edit(gone);
+        goes_nowhere(&mut desk, all[1].0);
     }
     (desk.song, note)
+}
+
+/// Nothing of this track gets to the final mix any more.
+fn goes_nowhere(desk: &mut Desk, track: Id) {
+    let out = desk.song.records().naming_of(track, Kind::Cable);
+    let main = out.filter(|cable| {
+        let to = desk.song.records().get(*cable).unwrap().get("to");
+        to == Some(&Id::MAIN.into())
+    });
+    let gone = main.map(Step::Remove).collect();
+    desk.edit(gone);
 }
 
 fn loud(sound: &[[f32; 2]]) -> f32 {
@@ -87,38 +92,42 @@ fn what_is_the_same_in_a_version_plays_on_untouched() {
     }
 }
 
-/// A Follow outside the box moves the cutoff in it, in the version only. The engine makes the box anew for that, so the chord has
-/// to begin afresh, or it would be silent until its next note.
+/// A Follow outside the box opens the filter in it, in the version only. That makes it another patch. In an edit the chord would
+/// go on in the old one, with the filter shut, until its next note. When a version is opened, the version is heard at once.
 #[test]
-fn a_box_that_the_engine_makes_anew_leaves_no_hole() {
+fn a_held_note_gets_the_patch_it_has_in_the_version() {
     let mut desk = Desk::default();
-    let [chord, other] = ["Chord", "Other"].map(|name| desk.track(name));
-    let mut cable = None;
-    for track in [chord, other] {
+    let mut all = vec![];
+    for name in ["Chord", "Other"] {
+        let track = desk.track(name);
         let voices = desk.node(track, "notes", &[]);
         let saw = desk.node(voices, "saw", &[("level", (-20.0).into())]);
-        let filter = desk.node(voices, "filter", &[("cutoff", 2_000.0.into())]);
+        let filter = desk.node(voices, "filter", &[("cutoff", 50.0.into())]);
         desk.join(saw, "after", filter, "sound", None);
         desk.cable(filter, voices);
-        // What the other one plays isn't heard.
-        if track == chord {
-            let mute = desk.song.records().own_node(track, Part::Mute).unwrap();
-            desk.cable(voices, mute);
-            let follow = desk.node(track, "follow", &[]);
-            desk.join(other, "after", follow, "trigger", None);
-            cable = Some(desk.moves(follow, filter, "cutoff", 10.0));
-        }
+        let mute = desk.song.records().own_node(track, Part::Mute).unwrap();
+        desk.cable(voices, mute);
         let clip = desk.clip(track, 0.0, 64.0, 64.0, 0.0);
         desk.notes(clip, &[(0.0, 60.0, 48, 90)]);
+        all.push((track, filter));
     }
+    let [(chord, filter), (other, _)] = all[..] else {
+        panic!("it's two");
+    };
+    goes_nowhere(&mut desk, other);
+    let follow = desk.node(chord, "follow", &[("gain", 48.0.into())]);
+    desk.join(other, "after", follow, "trigger", None);
+    let cable = desk.moves(follow, filter, "cutoff", 72.0);
     let version = ReadVersion {
         number: 1,
         name: None,
         song: desk.song.records().clone(),
     };
-    let mut all = [(); 2].map(|()| OpenSong::new(desk.song.clone(), Moves::Steps));
-    let gone = vec![Step::Remove(cable.unwrap())];
-    all[0].edit(gone, Ask::person(by())).unwrap();
+    let mut all = [(); 3].map(|()| OpenSong::new(desk.song.clone(), Moves::Steps));
+    for open in &mut all[..2] {
+        let gone = vec![Step::Remove(cable)];
+        open.edit(gone, Ask::person(by())).unwrap();
+    }
     for open in &mut all {
         open.play().unwrap();
         plays(open, SECOND + 77);
@@ -128,8 +137,10 @@ fn a_box_that_the_engine_makes_anew_leaves_no_hole() {
         same: false,
     };
     let upto = all[0].newest();
-    all[0].opens_version(&version, made, upto).unwrap().unwrap();
-    let [opened, always] = all.each_mut().map(|open| plays(open, SECOND));
+    let opened = all[0].opens_version(&version, made, upto);
+    opened.unwrap().unwrap();
+    let [opened, stayed, always] = all.each_mut().map(|open| plays(open, SECOND));
+    assert!(loud(&stayed) < 0.5 * loud(&always), "the filter is shut");
     for (opened, always) in opened.chunks(4_800).zip(always.chunks(4_800)) {
         let louder = loud(opened) / loud(always);
         assert!((0.7..1.4).contains(&louder), "{louder}");
