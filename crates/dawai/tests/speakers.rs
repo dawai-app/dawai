@@ -119,6 +119,35 @@ fn agent_cues(open: &mut OpenSong, act: Act) {
     open.cue("cue", vec![act], ask).unwrap();
 }
 
+/// What an agent reads when it asks for this.
+fn agent_reads(open: &mut OpenSong, asked: serde_json::Value) -> String {
+    let mut call = tools::Call {
+        by: &Who::new("agent"),
+        name: "Juniper",
+        is_new: false,
+        fields: asked.as_object().unwrap(),
+        here: &[],
+        dawai: open,
+    };
+    tools::cue(&mut call).unwrap_or_else(|no| panic!("{no}"))
+}
+
+/// Through a device the stage runs ahead of what's heard, and the second Play goes on with the player that's there, which
+/// does so at once.
+#[test]
+fn an_agents_play_names_the_place_it_begins_at_on_a_sound_device() {
+    let (device, mut open) = open(LOUD);
+    for _ in 0..2 {
+        let said = agent_reads(&mut open, json!({"do": [{"play": true}]}));
+        assert!(said.contains("It plays from 1|1."), "{said}");
+        assert!(!silent(&ask(&device, 24_000)));
+        open.wake();
+        agent_cues(&mut open, Act::Stop);
+        ask(&device, 24_000);
+        open.wake();
+    }
+}
+
 /// The device has gone to another one, and what plays has noticed.
 fn switch(device: &Pretend, open: &mut OpenSong, id: u32, rate: u32) {
     let tried = device.tried();

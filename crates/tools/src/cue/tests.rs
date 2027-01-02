@@ -23,6 +23,8 @@ struct Pretend {
     volume: Option<crate::Volume>,
     /// Why every cue is refused, for what the stage itself has no way to refuse here.
     cant_cue: Option<&'static str>,
+    /// As through a sound device: it has run a little ahead by the time the reply is written.
+    runs_ahead: bool,
 }
 
 impl Dawai for Pretend {
@@ -76,7 +78,12 @@ impl Dawai for Pretend {
                 fix,
             });
         }
-        self.song.made.stage.cue(title, acts, ask)
+        let asked = self.song.made.stage.cue(title, acts, ask)?;
+        if self.runs_ahead {
+            let to = self.song.made.stage.now().sample + 3_000;
+            self.song.made.stage.play_to(to);
+        }
+        Ok(asked)
     }
 
     fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
@@ -158,6 +165,7 @@ fn paused() -> Pretend {
         no_sound: None,
         volume: None,
         cant_cue: None,
+        runs_ahead: false,
     }
 }
 
@@ -171,6 +179,7 @@ fn playing() -> Pretend {
         no_sound: None,
         volume: None,
         cant_cue: None,
+        runs_ahead: false,
     }
 }
 
@@ -203,6 +212,20 @@ fn a_play_that_starts_the_music_says_that_the_person_hears_it() {
     // They hear it already, so a jump has nothing to add.
     let said = song.cues(now(json!({"play": "2|1"})));
     assert_eq!(after_number(&said), "is done. It plays from 2|1.");
+}
+
+#[test]
+fn play_and_a_jump_name_their_place_also_once_the_stage_has_run_ahead() {
+    let mut song = paused();
+    song.runs_ahead = true;
+    let said = song.cues(json!({"do": [{"play": true}]}));
+    assert_eq!(
+        after_number(&said),
+        format!("is done. It plays from 1|1. {HEARD}")
+    );
+    assert!(song.stage().now().song > Ticks(0), "it didn't run ahead");
+    let said = song.cues(json!({"do": [{"play": "3|1"}], "when": "now"}));
+    assert_eq!(after_number(&said), "is done. It plays from 3|1.");
 }
 
 #[test]
