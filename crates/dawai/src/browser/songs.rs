@@ -13,9 +13,9 @@ use std::thread;
 use tools::No;
 
 pub(super) struct OfSongs {
-    known: Arc<Known>,
+    pub(super) known: Arc<Known>,
     /// To rename one: which song is open, and what it's called, only the song's thread can say.
-    back: Back,
+    pub(super) back: Back,
 }
 
 impl OfSongs {

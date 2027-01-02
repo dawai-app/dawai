@@ -54,6 +54,8 @@ pub(crate) enum CantHear {
     Damaged,
     NoSound,
     NoMemory,
+    /// Something else is in the file of a recording.
+    Changed,
     Failed,
 }
 
@@ -87,6 +89,10 @@ impl CantHear {
                 "There isn't enough memory left to play that sound",
                 "Remove samples the song doesn't need, and then try again",
             ),
+            CantHear::Changed => (
+                "Something else is in that sound's file now",
+                what_helps(Why::Changed),
+            ),
             CantHear::Failed => ("That sound couldn't be read", what_helps(Why::Failed)),
         }
     }
@@ -99,6 +105,7 @@ impl From<Why> for CantHear {
             Why::NotAllowed => CantHear::NotAllowed,
             Why::OnlyOnline => CantHear::OnlyOnline,
             Why::NotAnswering => CantHear::NotAnswering,
+            Why::Changed => CantHear::Changed,
             Why::NotSafe | Why::MayNot(_) | Why::Failed => CantHear::Failed,
         }
     }
@@ -143,19 +150,31 @@ impl Browser {
 
     /// This thread touches no disk, so it can tell when one hangs.
     fn waits_for(&self, number: u64, memory: Option<Memory>, says: &Says, wanted: &Weak<()>) {
-        let Some((_, sound)) = self.sound_of(number) else {
+        let Some(sound) = self.wanted(number) else {
             let _ = says.send(Err(CantHear::Gone)); // here and below, whoever asked can be gone
             return;
         };
         let (reads, is_over) = channel::<()>();
-        let (its, name, is_wanted) = (says.clone(), sound.name(), wanted.clone());
-        let me = self.me.clone();
-        let asked = self.library.open(&sound, move |open| {
+        let (its, name, is_wanted) = (says.clone(), sound.source(), wanted.clone());
+        let (me, recording) = (self.me.clone(), sound.recording().map(String::from));
+        let asked = self.library.open(&sound.what, move |open| {
             let _reads = reads;
-            let went = open.map_err(CantHear::from);
-            let went = went.and_then(|open| begins(&open, number, &name, memory, &is_wanted));
-            // Some don't say how long they are before they're read.
-            let length = went.as_ref().ok().and_then(|one| one.length);
+            let went = open.map_err(CantHear::from).and_then(|mut open| {
+                if let Some(file) = &recording {
+                    let is_still = open.is_still(file, || is_wanted.strong_count() > 0)?;
+                    let is_still = is_still.ok_or(CantHear::Failed)?; // nobody hears it
+                    if let Some(me) = me.upgrade() {
+                        me.knows_recording(number, is_still);
+                    }
+                    if !is_still {
+                        return Err(CantHear::Changed);
+                    }
+                }
+                begins(&open, number, &name, memory, &is_wanted)
+            });
+            // Some don't say how long they are before they're read. A song says it of its recordings.
+            let read = went.as_ref().ok().filter(|_| recording.is_none());
+            let length = read.and_then(|one| one.length);
             let _ = its.send(went);
             if let (Some(length), Some(me)) = (length, me.upgrade()) {
                 me.knows_length(number, Ok(Some(length)));
