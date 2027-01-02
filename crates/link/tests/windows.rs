@@ -3266,6 +3266,7 @@ fn a_new_version_is_in_the_list_before_the_answer() {
     };
     let desk = Desk::new();
     let [mut one, mut two] = [desk.window(), desk.window()];
+    (one.hears_versions, two.hears_versions) = (true, true);
     one.greet(SECRET, None);
     two.greet(SECRET, None);
     desk.does(|dawai| dawai.versions = Some((1, link::VersionsNow::default())));
@@ -3301,6 +3302,7 @@ fn a_new_version_is_in_the_list_before_the_answer() {
 
     // A new window gets them right after the song.
     let mut three = desk.window();
+    three.hears_versions = true;
     three.greet(SECRET, None);
     assert_eq!(three.hears("versions"), said[0]);
 }

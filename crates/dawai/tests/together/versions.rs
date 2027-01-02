@@ -14,6 +14,13 @@ fn tempo(bpm: u32) -> Value {
     json!({"steps": [{"set": {"song.tempo": bpm}}]})
 }
 
+/// The person's window, from right after it was sent the song.
+fn comes(dawai: &Dawai, place: &Place) -> Window {
+    let (mut window, _) = person(dawai, place);
+    window.hears_versions = true;
+    window
+}
+
 /// What the window is told of the versions, once the song is on this one and has changed since or not.
 fn hears(window: &mut Window, on: (u64, bool)) -> Value {
     let on = json!({"version": on.0, "changed": on.1});
@@ -48,7 +55,7 @@ fn a_window_makes_versions_and_they_are_there_after_a_crash() {
     let place = Place::new();
     let mut dawai = opened(&place);
     let fern = Agent::joins(&place, &dawai);
-    let (mut window, _) = person(&dawai, &place);
+    let mut window = comes(&dawai, &place);
     let make = |name: &str| json!({"is": "new_version", "name": name});
     let (answer, list) = asks(&mut window, make("First"));
     assert_eq!((&answer["version"], answer.get("same")), (&json!(1), None));
@@ -95,7 +102,7 @@ fn a_window_makes_versions_and_they_are_there_after_a_crash() {
     // It was told, so it's on the disk.
     dawai.dies();
     let mut dawai = opened(&place);
-    let (mut window, _) = person(&dawai, &place);
+    let mut window = comes(&dawai, &place);
     assert_eq!(names(&hears(&mut window, (2, false))), all);
     let fern = Agent::again(&place, &dawai, &fern.name);
     fern.does("look", json!({}));
@@ -108,7 +115,7 @@ fn a_window_makes_versions_and_they_are_there_after_a_crash() {
     let newer = "{\"dawai\":\"version\",\"version\":99}\n";
     fs::write(third.join("version.json"), newer).unwrap();
     let dawai = opened(&place);
-    let (mut window, _) = person(&dawai, &place);
+    let mut window = comes(&dawai, &place);
     let list = hears(&mut window, (2, true));
     assert_eq!(list[0]["cant"], "newer", "{list}");
     let (answer, _) = asks(&mut window, make("After it"));
