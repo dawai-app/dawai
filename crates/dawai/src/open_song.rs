@@ -244,8 +244,9 @@ pub struct OpenSong {
     shelf: Option<Shelf>,
     /// Who opened this one in place of another.
     opened_by: Option<OpenedBy>,
-    /// Which song each agent thinks is open, for those that were here when another was opened. Kept from song to song.
-    knows: HashMap<Who, String>,
+    /// Which song each agent thinks is open, by its number on the shelf, for those that were here when another was opened. Kept
+    /// from song to song.
+    knows: HashMap<Who, usize>,
     /// Whether there's a window.
     is_seen: bool,
     /// What the person has chosen in the window that said so last, and since when. It's never written anywhere.
@@ -817,6 +818,7 @@ impl OpenSong {
     }
 
     pub fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.may_name_it(&steps, &ask)?;
         let is_person = ask.person;
         let under = if is_person {
             self.hands.under(&steps)
@@ -947,6 +949,7 @@ impl OpenSong {
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.may_undo_its_name(number, &ask)?;
         let is_person = ask.person;
         let tempo = self.stage.tempo();
         let spares = self.spares_stay();
@@ -1757,6 +1760,11 @@ impl OpenSong {
         let until = Instant::now() + CLOSES;
         while self.closing.strong_count() > 0 && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(2));
+        }
+        if went.is_ok()
+            && let Some(shelf) = &self.shelf
+        {
+            shelf.quits(self.calls_itself(), until);
         }
         let said = went.clone().err().map_or(Saving::Yes, Saving::Failing);
         self.closed = Some(said);

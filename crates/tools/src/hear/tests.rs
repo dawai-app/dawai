@@ -462,7 +462,7 @@ fn a_recording_that_isnt_loaded_is_named() {
     let said = |dawai: &mut Pretend| hears(dawai, json!({"bars": "1"})).unwrap();
     assert!(!said(&mut dawai).contains("loaded"));
     dawai.is_loaded = false;
-    let one = "\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n";
+    let one = "\n\nThe sample \"break\" isn't loaded, so it's silent here.\n\n";
     assert!(said(&mut dawai).contains(one));
     // It isn't on the pads.
     dawai.plays = Ok(vec![vec![]]);
@@ -502,6 +502,7 @@ fn with_no_time_for_all_the_bars_it_answers_with_the_first_of_them() {
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines[0], first, "{said}");
     assert!(lines[1].starts_with("Bars 1-4 of Bass after #"), "{said}");
+    assert!(!said.contains(r#"["main"]"#), "{said}");
     // The note in bar 7 isn't among what was heard, and nor is the section that begins at bar 5.
     assert!(said.contains(", 1 note C2"), "{said}");
     assert!(!said.contains("Along the bars"), "{said}");
@@ -520,6 +521,8 @@ fn with_hardly_any_time_to_spare_it_ends_early_too() {
     let mut dawai = slow_eight_bars(2.72);
     let said = hears(&mut dawai, json!({"bars": "1-8"})).unwrap();
     assert!(said.starts_with("Bars 1-6 of 1-8: "), "{said}");
+    let more = "Go on with \"bars\": \"7-8\". With \"what\": [\"main\"] more bars fit.\n";
+    assert!(said.contains(more), "{said}");
     let mut dawai = slow_eight_bars(2.6);
     let said = hears(&mut dawai, json!({"bars": "1-8"})).unwrap();
     assert!(said.starts_with("Bars 1-8 of the song"), "{said}");
@@ -794,9 +797,18 @@ fn with_main_it_is_the_whole_mix_and_only_what_was_named_has_a_line() {
     assert_eq!(lines_of(&all).len(), 22, "{all}");
     let played = dawai.was_asked.clone();
 
+    // The same bars are played with everything in the mix. Only `main` alone leaves the tracks unmeasured.
+    let asked_of = |dawai: &Pretend| match &dawai.was_asked {
+        Some(ToHear::Bars {
+            tracks, only_these, ..
+        }) => (tracks.len(), *only_these),
+        other => panic!("{other:?}"),
+    };
+    assert!(played.is_some());
+    assert_eq!(asked_of(&dawai), (22, false));
+
     let said = hears(&mut dawai, json!({"bars": "2", "what": ["main", "bass"]})).unwrap();
-    assert_eq!(dawai.was_asked, played);
-    assert_eq!(the_mix(&said), the_mix(&all));
+    assert_eq!(asked_of(&dawai), (22, false));
     assert_eq!(lines_of(&said), ["Bass"], "{said}");
     assert!(
         said.contains("\n21 other tracks aren't listed.\n"),
@@ -805,11 +817,47 @@ fn with_main_it_is_the_whole_mix_and_only_what_was_named_has_a_line() {
     assert!(!said.contains("To compare"), "{said}");
 
     let none = hears(&mut dawai, json!({"bars": "2", "what": ["main"]})).unwrap();
+    assert_eq!(asked_of(&dawai), (0, false));
     assert_eq!(lines_of(&none), Vec::<&str>::new(), "{none}");
-    assert!(
-        none.contains("\n22 other tracks aren't listed.\n"),
-        "{none}"
-    );
+    let rest =
+        "\nThe 22 tracks weren't measured by themselves, so nothing is said of them or of clashes.";
+    assert!(none.contains(rest), "{none}");
+    let mix = |said: &str| {
+        let mut lines = said.lines();
+        lines
+            .find(|line| line.starts_with("Together, as it leaves"))
+            .map(str::to_string)
+    };
+    assert_eq!(mix(&none), mix(&all));
+    // What the song says of each section is still of every track.
+    let along = |said: &str| {
+        let lines = said.lines().skip_while(|line| *line != "Along the bars:");
+        let of_a_section = |line: &&str| line.starts_with(|c: char| c.is_ascii_digit());
+        let sections = lines.skip(1).take_while(of_a_section);
+        sections.map(str::to_string).collect::<Vec<String>>()
+    };
+    let two = hears(&mut dawai, json!({"bars": "1-8"})).unwrap();
+    let mix_of_two = hears(&mut dawai, json!({"bars": "1-8", "what": ["main"]})).unwrap();
+    assert_eq!(along(&two).len(), 2, "{two}");
+    assert_eq!(along(&mix_of_two), along(&two));
+}
+
+#[test]
+fn what_is_soloed_is_what_main_alone_hears_of_what_plays() {
+    let mut dawai = pretend();
+    let bass = dawai.song.bass;
+    let solo = stage::Act::Solo { track: bass };
+    dawai
+        .song
+        .made
+        .stage
+        .cue("solo", vec![solo], Ask::agent(by("Fern")).at(When::Now))
+        .unwrap();
+    hears(&mut dawai, json!({"what": ["main"]})).unwrap();
+    let Some(ToHear::Now { tracks, only, .. }) = &dawai.was_asked else {
+        panic!("it's what plays");
+    };
+    assert_eq!((tracks, only), (&vec![], &vec![bass]));
 }
 
 #[test]

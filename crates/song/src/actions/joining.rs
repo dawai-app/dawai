@@ -341,7 +341,7 @@ impl SongDraft<'_> {
         if self.records().track_of(holder) != Some(Id::MAIN) {
             return Ok(());
         }
-        let wrong = "the final mix plays what the tracks send to it";
+        let wrong = "Master plays what the tracks send to it";
         let no = Refusal::new(wrong, "Add a new track instead").why(Why::NotAllowed);
         Err(Refusal {
             name: self.records().name(Id::MAIN).map(String::from),
@@ -421,7 +421,8 @@ impl SongDraft<'_> {
             );
         }
         if plays_notes && !is_box && role == Role::Control {
-            let wrong = "it follows notes, so it has to be in the box with the notes it follows";
+            let wrong =
+                "it follows notes, so it has to be in the Notes box with the notes it follows";
             return refuse(wrong, "Put it in a Notes box", Why::NotAllowed, holder);
         }
         let needs_a_box = plays_notes && !is_box;
@@ -669,7 +670,8 @@ impl SongDraft<'_> {
                     }
                     Role::Source if !info.holds_nodes => {
                         let wrong = "only an effect or a whole Notes box can move to another track";
-                        let fix = "Move the box it's in, or copy it there and take this one out";
+                        let fix =
+                            "Move the Notes box it's in, or copy it there and take this one out";
                         return is_no(wrong, fix);
                     }
                     Role::Source | Role::Effect => {}

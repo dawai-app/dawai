@@ -2,8 +2,20 @@
 
 What's new in dawai, newest first.
 
+## 2027-01-02
+
+- The window can ask for the folders in a folder, with how many sounds each holds, for the browser that's coming. Nothing looks different yet. ([#2284](https://github.com/dawai-app/dawai/pull/2284))
+- For building dawai: a full check keeps less on GitHub, because our own old programs are removed before it is kept. ([#2288](https://github.com/dawai-app/dawai/pull/2288))
+- Some words are tidied: Master, sample, Notes box and FM amount are named the same throughout, and a cut fill is said to be 1 bar long, not 3.999 beats. ([#2285](https://github.com/dawai-app/dawai/pull/2285))
+- An agent's hear answers with the bars there is time for, instead of refusing a long stretch. ([#2281](https://github.com/dawai-app/dawai/pull/2281))
+- An agent's Play right after dawai opens waits a few seconds for the sound device, instead of failing and sending the person to the Mac's sound settings. ([#2279](https://github.com/dawai-app/dawai/pull/2279))
+
 ## 2027-01-01
 
+- When a sound is swapped, it is no louder after, even when its level is lifted past the top, by several things, or under a curve. ([#2258](https://github.com/dawai-app/dawai/pull/2258))
+- For building dawai: the plan's core lines for songs as projects are marked as coming. Nothing is built yet. ([#2278](https://github.com/dawai-app/dawai/pull/2278))
+- For building dawai: the plan now marks songs as projects and the browser as coming. The window doesn't look like that yet. ([#2254](https://github.com/dawai-app/dawai/pull/2254))
+- An agent can change one entry of a sampler's samples, or of a Notes box's rows, without sending all of them. ([#2255](https://github.com/dawai-app/dawai/pull/2255))
 - A Compressor after the box no longer makes a new instrument come in too loud. ([#2250](https://github.com/dawai-app/dawai/pull/2250))
 - The page stops redrawing every frame while the pointer rests on a control, so it uses less processor. Nothing looks different. ([#2247](https://github.com/dawai-app/dawai/pull/2247))
 - For building dawai: a test for the restart now tries again when the agents' port was taken meanwhile. ([#2246](https://github.com/dawai-app/dawai/pull/2246))

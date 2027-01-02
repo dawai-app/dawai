@@ -13,6 +13,10 @@ pub(super) struct Shorter {
     pub records: Records,
     /// The tracks that are listened to.
     pub tracks: Vec<Id>,
+    /// Those and the ones that only play, with their names: what's said of each section is of all of them.
+    pub every: Vec<(Id, String)>,
+    /// All were measured without `what` asking for them, so `main` alone would have gone further.
+    pub could_fit_more: bool,
     pub only_these: bool,
     pub from: Ticks,
     /// Those that were asked for.
@@ -29,8 +33,8 @@ impl Shorter {
         let last = one + many - 1;
         let to = names.bars().start_of(last + 1);
         let to = to.expect("it ended at this bar line");
-        let listened = self.tracks.iter().zip(&words.called);
-        let listened: Vec<(Id, &str)> = listened.map(|(&id, name)| (id, &name[..])).collect();
+        let listened = self.every.iter().map(|(id, name)| (*id, &name[..]));
+        let listened: Vec<(Id, &str)> = listened.collect();
         words.stretches = along::stretches(
             &names,
             &listened,
@@ -49,8 +53,12 @@ impl Shorter {
                 1 => format!("Bar {one}"),
                 _ => some.clone(),
             };
+            let more = match self.could_fit_more {
+                true => r#" With "what": ["main"] more bars fit."#,
+                false => "",
+            };
             words.first = format!(
-                "{range} of {one}-{asked_to}: there's no time for more in one call. Go on with \"bars\": \"{next}\".\n{some}{rest}"
+                "{range} of {one}-{asked_to}: there's no time for more in one call. Go on with \"bars\": \"{next}\".{more}\n{some}{rest}"
             );
         }
         if let Some(asked) = &self.asked {

@@ -46,7 +46,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, and `folders` to look through those a person picked, each over
-/// a connection of its own.
+/// a connection of its own. `folder_rows`: that one answers `rows`.
 /// Order doesn't matter: put a new one before the first that follows it in the alphabet, not at the end, where two changes clash.
 const TAKES: &[&str] = &[
     "edit",
@@ -96,6 +96,7 @@ const TAKES: &[&str] = &[
     "measure",
     "cancel_measure",
     "file",
+    "folder_rows",
     "folders",
     "change_racks",
     "chosen",
