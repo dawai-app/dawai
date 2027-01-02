@@ -20,6 +20,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "Cmd N", does: "New song" },
     { keys: "Cmd O", does: "Open a song" },
     { keys: "Cmd S", does: "Save now" },
+    { keys: "Shift Cmd S", does: "Save as a new song" },
     { keys: "X", does: "Show or hide the mixer" },
     { keys: "K", does: "Open Pinned and go there" },
     { keys: "/", does: "Search sounds" },

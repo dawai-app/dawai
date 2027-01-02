@@ -563,6 +563,23 @@ test("a new version is asked for after all that was done before it, also what's 
   assert.equal(await outcome(made), "done");
 });
 
+test("“Save as” comes after all that was done before it, and an undo doesn't wait for it, however long it takes", async () => {
+  const { pretend, dawai, turns } = await start({ copying: 0.4, holding: true });
+  void dawai.edit(set(50), "drag 1"); void dawai.edit(set(51), "drag 1");
+  const saved = dawai.ask("save_as", { name: "Dusk" });
+  assert.deepEqual(turns(), [50], "the drag's end waits, so “Save as” does");
+  pretend.answer(1);
+  assert.deepEqual(turns(), [50, 51, "save_as"]);
+  pretend.answer();
+  assert.deepEqual([await outcome(saved), dawai.known().savingAs], ["waiting", 0.4]);
+  void dawai.back("undo");
+  assert.equal(turns().at(-1), "undo");
+  pretend.answer();
+  pretend.savedAs();
+  assert.equal(await outcome(saved), "done");
+  assert.deepEqual([dawai.known().savingAs, dawai.known().music!.name, dawai.known().song], [undefined, "Dusk", pretend.songNumber("Dusk")]);
+});
+
 test("a change and then a save during a short break: dawai hears them in that order", async () => {
   const { pretend, time, dawai, turns } = await start();
   pretend.cut();
