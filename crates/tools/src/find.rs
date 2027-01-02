@@ -864,6 +864,14 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
     }
 
     #[test]
+    fn whoever_wants_to_keep_the_song_as_it_is_finds_project() {
+        let said = said(&["keep this as it is before I change a lot"]);
+        let first: Vec<&str> = said.lines().skip(1).take(3).collect();
+        let is_it = |line: &&str| line.starts_with("  project, help:");
+        assert!(first.iter().any(is_it), "{said}");
+    }
+
+    #[test]
     fn what_nobody_adds_to_a_track_says_why() {
         let list = said(&[]);
         for (id, why) in [

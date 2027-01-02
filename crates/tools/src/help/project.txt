@@ -1,5 +1,5 @@
 See which songs there are, open, make or copy one, keep a version of this one, and export it
-also: file save saving version variation start over blank switch list export wav bounce mixdown render stems separate tracks
+also: file save saving version variation keep as it is before changing a lot change snapshot checkpoint backup go back start over blank switch list export wav bounce mixdown render stems separate tracks
 
 project {"me": "your name", "do": "list"}
 
