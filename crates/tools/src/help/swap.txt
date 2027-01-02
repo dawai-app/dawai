@@ -9,7 +9,7 @@ For a whole track, everything that made its sound goes, and its clips and effect
 
 {"swap": "bass", "is": "notes", "inside": [{"is": "tone"}, {"is": "filter", "set": {"cutoff": "600 Hz"}}]}
 
-Or one of the ready-made sounds that `add track` takes, as "Use" does for the person. It comes at its own levels, so on a track that was turned down it can be much louder than before: `hear` it with these `steps` first. A drum plays only the notes that have names, so write the clips' notes there:
+Or one of the ready-made sounds that `add track` takes, as "Use" does for the person. It comes about as loud as the track was, so set a level of your own after it. A drum plays only the notes that have names, so write the clips' notes there:
 
 {"swap": "bass", "sound": "Clap"}
 

@@ -1142,6 +1142,57 @@ fn a_track_that_exists_can_be_given_a_ready_made_sound() {
     assert!(no.contains(says), "{no}");
 }
 
+/// A drum on a bass line says that it's silent, but only when it surely is.
+#[test]
+fn a_swapped_drum_without_any_of_its_notes_says_so() {
+    let silent = ". Its notes have names: Thud on D2. None of the track's notes is one of these, \
+                  so it's silent until you write some there";
+    // What's done to the bass before it gets the drum, and what the reply then says.
+    let cases: [(fn(&mut Small), bool); 4] = [
+        (|_| {}, true),
+        (
+            |song| {
+                song.made.note(song.answer, 4.0, 38);
+            },
+            false,
+        ),
+        (
+            |song| {
+                let records = song.made.song().records();
+                let clips = [song.answer, song.idea];
+                let notes =
+                    clips.map(|clip| records.naming_of(clip, Kind::Note).collect::<Vec<_>>());
+                let gone = notes.concat().into_iter().map(Step::Remove).collect();
+                song.made.edit(gone, "Robin");
+            },
+            false,
+        ),
+        (
+            |song| {
+                let fields = [
+                    ("name", "Steps".into()),
+                    ("on", song.answer.into()),
+                    ("code", "".into()),
+                    ("seed", 1i64.into()),
+                    ("by", "Juniper".into()),
+                ];
+                song.made.make(Kind::Player, fields);
+            },
+            false,
+        ),
+    ];
+    for (case, (before, says_so)) in cases.into_iter().enumerate() {
+        let mut desk = desk();
+        let stage = std::mem::replace(&mut desk.song.made.stage, Made::new().stage);
+        desk.song.made.stage = stage.with_sounds([ready("Thud")].into());
+        before(&mut desk.song);
+        let reply = desk.does(json!([{"swap": "bass", "sound": "Thud"}]));
+        assert!(reply.contains("Its notes have names"), "{case}: {reply}");
+        assert_eq!(reply.contains(silent), says_so, "{case}: {reply}");
+        assert_eq!(reply.contains("silent"), says_so, "{case}: {reply}");
+    }
+}
+
 /// So that whoever adds a step is told to write its page.
 #[test]
 fn every_step_there_is_has_a_page() {

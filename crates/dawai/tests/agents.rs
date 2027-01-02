@@ -690,3 +690,25 @@ fn an_agent_s_ready_made_sound_comes_in_low_on_a_track_that_was_turned_down() {
         "{said}"
     );
 }
+
+#[test]
+fn an_agent_is_told_that_a_drum_on_a_bass_line_is_silent() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
+    let agent = Agent::joins(&place, &dawai);
+    let saw = json!({"is": "saw", "set": {"level": "-12 dB"}});
+    let add = json!([{"add": "track", "name": "Line"},
+        {"add": "node", "is": "notes", "to": "line", "inside": [saw]},
+        {"add": "clip", "to": "line", "name": "Walk", "at": "1|1", "loop": "1 bar",
+            "notes": "1|1 C2 1 v100\n1|3 G1 1 v90"}]);
+    agent.does("edit", json!({"steps": add}));
+    let said = agent.does(
+        "edit",
+        json!({"steps": [{"swap": "line", "sound": "Snare"}]}),
+    );
+    println!("{said}");
+    let silent =
+        "None of the track's notes is one of these, so it's silent until you write some there";
+    assert!(said.contains(silent), "{said}");
+    assert!(!said.contains("as loud as"), "{said}");
+}
