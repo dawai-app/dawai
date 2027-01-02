@@ -4,7 +4,7 @@ import { ActionsAt, Amount, Board, Button, Heading, Knob, PanelUnder, type Board
 import { moss, pico } from "./song.ts";
 
 const nothing = () => {};
-const SETTINGS: Record<string, string[]> = { saw: ["Shape", "Width"], filter: ["Cutoff", "Reso", "Drive", "Track", "Slope", "Mix"], phaser: ["Centre", "Depth"], echo: ["Time", "Mix"], compressor: ["Threshold", "Ratio"], envelope: ["Attack", "Decay"], lfo: ["Speed"] };
+const SETTINGS: Record<string, string[]> = { saw: ["Shape", "Width"], filter: ["Cutoff", "Resonance", "Drive", "Track", "Slope", "Mix"], phaser: ["Centre", "Depth"], echo: ["Time", "Mix"], compressor: ["Threshold", "Ratio"], envelope: ["Attack", "Decay"], lfo: ["Rate"] };
 const Dial = ({ name, first }: { name: string; first: number }) => { const [v, set] = useState(first); return <Knob name={name} size="small" value={v} text={`${Math.round(v * 100)} %`} start={first} onTurn={set} />; };
 const dials = (...names: string[]) => names.map((n, i) => <Dial key={n} name={n} first={0.3 + ((i * 7) % 5) / 10} />);
 const outside = (name: string) => (frame?: string) => (frame ? `${name} works on the whole track, so it can’t go inside Notes.` : undefined);
@@ -14,11 +14,11 @@ const CONTROLS = ["envelope", "lfo"], ENDS = ["mixer", "listens"];
 const START: Thing[] = [
   { id: "notes", name: "Notes", frame: "Nothing in here yet.", hint: "Runs once for each note." },
   { id: "saw", in: "notes", name: "Saw", children: dials("Shape", "Width") },
-  { id: "filter", in: "notes", name: "Filter", moved: true, more: 4, children: dials("Cutoff", "Reso", "Drive", "Track", "Slope", "Mix") },
+  { id: "filter", in: "notes", name: "Filter", moved: true, more: 4, children: dials("Cutoff", "Resonance", "Drive", "Track", "Slope", "Mix") },
   { id: "envelope", in: "notes", name: "Envelope", children: dials("Attack", "Decay") },
   { id: "click", name: "Click", frame: "Nothing in here yet.", hint: "Runs once for each note." },
   { id: "phaser", name: "Phaser", state: "Failed, switched off", children: dials("Centre", "Depth") },
-  { id: "lfo", name: "LFO", children: dials("Speed") },
+  { id: "lfo", name: "LFO", children: dials("Rate") },
   { id: "echo", name: "Echo", refuses: outside("Echo"), going: { who: moss, text: "Goes at bar 25" }, children: dials("Time", "Mix") },
   { id: "room", name: "Room", refuses: outside("Room"), coming: { who: pico, text: "bar 27" } },
   { id: "compressor", name: "Compressor", waiting: { who: moss, text: "bar 25" }, children: dials("Threshold", "Ratio") },
@@ -83,5 +83,5 @@ export function Patch({ many }: { many?: boolean }) {
   </>;
 }
 
-const lots = (): Thing[] => Array.from({ length: 100 }, (_, i) => ({ id: "b" + i, name: ["Saw", "Filter", "Drive", "Chorus", "Two oscillators"][i % 5]!, children: dials(...["Cutoff", "Reso", "Mix"].slice(0, (i % 3) + 1)) }));
+const lots = (): Thing[] => Array.from({ length: 100 }, (_, i) => ({ id: "b" + i, name: ["Saw", "Filter", "Drive", "Chorus", "Two oscillators"][i % 5]!, children: dials(...["Cutoff", "Resonance", "Mix"].slice(0, (i % 3) + 1)) }));
 const lotsOfCables = (): BoardCable[] => Array.from({ length: 100 }, (_, i) => i).filter((i) => i % 20 !== 19).map((i) => sound("b" + i, "b" + (i + 1)));

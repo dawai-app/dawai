@@ -1138,7 +1138,7 @@ fn a_track_that_exists_can_be_given_a_ready_made_sound() {
     let no = desk.refuses(json!([{"swap": "bass", "sound": "Thud", "is": "tone"}]));
     assert!(no.contains("can't have \"is\""), "{no}");
     let no = desk.refuses(json!([{"swap": "main", "sound": "Thud"}]));
-    let says = "the final mix plays what the tracks send to it. Add a new track instead";
+    let says = "Master plays what the tracks send to it. Add a new track instead";
     assert!(no.contains(says), "{no}");
 }
 

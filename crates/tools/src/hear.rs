@@ -5,6 +5,7 @@
 //! - `found` says what the song needs for that, and what some bars measured, as data without words.
 //! - `now` hears what's playing now, with all that's performed.
 //! - `player` has a player's first loops run, and hears those.
+//! - `early` says the words for fewer bars than were asked for, if there's no time for all of them.
 //! - `along` cuts some bars into their sections, and says how loud each is.
 //! - `devices` says what the devices showed while they played, such as how far a compressor turned the sound down.
 //! - `listed` knows which tracks get a line of their own.
@@ -48,6 +49,7 @@ mod along;
 mod asked;
 mod boxes;
 mod devices;
+mod early;
 mod found;
 mod in_time;
 mod kick;
@@ -141,6 +143,10 @@ pub trait Sound {
     fn pitches(&self) -> Vec<Vec<i64>>;
     /// Where each note begins in there and its pitch, for every track, also one that isn't listened to. Only for bars.
     fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)>;
+    /// How long it has taken to render up to here, if it isn't the clock that says. Only a test's sound says.
+    fn took(&self) -> Option<Duration> {
+        None
+    }
     /// From the next piece on, it also keeps what these nodes show. The sound stays the same.
     fn reads(&mut self, _: &[Id]) {}
     /// For each number of those nodes, what it did up to now.
@@ -166,10 +172,10 @@ const LOOKS: Duration = Duration::from_millis(250);
 /// With an `aim` the bars are played about this many times over.
 const AIM_TIMES: f64 = 6.0;
 
-/// Where `hear` is once it has had the song.
+/// Where `hear` or `cue` is once it has had the song.
 pub(crate) enum Halfway {
     Answer(Later),
-    /// It waits for a player's code, without the song. Then it needs the song again.
+    /// It waits for a player's code or the sound device, without the song. Then it needs the song again.
     Again(Box<dyn FnOnce(GoesOn) -> Result<Again, Refusal> + Send>),
 }
 
@@ -420,6 +426,10 @@ fn some_bars(
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &tracks);
     let listed = asked.listed;
+    let call_bars = match &listed {
+        Listed::Touched { bars, .. } => bars.clone(),
+        _ => None,
+    };
     // The call without the steps is written now, from the song as it is, so that it needn't be copied.
     let compare = listed.compare(stage.song().records(), records, (&tracks, &track_names));
     let is_named = (round.as_ref()).map_or(only_these, |round| round.is_named);
@@ -483,6 +493,7 @@ fn some_bars(
     // Where it is at a given moment is only told of one track that's named, over bars of the timeline.
     let parts = (only_these && tracks.len() == 1 && !by_itself && playing.is_none())
         .then(|| side::parts(records, names.bars(), to, bars));
+    let listened = tracks.clone();
     let measuring = Measuring::new(
         &names,
         tracks,
@@ -493,6 +504,21 @@ fn some_bars(
     );
     let mut known = measuring.known;
     known.lacks(&not_loaded);
+    // Bars of the timeline can end early, at a bar line. Part of what goes round, or of a push for an aim, says nothing.
+    let mut among = measuring.among;
+    let shorter = (round.is_none() && aimed.is_none() && last > one).then(|| {
+        among.lines = (one + 1..=last.min(one + MOST_BARS - 1))
+            .filter_map(|bar| names.bars().start_of(bar))
+            .collect();
+        early::Shorter {
+            records: song.records.clone(),
+            tracks: listened,
+            only_these,
+            from,
+            bars,
+            asked: call_bars,
+        }
+    });
     let words = Words {
         first,
         master,
@@ -515,7 +541,7 @@ fn some_bars(
         song.records,
         measuring.to_hear,
         measuring.cut,
-        Some(measuring.among),
+        Some(among),
         None,
         aim,
         reads,
@@ -529,6 +555,10 @@ fn some_bars(
         })?;
         if let Some((Push::OutOfTime, _)) = &heard.push {
             return Err(busy());
+        }
+        let (mut words, mut known) = (words, known);
+        if let Some((shorter, many)) = shorter.zip(heard.ended) {
+            known = shorter.say(&mut words, many as i64);
         }
         Ok(words.reply(&known, &heard, aimed.as_ref()))
     }))
@@ -1075,10 +1105,7 @@ pub fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) -> Vec<No
 
 /// `Bars 17-24 of the song after #417. #415 and #417 haven't landed yet, and are in it.`
 fn first_line(stage: &Stage, (first, last): (i64, i64), only: &[String]) -> String {
-    let bars = match first == last {
-        true => format!("Bar {first}"),
-        false => format!("Bars {first}-{last}"),
-    };
+    let bars = called_bars((first, last));
     let of = match only {
         [] => "the song".into(),
         some => few(some),
@@ -1089,6 +1116,14 @@ fn first_line(stage: &Stage, (first, last): (i64, i64), only: &[String]) -> Stri
         line += " The other tracks played too, unheard.";
     }
     line + &waiting(stage)
+}
+
+/// `Bar 17` or `Bars 17-24`.
+fn called_bars((first, last): (i64, i64)) -> String {
+    match first == last {
+        true => format!("Bar {first}"),
+        false => format!("Bars {first}-{last}"),
+    }
 }
 
 /// The song's last change, such as `#417`.

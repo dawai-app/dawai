@@ -148,7 +148,7 @@ fn touched(records: &Records, facts: &[Fact], id: Id) -> Result<(), Refusal> {
 fn check_gone(records: &Records, facts: &[Fact], id: Id) -> Result<(), Refusal> {
     let always = match id {
         Id::SONG => Some("the song itself"),
-        Id::MAIN => Some("the final mix"),
+        Id::MAIN => Some("Master"),
         _ => None,
     };
     if let Some(what) = always {

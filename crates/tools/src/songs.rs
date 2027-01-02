@@ -191,21 +191,25 @@ pub fn open_another<A: Asks>(asks: &A, which: Which, name: &str) -> Result<Went,
         may(call)?;
         call.dawai.songs(which == Which::Copy).map_err(cant)
     })??;
-    // The one before this may still be closing, and its folder gets its name only then.
-    until_saved(asks)?;
-    let all = songs.all().map_err(cant)?;
-    let before = all.iter().find(|one| one.is_open);
-    let before = before.map_or(String::new(), |one| one.name.clone());
-    let mut at = PathBuf::new();
-    if which == Which::Open {
-        let one = named(&all, name)?;
-        if one.is_open {
-            return Err(No::IsOpen(one.name.clone()));
+    let looks = || {
+        let all = songs.all().map_err(cant)?;
+        let before = all.iter().find(|one| one.is_open);
+        let before = before.map_or(String::new(), |one| one.name.clone());
+        if which != Which::Open {
+            check_new_name(name, all.iter().map(|one| &*one.name))?;
+            return Ok((before, PathBuf::new()));
         }
-        at.clone_from(&one.at);
-    } else {
-        check_new_name(name, all.iter().map(|one| &*one.name))?;
-    }
+        let one = named(&all, name)?;
+        match one.is_open {
+            true => Err(No::IsOpen(one.name.clone())),
+            false => Ok((before, one.at.clone())),
+        }
+    };
+    // A wrong name is refused before anything is waited for.
+    looks()?;
+    until_saved(asks)?;
+    // The one before this may only have closed now, and then its folder got its name.
+    let (before, at) = looks()?;
 
     let made = match which {
         Which::Open => songs.opens(&at),

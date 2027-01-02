@@ -1099,6 +1099,13 @@ impl OpenSong {
             fix: "Ask the person to look at the Mac's sound, and then try again".into(),
         };
         if !was_playing && acts.iter().any(|act| matches!(act, Act::Play { .. })) {
+            if self.still_opens().is_some() {
+                // There's nothing for the person to look at.
+                return Err(Refused::Stage {
+                    wrong: "It can't play yet: the sound device is still being opened".into(),
+                    fix: "Try again in a moment".into(),
+                });
+            }
             self.can_play().map_err(cant)?;
         }
         let asked = self.stage.cue(title, acts, ask)?;
@@ -2000,6 +2007,14 @@ impl OpenSong {
     /// Why nothing comes out of the speakers, whoever starts the song.
     pub(crate) fn no_sound(&self) -> Option<String> {
         self.moves.silent_because()
+    }
+
+    /// See [`Speakers::still_opens`].
+    pub(crate) fn still_opens(&self) -> Option<tools::StillOpens> {
+        match &self.moves {
+            Moves::Speakers(speakers) => speakers.still_opens(),
+            Moves::Steps | Moves::Nothing => None,
+        }
     }
 
     fn can_play(&self) -> Result<(), String> {
