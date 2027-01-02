@@ -1,14 +1,30 @@
-// The song's name in the top bar, and the panel it opens: this one's versions (`versions.tsx`), the songs there are, a copy of this one, a new one, and this one's new name, export and About. Another song opens in place of this
-// one, and then the whole window begins afresh. So when it works there's nothing left here to say so.
+// The song's name in the top bar, and the small menu it opens: where the song is, its versions (`versions.tsx`), a new song
+// (`songform.tsx`), one of the last ones (`recent.tsx`), and this one's copy, new name, export and About. Also what the Mac's
+// menu asks of these. Another song opens in place of this one, and then the whole window begins afresh. So when it works
+// there's nothing left here to say so.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Field, Heading, off as rests, PanelUnder, useArrows } from "../look/index.ts";
-import { notYet, type Act, type NotOpened, type Now, type Saved, type Song, type SongName, type Version } from "./model.ts";
+import { Button, Icon, off as rests, PanelUnder, useArrows } from "../look/index.ts";
+import type { Act, Now, RecentSong, Saved, Song, Version } from "./model.ts";
+import { Recent, type NotFound } from "./recent.tsx";
+import { SongForm, type Asked } from "./songform.tsx";
 import { RenameVersion, Versions } from "./versions.tsx";
+
+declare global {
+  interface Window {
+    /** For the Mac app, whose File menu has "Open Recent": see shell/main.ts. */
+    dawaiRecent?: () => Promise<readonly RecentSong[] | null>;
+  }
+}
+
+/** Said in the console when the list of recent songs can be asked for: see shell/main.ts. */
+const RECENT = "dawai: recent songs";
 
 /** The person has chosen another song here, so the keyboard goes to the name of the one that comes. */
 let chosen = false;
-/** Until something that takes long says so, in milliseconds. */
-const SOON = 500;
+const choosing = (is: boolean) => { chosen = is; };
+
+/** What the panel shows: the menu, what a form asks for, or the last songs. `n`: told apart when it's asked for again. */
+type Page = { is: "menu" | Asked | "recent"; refused?: NotFound; n: number };
 
 /** `onExport` and `onAbout` show those at the right. No `onExport`: this song can't be exported. */
 export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song: Song; now: Now; act: Act; off: boolean; saved: Saved; onExport?: () => void; onAbout: () => void }) {
@@ -16,80 +32,110 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
   const button = () => at.current!.querySelector("button")!;
   // With little room the button gives way, and then the panel is where it would be.
   const where = () => (getComputedStyle(button()).visibility === "hidden" ? at.current! : button());
-  /** "Rename…" in the Mac's menu was pressed, and the panel hasn't opened its form yet. */
-  const [wanted, want] = useState(false);
+  const [page, turn] = useState<Page>({ is: "menu", n: 0 });
+  const show = (is: Page["is"], refused?: NotFound) => {
+    document.querySelector<HTMLDialogElement>("dialog.shortcuts")?.close();
+    turn((was) => ({ is, refused, n: was.n + 1 }));
+    open((was) => was ?? where());
+  };
+  const shut = () => open(undefined);
+  const home = () => button().focus({ focusVisible: true } as FocusOptions);
   const renamed = useRef(false);
   useEffect(() => {
     if (under || !renamed.current) return;
     renamed.current = false;
-    button().focus({ focusVisible: true } as FocusOptions);
+    home();
   }, [under]);
   useEffect(() => {
     if (!chosen) return;
     chosen = false;
-    if (document.activeElement === document.body) button().focus({ focusVisible: true } as FocusOptions);
+    if (document.activeElement === document.body) home();
   }, []);
-  const press = () => { want(false); open((was) => (was || off ? undefined : where())); };
-  const latest = useRef(press);
-  latest.current = press;
+  /** "Open…": the Mac's own dialog. */
+  const choose = async () => {
+    shut();
+    const got = await act.chooseSong!();
+    if (!got) return void home();
+    if ("wrong" in got) return act.notOpened?.("That song", got);
+    choosing(true);
+    const wrong = await act.openSong!({ song: got.song });
+    if (!wrong) return;
+    choosing(false);
+    act.notOpened?.(got.name, wrong);
+  };
+  /** One from "Open Recent" in the Mac's menu. Its list can be from before dawai was started anew, and a number is only good
+   *  until it stops: so it's looked up again, by the name and folder too. One that isn't there any more: the list is shown. */
+  const openRecent = async (was: RecentSong) => {
+    const got = await act.recentSongs!();
+    if (!got || "wrong" in got) return show("recent");
+    const same = got.filter((s) => s.name === was.name && s.in === was.in), row = same.find((s) => s.song === was.song) ?? same[0];
+    if (!row) return show("recent");
+    choosing(true);
+    const wrong = await act.openSong!(row.song === undefined ? row.name : { song: row.song });
+    if (!wrong) return;
+    choosing(false);
+    show("recent", { song: row, why: wrong });
+  };
+  const toggle = () => (under || off ? shut() : show("menu"));
+  // Cmd O is the Mac's dialog, and in a browser, which has none, the menu. Cmd N asks for a new song's name.
+  const keys = { o: () => void (act.chooseSong ? choose() : toggle()), n: () => { if (act.newSong) show("new"); } };
+  const latest = useRef(keys);
+  latest.current = keys;
   useEffect(() => {
     // Also from a field. A browser would open a file.
     const key = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "o" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      const does = e.key.toLowerCase();
+      if ((does !== "o" && does !== "n") || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       e.preventDefault();
-      if (!e.repeat) latest.current();
+      if (!e.repeat && !off) latest.current[does]();
     };
     addEventListener("keydown", key, true);
     return () => removeEventListener("keydown", key, true);
-  }, []);
-  const renames = !off && !!act.renameSong;
+  }, [off]);
+  // The Mac's File menu, where no key does it: see shell/main.ts. Taking an event says that it's been heard.
+  const asks: Record<string, ((e: Event) => void) | undefined> = {
+    "dawai-rename": act.renameSong && (() => show("rename")),
+    "dawai-export": onExport && (() => { document.querySelector<HTMLDialogElement>("dialog.shortcuts")?.close(); shut(); onExport(); }),
+    "dawai-recent": act.openSong && ((e) => void openRecent((e as CustomEvent<RecentSong>).detail)),
+  };
+  const heard = useRef(asks);
+  heard.current = asks;
   useEffect(() => {
-    if (!renames) return;
-    // File, "Rename…" in the Mac's menu. Taking the event says that it's been heard.
+    if (off) return;
+    const names = ["dawai-rename", "dawai-export", "dawai-recent"];
     const asked = (e: Event) => {
+      const does = heard.current[e.type];
+      if (!does) return;
       e.preventDefault();
-      document.querySelector<HTMLDialogElement>("dialog.shortcuts")?.close();
-      want(true);
-      open((was) => was ?? where());
+      does(e);
     };
-    addEventListener("dawai-rename", asked);
-    return () => removeEventListener("dawai-rename", asked);
-  }, [renames]);
-  useEffect(() => { if (off) open(undefined); }, [off]);
+    names.forEach((n) => addEventListener(n, asked));
+    return () => { names.forEach((n) => removeEventListener(n, asked)); };
+  }, [off]);
+  useEffect(() => {
+    const recent = act.recentSongs;
+    if (!recent) return;
+    window.dawaiRecent = () => recent().then((got) => (got && !("wrong" in got) ? got : null));
+    // The app listens for this, and then asks. The title alone can change before the new song's window is there.
+    console.debug(RECENT);
+    return () => { delete window.dawaiRecent; };
+  }, [act]);
+  useEffect(() => { if (off) shut(); }, [off]);
   return (
     <span ref={at} className="song-name" {...rests(off)}>
-      <Button kind="quiet" label={`${song.name}. Open another, or start a new one.`} title="(⌘O)" onPress={press}><span className="name">{song.name}</span></Button>
-      {under && !off && <PanelUnder under={under} label="Songs" onClose={() => open(undefined)}><Panel song={song} now={now} act={act} saved={saved} wanted={wanted} onWanted={() => want(false)} onRenamed={() => { renamed.current = true; open(undefined); }} onExport={onExport && (() => { open(undefined); onExport(); })} onAbout={() => { open(undefined); onAbout(); }} /></PanelUnder>}
+      <Button kind="quiet" label={`${song.name}. Open another, or start a new one.`} title={act.chooseSong ? undefined : "(⌘O)"} onPress={toggle}><span className="name">{song.name}</span></Button>
+      {under && !off && <PanelUnder under={under} label="Song" onClose={shut}>
+        <Panel song={song} now={now} act={act} saved={saved} page={page} onPage={(is) => turn((was) => ({ is, n: was.n + 1 }))}
+          onOpen={() => void choose()} onRenamed={() => { renamed.current = true; shut(); }}
+          onExport={onExport && (() => { shut(); onExport(); })} onAbout={() => { shut(); onAbout(); }} />
+      </PanelUnder>}
     </span>
   );
 }
 
-/** Whether something has gone on for so long that it's worth saying. */
-function useLong(on: boolean) {
-  const [long, set] = useState(false);
-  useEffect(() => {
-    if (!on) return;
-    const t = setTimeout(() => set(true), SOON);
-    return () => { clearTimeout(t); set(false); };
-  }, [on]);
-  return on && long;
-}
-
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-/** "New song", or "New song 2" if there's one already. */
-export function freeName(names: readonly string[], base = "New song") {
-  for (let n = 1; ; n++) { const name = n > 1 ? `${base} ${n}` : base; if (!names.some((o) => same(o, name))) return name; }
-}
-
-type Going = { name: string; is: "open" | "new" | "copy" | "rename" };
-/** A name has 80 characters at most, so a long one is cut before " copy 2". */
-const copyOf = (name: string) => `${[...name].slice(0, 72).join("").trimEnd()} copy`;
-
-type PanelProps = { song: Song; now: Now; act: Act; saved: Saved; wanted: boolean; onWanted: () => void; onRenamed: () => void; onExport?: () => void; onAbout: () => void };
-function Panel({ song, now, act, saved, wanted, onWanted, onRenamed, onExport, onAbout }: PanelProps) {
-  const panel = useRef<HTMLDivElement>(null);
-  const [all, list] = useState<readonly SongName[] | { wrong: string }>(), [asked, ask] = useState(0);
-  const [name, type] = useState<string>(), [of, copying] = useState<string>(), [renaming, rename] = useState(false), [no, refuse] = useState<Going & NotOpened>(), [going, go] = useState<Going>();
+type PanelProps = { song: Song; now: Now; act: Act; saved: Saved; page: Page; onPage: (is: Page["is"]) => void; onOpen: () => void; onRenamed: () => void; onExport?: () => void; onAbout: () => void };
+function Panel({ song, now, act, saved, page, onPage, onOpen, onRenamed, onExport, onAbout }: PanelProps) {
+  const panel = useRef<HTMLDivElement>(null), arrows = useArrows<HTMLDivElement>("list");
   /** The version whose name is being changed, and the one to go back to after. */
   const [version, renameVersion] = useState<Version>(), renamedVersion = useRef<number>(undefined);
   useLayoutEffect(() => {
@@ -97,119 +143,42 @@ function Panel({ song, now, act, saved, wanted, onWanted, onRenamed, onExport, o
     panel.current?.querySelector<HTMLElement>(`[data-version="${renamedVersion.current}"]`)?.focus();
     renamedVersion.current = undefined;
   }, [version]);
-  const songs = all && !("wrong" in all) ? all : [], looks = useLong(!all), opens = useLong(!!going), arrows = useArrows<HTMLDivElement>("list");
-  const first = () => panel.current?.querySelector<HTMLElement>(".rows [data-item]") ?? panel.current?.querySelector(".rows button");
-  const here = useRef(true);
-  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
-  // Each time it's opened, and after a refusal: a song may have been made since.
+  useEffect(() => { renameVersion(undefined); }, [page.n]);
+  /** The item that led away from the menu, where the keyboard goes back to. */
+  const from = useRef("new-song");
+  // A frame later: the panel under a button puts the keyboard on its first control.
   useEffect(() => {
-    let still = true;
-    void Promise.resolve(act.songs?.()).then((got) => { if (still) list(got ?? { wrong: "dawai didn’t answer. Close this and open it again." }); });
-    return () => { still = false; };
-  }, [asked]);
-  // Once the songs are here the keyboard goes to the first that can be opened, unless it's been used meanwhile.
-  const [used, use] = useState(false);
-  useLayoutEffect(() => { if (all && !used && name === undefined) first()?.focus(); }, [all]);
-  const start = async (what: Going) => {
-    if (going) return;
-    refuse(undefined);
-    go(what);
-    chosen = true;
-    const wrong = await (what.is === "new" ? act.newSong : what.is === "copy" ? act.copySong : act.openSong)?.(what.name);
-    if (!wrong) return; // the other song is on its way, and all of this goes
-    chosen = false;
-    if (!here.current) return act.notOpened?.(what.name, wrong); // it was closed meanwhile
-    go(undefined);
-    refuse({ ...what, ...wrong });
-    ask((n) => n + 1);
-  };
-  const field = (of?: string) => { if (going) return; refuse(undefined); rename(false); copying(of); type(freeName(songs.map((s) => s.name), of === undefined ? undefined : copyOf(of))); };
-  const renameForm = () => { if (going) return; refuse(undefined); copying(undefined); rename(true); type(song.name); };
-  useEffect(() => {
-    if (!wanted) return;
-    onWanted();
-    use(true);
-    renameVersion(undefined);
-    renameForm();
-  }, [wanted]);
-  const back = () => {
-    if (going) return;
-    refuse(undefined);
-    type(undefined);
-    rename(false);
-    if (renaming) return void requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(".rename-song")?.focus());
-    if (of === undefined) use(false);
-    requestAnimationFrame(() => (of === undefined ? first() : panel.current?.querySelector<HTMLElement>(".copy-it button"))?.focus());
-  };
-  const giveName = async () => {
-    if (going || unsaved) return;
-    const to = name!;
-    // Nothing to do, and nothing for History. A frame later, or this Enter goes on to press the name in the top bar, which opens the panel again.
-    if (to.trim() === song.name) return void requestAnimationFrame(onRenamed);
-    refuse(undefined);
-    go({ name: to, is: "rename" });
-    const wrong = await act.renameSong!(to);
-    if (!here.current) return wrong && act.notRenamed?.(wrong); // it was closed meanwhile
-    if (!wrong) return onRenamed();
-    go(undefined);
-    refuse({ name: to, is: "rename", ...wrong, field: true });
-  };
-  const make = () => void (renaming ? giveName() : start({ name: name!, is: of === undefined ? "new" : "copy" }));
-  // dawai would refuse it: the song is saved before another one opens.
-  const unsaved = typeof saved === "object" ? `This song can’t be saved now, so it stays open. ${saved.failing}` : undefined;
-  useLayoutEffect(() => { if (name !== undefined) panel.current!.querySelector("input")!.select(); }, [name === undefined, renaming]);
-  const { others, open } = { others: songs.filter((s) => !s.open).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), open: songs.find((s) => s.open) };
-  const wait = going ? { "aria-disabled": true } : {}, wrong = no && <p className="problem" role="alert">{no.wrong}</p>;
+    if (page.is !== "menu") return;
+    const frame = requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`.${from.current}`)?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [page.is]);
+  // A form shown in place of another takes the keyboard.
+  useLayoutEffect(() => { panel.current?.querySelector<HTMLInputElement>(".song-form input")?.focus(); }, [page.n]);
+  const away = (is: Page["is"], item: string) => () => { from.current = item; onPage(is); };
+  const back = () => onPage("menu");
+  const failing = typeof saved === "object" ? `This song can’t be saved now, so it stays open. ${saved.failing}` : undefined;
   return (
-    <div ref={panel} className={"songs-panel" + (going ? " going" : "") + (act.newVersion ? " versioned" : "")} onKeyDown={(e) => {
-      use(true);
-      if (e.key !== "Escape" || name === undefined) return;
-      e.preventDefault(); // the panel stays: only the field goes
-      e.stopPropagation();
-      back();
-    }}>
-      {version ? <RenameVersion version={version} act={act} onDone={() => { renamedVersion.current = version.version; renameVersion(undefined); }} /> : name === undefined ? (<>
-        {act.newVersion && <><Versions song={song} act={act} onRename={(v) => { use(true); renameVersion(v); }} /><hr /></>}
-        <Heading>Songs</Heading>
-        <Hints song={song} now={now} act={act} />
-        <div className="rows" {...arrows}>
-          <div className="names">
-            {open && <div className="one">
-              <span className="name" data-hint={open.name}>{open.name}</span><span className="dim">Open</span>
-              {act.copySong && <span className="copy-it"><Button kind="quiet" small label={`Make a copy of ${open.name}`} disabled={!!going} cannot={unsaved} onPress={() => field(open.name)}>Make a copy</Button></span>}
-            </div>}
-            {others.map((s) => {
-              const mine = going?.name === s.name;
-              return <div key={s.name}><button type="button" className="one" data-item {...wait} onClick={() => void start({ name: s.name, is: "open" })}><span className="name">{s.name}</span>{mine && opens && <span className="dim" role="status">Opening…</span>}</button>{no?.name === s.name && wrong}</div>;
-            })}
+    <div ref={panel} className={"songs-panel" + (act.newVersion ? " versioned" : "")}>
+      {version ? <RenameVersion version={version} act={act} onDone={() => { renamedVersion.current = version.version; renameVersion(undefined); }} />
+        : page.is === "recent" ? <Recent key={page.n} song={song} now={now} act={act} refused={page.refused} onChoosing={choosing} onBack={back} />
+        : page.is !== "menu" ? <SongForm key={page.n} asked={page.is} song={song} now={now} act={act} saved={saved} onChoosing={choosing} onRenamed={onRenamed} onBack={back} />
+        : (<>
+          <div className="where">
+            <span className="name" data-hint={song.name}>{song.name}</span>
+            {song.songIn && <span className="dim in">In {song.songIn}</span>}
           </div>
-          {no && !others.some((s) => s.name === no.name) && wrong}
-          {looks && <p className="dim" role="status">Looking for your songs…</p>}
-          {all && "wrong" in all && <p className="problem" role="alert">{all.wrong}</p>}
-          <hr />
-          <button type="button" className="one new-song" data-item {...wait} onClick={() => field()}>New song</button>
-          {act.renameSong && <button type="button" className="one rename-song" data-item {...wait} onClick={renameForm}>Rename…</button>}
-          {onExport && <button type="button" className="one" data-item {...wait} onClick={() => !going && onExport()}>Export…</button>}
-          <button type="button" className="one" data-item {...wait} onClick={() => !going && onAbout()}>About this song…</button>
-        </div>
-      </>) : (<>
-        <Field label={renaming ? "Name of this song" : of === undefined ? "Name of the new song" : "Name of the copy"} value={name} problem={no?.name === undefined || !no.field ? undefined : no.wrong} onChange={(to) => { if (!going) { refuse(undefined); type(to); } }} onEnter={make} />
-        {of !== undefined && <p className="dim">This opens the copy. “{of}” stays as it is.</p>}
-        <div className="buttons"><Button kind="main" cannot={renaming ? unsaved && `This song can’t be saved now. ${(saved as { failing: string }).failing}` : undefined} onPress={make}>{renaming ? "Rename" : opens ? "Opening…" : of === undefined ? "Create" : "Make a copy"}</Button><Button disabled={!!going} onPress={back}>Back</Button></div>
-        {no && !no.field && wrong}
-        {!renaming && <Hints song={song} now={now} act={act} />}
-      </>)}
+          {act.newVersion && <><Versions song={song} act={act} onRename={renameVersion} /><hr /></>}
+          <div className="rows" {...arrows}>
+            {act.newSong && <button type="button" className="one new-song" data-item onClick={away("new", "new-song")}>New song…</button>}
+            {act.chooseSong && <button type="button" className="one" data-item onClick={onOpen}>Open…</button>}
+            {act.recentSongs && <button type="button" className="one open-recent" data-item onClick={away("recent", "open-recent")}
+              onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); away("recent", "open-recent")(); } }}>Open Recent<Icon name="right" /></button>}
+            {act.copySong && <button type="button" className="one copy-song" data-item aria-disabled={failing !== undefined || undefined} data-hint={failing} onClick={() => { if (failing === undefined) away("copy", "copy-song")(); }}>Make a copy…</button>}
+            {act.renameSong && <button type="button" className="one rename-song" data-item onClick={away("rename", "rename-song")}>Rename…</button>}
+            {onExport && <button type="button" className="one" data-item onClick={onExport}>Export…</button>}
+            <button type="button" className="one" data-item onClick={onAbout}>About this song…</button>
+          </div>
+        </>)}
     </div>
   );
-}
-
-/** What changes with another song, and only what's true now. */
-function Hints({ song, now, act }: { song: Song; now: Now; act: Act }) {
-  const agents = song.people.filter((p) => p.shape !== 0).map((p) => p.name), launched = song.tracks.some((t) => typeof t.launched === "number");
-  const all = [
-    now.playing && "Opening another song stops playback.",
-    launched && !notYet(act, "keep") && "Launched clips aren’t in Song: capture them first.",
-    agents.length > 0 && `${agents.length > 1 ? `${agents.slice(0, -1).join(", ")} and ${agents.at(-1)} come` : `${agents[0]} comes`} along.`,
-  ].filter((x) => typeof x === "string");
-  return all.length > 0 && <div className="hints">{all.map((x) => <p key={x} className="dim">{x}</p>)}</div>;
 }

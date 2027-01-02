@@ -34,7 +34,7 @@ test("dragging the panel's edge and then Space shows no white edge, Tab does, an
 test("a panel opened by a shortcut has no edge until an arrow key goes to another line", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
   await page.keyboard.press("Meta+o");
-  const inside = page.getByRole("dialog", { name: "Songs" }).locator("[data-item]:focus");
+  const inside = page.getByRole("dialog", { name: "Song", exact: true }).locator("[data-item]:focus");
   await inside.waitFor();
   assert.equal((await at(page))[1], "none");
   const first = await inside.elementHandle();
