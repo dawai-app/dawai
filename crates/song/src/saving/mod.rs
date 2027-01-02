@@ -55,15 +55,15 @@ mod write;
 #[doc(hidden)]
 pub mod testing;
 
-pub use agreed::{Agreed, move_folder};
+pub use agreed::{Agreed, move_folder, rename_folder};
 pub use beside::{Beside, BesideLine, Did};
 pub use disk::Disk;
 pub use rack::SavedRack;
 pub use samples::{Ending, Found, Glance, Samples, is_a_recording};
 pub use sound::{Sound, SoundSort};
 pub use versions::{
-    About, CantUse, CantVersion, MadeVersion, NewVersion, OnVersion, Version, Versions,
-    version_name,
+    About, CantUse, CantVersion, MadeVersion, NewVersion, OnVersion, ReadVersion, Version,
+    Versions, version_name,
 };
 use write::Writer;
 
@@ -448,6 +448,7 @@ struct Begun<D> {
 fn begin<D: Disk>(mut disk: D, nodes: Arc<Nodes>, renamed: bool) -> Result<Begun<D>, CantOpen> {
     let mut read = read::read(&mut disk, nodes, renamed)?;
     let mut writer = Writer::new(disk, read.start);
+    writer.saw(read.song.since(0));
     let aside = read.song.given().plus(LOT);
     let on_disk = writer.mend().and_then(|()| writer.set_aside(aside));
     if on_disk.is_ok() {
@@ -549,6 +550,7 @@ struct Asked {
 enum Wants {
     Make(NewVersion, Sender<Result<MadeVersion, CantVersion>>),
     Name(u64, Option<String>, Sender<Result<(), CantVersion>>),
+    Read(u64, Sender<Result<ReadVersion, CantVersion>>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -668,6 +670,13 @@ impl Saver {
         told
     }
 
+    /// Reads the song in a version, to open it, in the same way. One that's damaged says so in the list too by then.
+    pub fn read_version(&mut self, number: u64) -> Receiver<Result<ReadVersion, CantVersion>> {
+        let (tell, told) = channel();
+        self.wants(Wants::Read(number, tell));
+        told
+    }
+
     fn wants(&mut self, wants: Wants) {
         let after = self.handed;
         self.shared.work().asked.push_back(Asked { after, wants });
@@ -685,7 +694,9 @@ impl Saver {
         let work = self.shared.work();
         let is_on_one = work.versions.as_ref().is_some_and(|all| all.on.is_some());
         let compares = is_on_one && !work.stuck && work.state.saved < self.handed;
-        let behind = work.is_at_one || !work.asked.is_empty() || !work.looked || compares;
+        // A line beside the history says that one was opened.
+        let lines = work.beside_saved < self.beside && !work.beside_failed;
+        let behind = work.is_at_one || !work.asked.is_empty() || !work.looked || compares || lines;
         behind && !self.thread.as_ref().is_none_or(JoinHandle::is_finished)
     }
 
@@ -902,6 +913,7 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
         };
         // Changes are tried even if one of these failed: they matter more.
         let added = writer.add(&changes).map(|()| changes.clear());
+        writer.follow_versions();
         changes.append(&mut later);
         stuck = added.is_err();
         let beside = match stuck {
@@ -991,6 +1003,10 @@ fn does(
         }
         Wants::Name(number, name, tell) => {
             let went = writer.name_version(number, name);
+            Box::new(move || drop(tell.send(went)))
+        }
+        Wants::Read(number, tell) => {
+            let went = writer.read_version(number);
             Box::new(move || drop(tell.send(went)))
         }
     }

@@ -84,7 +84,7 @@ test("one that can't be opened says why in the panel, and nothing changes", asyn
   assert.deepEqual(await problems(page), []);
 });
 
-test("by keyboard: Rename… gives a version another name, and a name that's refused says why under the field", async () => {
+test("by keyboard: Rename… gives a version another name or none, and one that's refused says why under the field", async () => {
   const { page, faults } = await open();
   await show(page);
   await row(page, "Version 3").focus();
@@ -93,9 +93,10 @@ test("by keyboard: Rename… gives a version another name, and a name that's ref
   const field = panel(page).getByRole("textbox", { name: "Name of this version" });
   await field.waitFor();
   assert.deepEqual(await problems(page), []);
-  await field.fill(" ");
+  await page.evaluate(() => { (window as unknown as { pretend: { refusal: unknown } }).pretend.refusal = { wrong: "The disk is full" }; });
+  await field.fill("Verse");
   await field.press("Enter");
-  await panel(page).getByText("Give it a name.").waitFor();
+  await panel(page).getByText("The disk is full.").waitFor();
   await field.fill("Verse idea");
   await field.press("Enter");
   await row(page, "Verse idea").waitFor();
@@ -105,7 +106,13 @@ test("by keyboard: Rename… gives a version another name, and a name that's ref
   await page.getByRole("menuitem", { name: "Rename…" }).press("Enter");
   await field.press("Escape");
   await row(page, "Verse idea").waitFor();
-  assert.deepEqual(await asked(page), [{ is: "name_version", version: 3, name: " " }, { is: "name_version", version: 3, name: "Verse idea" }]);
+  // With the field emptied, it's called by its number again.
+  await row(page, "Verse idea").getByRole("button", { name: "Verse idea menu" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Rename…" }).press("Enter");
+  await field.fill("");
+  await field.press("Enter");
+  await row(page, "Version 3").waitFor();
+  assert.deepEqual(await asked(page), [{ is: "name_version", version: 3, name: "Verse" }, { is: "name_version", version: 3, name: "Verse idea" }, { is: "name_version", version: 3, name: "" }]);
   assert.deepEqual(faults, []);
 });
 

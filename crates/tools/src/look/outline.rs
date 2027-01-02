@@ -223,6 +223,10 @@ pub fn outline(
     bars: Option<(Ticks, Ticks)>,
 ) -> String {
     let mut start = going_on(room, reading, me, said, is_first);
+    if let Some(versions) = &room.versions {
+        // Right after where the song is.
+        start.insert(1, versions.clone());
+    }
     let length: usize = start.iter().map(|part| part.chars().count() + 2).sum();
     let left_for_around = FOR_THE_START.saturating_sub(length).max(FOR_AROUND);
     let around = around_the_tracks(reading, left_for_around);

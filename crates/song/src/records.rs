@@ -849,6 +849,40 @@ impl Records {
         facts
     }
 
+    /// What makes these the same as those, each thing once. All but what the song is called.
+    pub(crate) fn to_become(&self, those: &Records) -> Vec<Fact> {
+        let gone = self.all.iter().rev();
+        let gone = gone.filter(|(id, _)| !those.all.contains_key(id));
+        let mut facts: Vec<Fact> = gone
+            .map(|(id, record)| Fact::Gone(*id, record.clone()))
+            .collect();
+        for (id, after) in &those.all {
+            let Some(before) = self.all.get(id) else {
+                facts.push(Fact::Made(*id, after.clone()));
+                continue;
+            };
+            if before == after {
+                continue;
+            }
+            let new = after.fields().map(|(field, _)| field);
+            let new = new.filter(|field| before.at(*field).is_none());
+            for field in before.fields().map(|(field, _)| field).chain(new) {
+                let (was, now) = (before.at(field).cloned(), after.at(field).cloned());
+                let is_its_name = *id == Id::SONG && field == Field::own("name");
+                if was != now && !is_its_name {
+                    let id = *id;
+                    facts.push(Fact::Set {
+                        id,
+                        field,
+                        was,
+                        now,
+                    });
+                }
+            }
+        }
+        facts
+    }
+
     /// Checks the whole song from nothing, instead of only what changed.
     pub fn check(&self) -> Result<(), Refusal> {
         rules::check_all(self)

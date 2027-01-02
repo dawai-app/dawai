@@ -12,6 +12,8 @@ use std::collections::BTreeSet;
 use time::Ticks;
 
 mod common;
+#[path = "stop_agents/opening.rs"]
+mod opening;
 
 fn agent(who: &str, when: When) -> Ask {
     Ask::agent(by(who)).at(when)

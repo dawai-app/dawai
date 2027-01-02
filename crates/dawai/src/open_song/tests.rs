@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 
 #[path = "../../../translator/tests/common/mod.rs"]
 mod common;
+#[path = "versions/tests.rs"]
+mod versions;
 
 /// The plan is always the one a new translator makes, so nothing that landed was kept from it.
 #[track_caller]
