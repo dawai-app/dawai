@@ -21,7 +21,8 @@ function useLong(on: boolean) {
 
 const keyOf = (s: RecentSong) => s.song ?? s.name;
 /** A song that couldn't be opened, and why. */
-export interface NotFound { song: RecentSong; why: NotOpened }
+/** `picked`: what was chosen to take its place isn't taken, and `why.wrong` says why. */
+export interface NotFound { song: RecentSong; why: NotOpened & { picked?: true } }
 
 /** `refused`: one that couldn't be opened from the Mac's menu. */
 export function Recent({ song, now, act, refused, onChoosing, onBack }: { song: Song; now: Now; act: Act; refused?: NotFound; onChoosing: (choosing: boolean) => void; onBack: () => void }) {
@@ -54,7 +55,7 @@ export function Recent({ song, now, act, refused, onChoosing, onBack }: { song: 
     const got = await act.chooseSong!();
     if (!got) return;
     if (!("wrong" in got)) return start(row, { song: got.song, ...(row.song !== undefined && { instead: row.song }) });
-    if (here.current) refuse({ song: row, why: { wrong: got.wrong, why: "not_there" } });
+    if (here.current) refuse({ song: row, why: { wrong: got.wrong, why: "not_there", picked: true } });
     else act.notOpened?.(row.name, got);
   };
   const songs = list && !("wrong" in list) ? list : [];
@@ -77,8 +78,8 @@ export function Recent({ song, now, act, refused, onChoosing, onBack }: { song: 
               <span className="name">{s.name}</span>
               {mine && opens ? <span className="dim" role="status">Opening…</span> : s.in && <span className="dim in">{s.in}</span>}
             </button>
-            {why?.why === "not_there" ? <div className="gone" role="alert"><span>Can’t be found</span>{act.chooseSong && <Button small onPress={() => void find(s)}>Find it…</Button>}</div>
-              : why && <p className="problem" role="alert">{why.wrong}</p>}
+            {why?.why === "not_there" && <div className="gone" role="alert"><span>Can’t be found</span>{act.chooseSong && <Button small onPress={() => void find(s)}>Find it…</Button>}</div>}
+            {why && (why.why !== "not_there" || why.picked) && <p className="problem" role="alert">{why.wrong}</p>}
           </div>;
         })}
         {looks && <p className="dim" role="status">Looking for your songs…</p>}

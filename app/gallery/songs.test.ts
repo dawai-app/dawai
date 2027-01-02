@@ -98,6 +98,9 @@ test("the Mac’s dialog opens a song, and one that can’t be found can be foun
   await row(page, "Rain 2").click();
   await panel(page).getByText("Can’t be found").waitFor();
   assert.deepEqual(await problems(page), []);
+  await pretend(page, (p) => { p.chooses.song = { wrong: "That folder isn’t a song", fix: "Choose one that ends in .dawai" }; });
+  await item(page, "Find it…").click();
+  await panel(page).getByText("That folder isn’t a song. Choose one that ends in .dawai.").waitFor();
   await pretend(page, (p) => { p.chooses.song = { name: "Rain 2", in: "Old disk" }; });
   await item(page, "Find it…").click();
   await says(page, "You opened “Rain 2”.");
