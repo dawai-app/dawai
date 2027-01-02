@@ -1499,6 +1499,36 @@ fn an_id_from_a_lost_history_isnt_used_again() {
     assert!(refusal.wrong.contains("used before"), "{refusal}");
 }
 
+/// A private try keeps the ids of what it would make, also while its song is closed. Whoever has it tells the song, which then takes
+/// those, once each, and no other old ones.
+#[test]
+fn an_id_that_was_given_out_and_never_used_can_still_be_made() {
+    let mut song = Song::new(all_nodes());
+    let steps = Steps::make(Pretend::default(), &song).unwrap();
+    let [tried, other] = [Kind::Node; 2].map(|kind| song.new_id(kind));
+    let hand = |id| vec![make(id, "in=main is=hand name=H on=yes")];
+    let (mut opened, mut steps, _) = open(steps.close(&song).unwrap()).unwrap();
+    rename(&mut opened, "Newer");
+    let refused = |song: &mut Song, id| {
+        let refusal = song.edit(hand(id), by("person")).unwrap_err();
+        assert!(refusal.wrong.contains("used before"), "{refusal}");
+    };
+    refused(&mut opened, tried);
+    opened.can_still_make([tried]);
+    refused(&mut opened, other);
+    let made = opened.edit(hand(tried), by("person")).unwrap().unwrap();
+    steps.add(&opened).unwrap();
+
+    let (mut again, ..) = open(steps.close(&opened).unwrap()).unwrap();
+    is_same(&opened, &again);
+    assert!(again.records().get(tried).is_some());
+    again.undo(made, by("person")).unwrap();
+    assert!(again.records().get(tried).is_none());
+    // Now it has been used, whatever anyone says.
+    again.can_still_make([tried]);
+    refused(&mut again, tried);
+}
+
 /// Once it's closed, the numbers go on where they were.
 #[test]
 fn numbers_only_jump_after_a_crash() {

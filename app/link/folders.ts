@@ -416,7 +416,7 @@ export class Folders {
       } });
       if (!here()) return got.is === "read" ? got.done() : undefined;
       if (got.is === "no") return this.#coming(sound, { name, wrong: `${curly(reason(got))} Nothing was ${instead ? "changed" : "added"}.` });
-      this.#coming(sound, { name, done: 1, landing: true });
+      this.#coming(sound, { name, done: 1, landing: true, instead });
       const made = await this.#world.land({ file: got.file, name: got.name, same: got.same }, to, instead, row);
       got.done();
       if (made?.wrong) return this.#coming(sound, { name, wrong: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });

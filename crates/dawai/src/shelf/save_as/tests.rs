@@ -80,7 +80,7 @@ fn a_song_of_an_older_dawai_is_the_same_in_its_new_folder() {
         let mut open = opens(&old);
         assert_eq!(open.song.since(0).count(), 4 - gone);
         let whole = Whole::of(&open.song, &open.people, &open.beside);
-        let helps = Arc::new(SavingAs::new("Dusk", |_| {}));
+        let helps = Arc::new(SavingAs::new("Dusk", &song::Who::new("p1"), |_| {}));
         let mut half = Half::make(&new, whole, [], &open.samples, helps).unwrap();
         let samples = open.samples.clone();
         let held = half.holds(&samples).unwrap();
@@ -153,7 +153,7 @@ fn the_sound_goes_on_as_if_nothing_had_been() {
     let (tell, told) = channel();
     let back = goes.back();
     let saves = thread::spawn(move || {
-        let saving = Arc::new(SavingAs::new("Dusk", |_| {}));
+        let saving = Arc::new(SavingAs::new("Dusk", &song::Who::new("p1"), |_| {}));
         let went = saves_as(&back, 0, saving, |there, _| {
             there.saves_as_in("Dusk", None, None)
         });
@@ -211,7 +211,7 @@ fn a_song_thats_moved_in_finder_while_its_copied_is_whole_in_both() {
     let (rain, storm, dusk) = (at("Rain"), at("Album/Storm"), at("Dusk"));
     let first = Arc::new(OnceLock::new());
     let (moves, from, to) = (first.clone(), rain.clone(), storm.clone());
-    let saving = SavingAs::new("Dusk", move |done| {
+    let saving = SavingAs::new("Dusk", &song::Who::new("p1"), move |done| {
         moves.get_or_init(|| {
             fs::rename(&from, &to).unwrap();
             done

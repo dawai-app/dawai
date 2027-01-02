@@ -239,12 +239,12 @@ mod tests {
             let other = other.unwrap_or_else(|_| panic!("{number} opens"));
             *other.song.downcast::<Ready>().expect("a song")
         };
-        let second = opens(shelf.there("Hail", None), 2);
+        let second = opens(shelf.there("Hail"), 2);
         assert_eq!(second.opened.place.at(), rain);
         let after = shelf.opens(second.opened.place.clone(), None, "Hail", 1);
         open.saver.close(&open.song).unwrap();
         assert!(after(true).followed.is_ok());
-        let first = opens(shelf.there("Rain", None), 1);
+        let first = opens(shelf.there("Rain"), 1);
         assert_eq!(first.opened.place.at(), hail);
 
         let list = |known: &Known, open| {

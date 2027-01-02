@@ -54,6 +54,13 @@ impl OpenSong {
         self.private.values().find_map(|tries| tries.sound(file))
     }
 
+    /// Before this song is closed: what only the tries have has to go before its folder is somebody else's. Whoever gets this lets go of
+    /// it. The tries stay, without the edits that needed it.
+    pub(super) fn lose_tried_sounds(&mut self) -> Vec<BroughtIn> {
+        let all = self.private.values_mut();
+        all.flat_map(Tries::lose_their_sounds).collect()
+    }
+
     /// Whether the sound of a sample that isn't in the song is there.
     pub(super) fn has_tried(&self, sample: Id) -> bool {
         let file = self

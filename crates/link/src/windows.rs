@@ -17,6 +17,7 @@ use crate::line::Text;
 use crate::measuring::{self, ToMeasure};
 use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
 use crate::older::Older;
+use crate::once;
 use crate::performs;
 use crate::racks;
 use crate::songs::{self, OfSongs, SaveAsIsAt, SongsAnswer, SongsAsked, SongsWent};
@@ -88,7 +89,6 @@ const TAKES: &[&str] = &[
     "songs",
     "open_song",
     "new_song",
-    "copy_song",
     "songs_anywhere",
     "find",
     "older",
@@ -298,6 +298,8 @@ pub struct Windows {
     versions_known: u64,
     /// The edition of the lines beside the song's history that they were told last.
     beside_known: Option<u64>,
+    /// The number of what they were told once, the last time there was something.
+    once_known: u64,
     /// More has loaded since then.
     owes_loading: bool,
     /// What they were last told of where it is.
@@ -522,6 +524,7 @@ impl Windows {
             racks_known: 0,
             versions_known: 0,
             beside_known: None,
+            once_known: 0,
             told: None,
             names: 0,
             wants: vec![],
@@ -1027,6 +1030,14 @@ impl Windows {
         all.extend(versions.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
         all.extend(soloed.map(|text| (None, Text::new(text.into()))));
+        // Last, so the change that it's about is there, and the song's new number and name.
+        if let Some((number, once)) = dawai
+            .once()
+            .filter(|(number, _)| *number != self.once_known)
+        {
+            self.once_known = number;
+            all.push((None, Text::new(once::told(once).into())));
+        }
         let mut behind = vec![];
         for (n, window) in self.windows.iter().enumerate() {
             let Some(to) = &window.to else { continue };
@@ -1447,10 +1458,7 @@ impl Windows {
                 &mut self.naming,
                 "Your name is being changed already. Try again in a moment.",
             ),
-            OfSongs::Open(_)
-            | OfSongs::OpenNumber { .. }
-            | OfSongs::New { .. }
-            | OfSongs::Copy(_) => (
+            OfSongs::Open(_) | OfSongs::OpenNumber { .. } | OfSongs::New { .. } => (
                 &mut self.opening,
                 "Another song is being opened already. Try again in a moment.",
             ),

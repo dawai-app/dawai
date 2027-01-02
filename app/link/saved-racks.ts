@@ -100,7 +100,7 @@ export class RackAdds {
     this.#coming = coming;
     for (const look of this.#watching) look();
   }
-  #set(saved: number, now?: { wrong?: string; landing?: true }) {
+  #set(saved: number, now?: { wrong?: string; landing?: true; instead?: boolean }) {
     const coming = new Map(this.#coming);
     if (now) coming.set(saved, now);
     else coming.delete(saved);
@@ -114,13 +114,13 @@ export class RackAdds {
     const stop = new AbortController(), songs = this.#dawai.songs;
     const here = () => !stop.signal.aborted && this.#dawai.songs === songs;
     this.#stops.set(saved, stop);
-    this.#set(saved, {});
+    this.#set(saved, { instead });
     const done = this.#queue.then(async (): Promise<{ id?: string } | void> => {
       if (!here()) return;
       const got: Brought = await this.#dawai.bringRack(saved, name, instead ? to as Id : undefined, { signal: stop.signal });
       if (!here()) return got.is === "read" ? got.done() : undefined;
       if (got.is === "no") return this.#set(saved, { wrong: `${curly(reason(got))} ${nothing}` });
-      this.#set(saved, { landing: true });
+      this.#set(saved, { landing: true, instead });
       const made = await this.#land(what, to, instead, place);
       got.done();
       if (made?.wrong) return this.#set(saved, { wrong: `${made.wrong} ${nothing}` });

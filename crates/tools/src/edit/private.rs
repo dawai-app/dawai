@@ -63,6 +63,8 @@ struct Edit {
     steps: Vec<Step>,
     /// The recordings that came in for it.
     brought: Vec<BroughtIn>,
+    /// They went when its song was closed, so it can't be made any more.
+    sounds_went: bool,
     /// The connections round those it takes away or makes. Once somebody has changed one, it doesn't fit a try that does both.
     replaced: Replaced,
     /// The slices it named by a number.
@@ -184,6 +186,53 @@ impl Tries {
         self.brought().map(|one| one.held.clone()).collect()
     }
 
+    /// Their song is closed, and what only these had in its folder goes with it. So every edit that brought in a recording is left out
+    /// from now on, with whatever hangs on it. Gives all that they had, for whoever lets go of it.
+    pub fn lose_their_sounds(&mut self) -> Vec<BroughtIn> {
+        let mut went = vec![];
+        for edit in self.0.iter_mut().flat_map(|one| &mut one.edits) {
+            if edit.brought.is_empty() {
+                continue;
+            }
+            went.append(&mut edit.brought);
+            edit.sounds_went = true;
+            // What isn't made yet can't be set, so the song refuses all of this edit, and knows what hangs on it.
+            let makes = edit.steps.iter().find_map(|step| match step {
+                Step::Make { id, .. } if id.kind() == Kind::Sample => Some(*id),
+                _ => None,
+            });
+            let too_soon = makes.map(|id| Step::Set {
+                id,
+                field: "name".into(),
+                to: None,
+            });
+            edit.steps.splice(0..0, too_soon);
+        }
+        went
+    }
+
+    /// Whether one of them was made on the song as it was after that change. If that's the song's newest, an older copy of it has
+    /// been put back since.
+    pub fn is_after(&self, newest: u64) -> bool {
+        let mut edits = self.0.iter().flat_map(|one| &one.edits);
+        edits.any(|edit| edit.as_of > newest)
+    }
+
+    /// What these would make, by the ids they have for it.
+    pub fn makes(&self) -> impl Iterator<Item = Id> {
+        let edits = self.0.iter().flat_map(|one| &one.edits);
+        edits
+            .flat_map(|edit| &edit.steps)
+            .filter_map(|step| match step {
+                Step::Make { id, .. } => Some(*id),
+                _ => None,
+            })
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        self.0.iter().map(|one| one.name.clone()).collect()
+    }
+
     /// Whether this try has an edit that was added before that change.
     pub(crate) fn is_older(&self, name: &str, number: u64) -> bool {
         let one = self.0.iter().find(|one| is_called(one, name));
@@ -209,6 +258,20 @@ impl Tries {
         let all: Vec<String> = all.collect();
         (!all.is_empty()).then(|| listed(&all))
     }
+}
+
+/// What an agent is told of tries that couldn't be given back to it, by their names.
+pub(crate) fn lost(names: &[String]) -> Option<String> {
+    let all: Vec<String> = names.iter().map(|name| json!(name).to_string()).collect();
+    let (tries, are) = match all.len() {
+        0 => return None,
+        1 => ("try", "is"),
+        _ => ("tries", "are"),
+    };
+    Some(format!(
+        "Your private {tries} {} {are} gone: an older copy of this song has been put in its place since.",
+        listed(&all)
+    ))
 }
 
 /// Works on the agent's tries, which are back with the song afterwards.
@@ -377,6 +440,7 @@ fn add_to(
             does: shortened(&does, ONE_EDIT),
             steps: whole.steps,
             brought,
+            sounds_went: false,
             replaced,
             numbers: whole.numbers,
             cut: whole.outcome.cut,
@@ -686,6 +750,10 @@ fn left_out(call: &mut Call, one: &Try, out: &[LeftOut]) -> Vec<String> {
     for (out, why) in out.iter().zip(whys).take(MOST_LISTED) {
         let edit = &one.edits[out.edit];
         let because = match out.hangs_on {
+            _ if edit.sounds_went => {
+                "the sound that came in with it went when another song was opened, so bring it in again"
+                    .into()
+            }
             Some(first) => format!("it needs something that edit {} makes", first + 1),
             None if !out.rewired.is_empty() => who_rewired(call, out),
             None if out.changed.is_some() => who_changed(call, why, out.changed),

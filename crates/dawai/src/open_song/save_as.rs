@@ -7,6 +7,7 @@ use crate::for_a_person::say;
 use crate::known::KeepsIn;
 use crate::owner::Back;
 use crate::shelf::{SavingAs, There};
+use link::Once;
 use song::saving::{Half, NotGone, Samples, WentOn, Whole};
 use song::{By, Id, Step};
 use stage::{Ask, When};
@@ -58,7 +59,7 @@ impl OpenSong {
             let wrong = "This song is being saved under another name already";
             return Err(Refusal::new(wrong, "Wait until that's done").into());
         }
-        let there = self.there(false).map_err(|why| No::Cant(why.into()))?;
+        let there = self.there().map_err(|why| No::Cant(why.into()))?;
         let Some(samples) = self.samples.clone() else {
             return Err(No::Cant(
                 "this song isn't kept in a folder".to_string().into(),
@@ -138,6 +139,24 @@ impl OpenSong {
     }
 }
 
+impl OpenSong {
+    /// Every window hears who did it. Only once the new song really is the open one, with its name and number. `before`: the place of the
+    /// one it came from.
+    fn tells_that_its_saved_as(&mut self, saving: &SavingAs, before: usize, left_out: Vec<String>) {
+        let name = self.calls_itself().to_string();
+        let Some(shelf) = self.shelf.as_ref().filter(|shelf| shelf.open() != before) else {
+            return;
+        };
+        let was = shelf.called(before, &name);
+        self.tells_once(Once::SavedAs {
+            by: saving.by.clone(),
+            name,
+            before: (before as u64 + 1, was),
+            left_out,
+        });
+    }
+}
+
 /// On a thread of its own, which can wait and gives way to the music from then on. `run`: the song that it's about. `goes` says where the
 /// new one is to be, once it's known that it may be made. It goes on however long it takes, until somebody stops it or opens another
 /// song. After a refusal the song is where it was, as if nothing had been.
@@ -193,9 +212,11 @@ pub(crate) fn saves_as(
         note,
     } = went.map_err(|no| cant(no.why.clone()))?;
     there.has_saved_as(folder.as_ref(), &to);
+    let (saved, before_it, out) = (saving.clone(), there.open_place(), left_out.clone());
     let song = back.ask(move |open| {
         open.follows_finder();
         open.notes.extend(note);
+        open.tells_that_its_saved_as(&saved, before_it, out);
         open.number()
     });
     let was = saving.was.get().cloned().unwrap_or_default();

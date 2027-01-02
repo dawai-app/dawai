@@ -2,7 +2,6 @@
 //! plan/song-format.md has the decisions.
 //!
 //! - [`make`] and [`make_from`] start a song in a new folder, and [`open`] opens one. Each gives the [`Song`] and its [`Saver`].
-//!   [`copy`] makes one of a song that's open, with its recordings.
 //! - [`Saver::save`] hands over what's new. It never waits: a thread of its own does the writing, with a copy of the
 //!   song of its own.
 //! - `write` is the order things are written in, and `read` makes a song of what a crash can leave.
@@ -238,38 +237,6 @@ pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
 
 /// The same, where the folder that it goes in may have to be there.
 pub fn make_in(folder: &Path, song: Song, above: Above) -> Result<Opened, String> {
-    make_with(folder, song, above, |_, _| Ok(vec![]))
-}
-
-/// The same with a song that's open, as it is now, and its recordings. `samples` is what that one was opened with. Those that
-/// are missing there, or aren't what they were, are missing in the copy too. It's called off with an error once `goes_on` says
-/// no, which is asked before each recording. Not on the thread that has the song: recordings can be long.
-pub fn copy(
-    folder: &Path,
-    song: Song,
-    samples: &Samples,
-    above: Above,
-    goes_on: impl Fn() -> bool,
-) -> Result<Opened, String> {
-    make_with(folder, song, above, |disk, song| {
-        let missing = samples.copy_to(disk, song.records(), goes_on)?;
-        let missing = missing.iter().map(|name| {
-            let says = format!(
-                "The sample {name} isn't in the song it was copied from, so it isn't here."
-            );
-            Note::new(Trouble::Other, says)
-        });
-        Ok(missing.collect())
-    })
-}
-
-/// `bring` puts more in its folder, before that gets its name, and gives what's worth telling a person.
-fn make_with(
-    folder: &Path,
-    song: Song,
-    above: Above,
-    bring: impl FnOnce(&mut disk::Folder, &Song) -> io::Result<Vec<Note>>,
-) -> Result<Opened, String> {
     let couldnt = |e: io::Error| {
         let why = match e.kind() {
             // It has no folder of its own yet.
@@ -301,8 +268,8 @@ fn make_with(
     ));
     fs::create_dir(&half).map_err(couldnt)?;
     let mut song = song.without_history();
-    let made = fill(&half, &real, &song, bring);
-    let (writer, on_disk, mut notes) = made.map_err(|e| {
+    let made = fill(&half, &real, &song);
+    let (writer, on_disk) = made.map_err(|e| {
         // Only what was just made here.
         let _ = fs::remove_dir_all(&half);
         match e.kind() {
@@ -318,12 +285,12 @@ fn make_with(
     let saver = Saver::start(writer, its, Ok(on_disk), &mut song).map_err(couldnt)?;
     // It's there now, so this is no reason to say that it isn't.
     let synced = new_in.into_iter().chain([parent]).try_for_each(sync_names);
-    notes.extend(synced.err().map(|e| {
+    let notes = synced.err().map(|e| {
         let says = format!(
             "The song is made, but its folder could still be lost if the Mac loses power now ({e})."
         );
         Note::new(Trouble::Passing, says)
-    }));
+    });
     Ok(Opened {
         song,
         people,
@@ -332,16 +299,11 @@ fn make_with(
         samples,
         agreed,
         place,
-        notes,
+        notes: notes.into_iter().collect(),
     })
 }
 
-fn fill(
-    half: &Path,
-    real: &Path,
-    song: &Song,
-    bring: impl FnOnce(&mut disk::Folder, &Song) -> io::Result<Vec<Note>>,
-) -> io::Result<(Writer<disk::Folder>, Numbers, Vec<Note>)> {
+fn fill(half: &Path, real: &Path, song: &Song) -> io::Result<(Writer<disk::Folder>, Numbers)> {
     let in_use = match folders::take(&half.join(IN_USE)) {
         Ok(file) | Err(NotTaken::CantLock(file, _)) => file,
         Err(NotTaken::Failed(e)) => return Err(e),
@@ -351,7 +313,6 @@ fn fill(
     let given = song.given();
     let aside = given.plus(LOT);
     let mut writer = Writer::make(disk, song.records().clone(), given.changes, aside)?;
-    let notes = bring(&mut writer.disk, song)?;
     // Only then is a later rename in Finder told from one in dawai.
     if let Some(name) = real.file_stem().and_then(|name| name.to_str()) {
         agreed::write(&mut writer.disk, name)?;
@@ -362,7 +323,7 @@ fn fill(
     }
     fs::rename(half, real)?;
     writer.disk.is_now(real.into());
-    Ok((writer, aside, notes))
+    Ok((writer, aside))
 }
 
 /// When this returns, what's in the folder is still called that after a crash.

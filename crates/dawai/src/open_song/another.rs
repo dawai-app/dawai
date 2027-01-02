@@ -13,7 +13,7 @@ use std::sync::atomic::Ordering;
 use std::time::{SystemTime, UNIX_EPOCH};
 use time::Ticks;
 use tools::{
-    Closing, Exporter, Exporting, HowItIs, No, OtherSong, Refusal, Saved, check_name,
+    Closing, Exporter, Exporting, HowItIs, No, OtherSong, Refusal, Saved, Tries, check_name,
     check_new_name,
 };
 
@@ -119,19 +119,14 @@ impl OpenSong {
         all.find(|one| one.number() == number)
     }
 
-    /// The other songs there are. `copies`: if this one is to be copied.
-    pub(crate) fn there(&self, copies: bool) -> Result<There, String> {
-        let (Some(shelf), Some(samples)) = (&self.shelf, &self.samples) else {
+    /// The other songs there are.
+    pub(crate) fn there(&self) -> Result<There, String> {
+        let (Some(shelf), Some(_)) = (&self.shelf, &self.samples) else {
             return Err(
                 "this song isn't kept in a folder, so dawai can't go from it to another".into(),
             );
         };
-        // Without its history, which can be long.
-        let song = copies.then(|| self.stage.song().without_history());
-        Ok(shelf.there(
-            self.calls_itself(),
-            song.map(|song| (song, samples.clone(), self.newest())),
-        ))
+        Ok(shelf.there(self.calls_itself()))
     }
 
     /// What windows know this song by, and what its folder is in. None if it's kept nowhere.
@@ -207,9 +202,12 @@ impl OpenSong {
         self.agents = std::mem::replace(&mut old.agents, Err(String::new()));
 
         self.knows = std::mem::take(&mut old.knows);
+        let tried = old.lose_tried_sounds();
         let (mut before, mut remembers) = (String::new(), None);
         if let Some(mut shelf) = old.shelf.take() {
             let was = shelf.open();
+            self.aside = std::mem::take(&mut old.aside);
+            self.aside.puts(was, std::mem::take(&mut old.private));
             remembers = Some(shelf.opens(place, instead, old.calls_itself(), self.run));
             shelf.keeps_up(self.not_remembered.clone());
             before = shelf.called(was, self.calls_itself());
@@ -219,6 +217,12 @@ impl OpenSong {
                 self.knows.entry(who).or_insert(was);
             }
             self.knows.insert(by.clone(), shelf.open());
+            let newest = self.newest();
+            let back = self.aside.gives(shelf.open(), newest);
+            (self.private, self.lost_tries) = (back.tries, back.lost);
+            // Their ids are from before the song was closed.
+            let makes = self.private.values().flat_map(Tries::makes);
+            self.stage.make_steps(|song| song.can_still_make(makes));
             self.shelf = Some(shelf);
         }
         self.opened_by = Some(OpenedBy {
@@ -253,7 +257,6 @@ impl OpenSong {
             old.arrived,
         );
         let (came, works) = (std::mem::take(&mut old.came), self.works.clone());
-        let tried = std::mem::take(&mut old.private);
         let not_remembered = self.not_remembered.clone();
         let is_closing = Arc::new(());
         self.closing = Arc::downgrade(&is_closing);

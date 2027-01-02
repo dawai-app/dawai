@@ -68,8 +68,6 @@ pub enum No {
     /// The song that's open isn't on the disk, and why.
     NotSaved(String),
     Cant(Cant),
-    /// The original was changed while it was copied.
-    Changed,
     /// This one is made, but then it couldn't be put in place of the open one.
     OnlyMade {
         made: String,
@@ -130,10 +128,6 @@ impl No {
                 a_sentence(said.as_ref().unwrap_or(&why)).trim_end_matches('.'),
                 "The song that was open still is, and nothing in it has changed",
             ),
-            No::Changed => Refusal::new(
-                "The original was changed meanwhile, and the copy doesn't have that",
-                "The original stays open. For a copy that has that too, make another one under a new name",
-            ),
             No::OnlyMade { made: name, no, .. } => {
                 let no = no.for_agents();
                 Refusal::new(
@@ -161,9 +155,6 @@ impl No {
             No::IsOpen(name) => format!("“{name}” is open already"),
             No::NotSaved(why) => not_saved("This song", why),
             No::Cant(Cant { why, said, .. }) => a_sentence(said.as_ref().unwrap_or(why)),
-            No::Changed => {
-                "The original was changed meanwhile, and the copy doesn't have that".into()
-            }
             No::OnlyMade { made, open, no } => {
                 let why = match &**no {
                     // "This song" would be the new one.
@@ -207,7 +198,7 @@ pub(crate) fn a_sentence(text: &str) -> String {
     }
 }
 
-pub(crate) fn capital(text: &str) -> String {
+fn capital(text: &str) -> String {
     let mut letters = text.chars();
     let first = letters.next().into_iter().flat_map(char::to_uppercase);
     first.chain(letters).collect()

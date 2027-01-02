@@ -1,7 +1,7 @@
 //! The songs there are, for opening another one while dawai runs.
 //!
 //! The song's thread has a [`Shelf`]. What touches the disk goes through [`There`], on the thread of whoever asked: it lists,
-//! opens, makes and copies. A song that's ready comes back to the song's thread in one step: see [`OpenSong::opens`].
+//! opens and makes. A song that's ready comes back to the song's thread in one step: see [`OpenSong::opens`].
 //!
 //! Nothing here writes over anything: a song is only made where nothing is.
 //!
@@ -25,7 +25,7 @@ use crate::songs::{
 use crate::you::You;
 use crate::{Kept, PERSON, picked, you};
 use link::{CantPick, InFolder, RecentSong};
-use song::saving::{self, Above, Note, Opened, Place, Samples, Trouble};
+use song::saving::{self, Above, Note, Opened, Place, Trouble};
 use song::{By, Id, Song, Step, Who, folders};
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -165,9 +165,8 @@ impl Shelf {
         lock(&self.taken).names.clone()
     }
 
-    /// `name`: what the open song calls itself now. `copies`: that song, what it was opened with, and its newest change, if it's
-    /// to be copied.
-    pub fn there(&self, name: &str, copies: Option<(Song, Samples, u64)>) -> There {
+    /// `name`: what the open song calls itself now.
+    pub fn there(&self, name: &str) -> There {
         There {
             songs: self.songs.clone(),
             follows: self.follows.clone(),
@@ -178,7 +177,6 @@ impl Shelf {
             memory: self.memory,
             person: self.person.clone(),
             places: self.places.clone(),
-            copies,
         }
     }
 
@@ -310,7 +308,6 @@ pub struct There {
     memory: u64,
     person: Kept,
     places: Arc<Mutex<Places>>,
-    copies: Option<(Song, Samples, u64)>,
 }
 
 /// The names that are taken beside this song's folder: of songs, and of whatever else ends like one.
@@ -492,6 +489,11 @@ impl There {
         songs.ok_or_else(|| NO_FOLDER.into())
     }
 
+    /// The place of the song that was open when this was asked for.
+    pub(crate) fn open_place(&self) -> usize {
+        self.open
+    }
+
     /// What the open song calls itself.
     pub(crate) fn open_name(&self) -> &str {
         &self.name
@@ -560,7 +562,7 @@ impl There {
         // It's the same song, also if its folder has just got its name.
         self.known.moved(&was_at, &at);
         let at_version = version.map(|(number, you)| gets_ready(&mut opened, number, you));
-        Ok(self.ready(opened, None, instead, at_version)?)
+        Ok(self.ready(opened, instead, at_version)?)
     }
 
     /// The folder that a new song is to go in, and where that really is. Nothing is made. `at`: None for the one used last, or for
@@ -676,23 +678,7 @@ impl There {
             }
         })?;
         self.known.made(&at);
-        Ok(self.ready(opened, None, None, None)?)
-    }
-
-    /// A copy of the open song, in this folder.
-    fn copies_to(
-        &self,
-        folder: &Path,
-        name: &str,
-        goes_on: &dyn Fn() -> bool,
-    ) -> Result<Other, String> {
-        let (song, samples, newest) = self.copies.as_ref().ok_or("there's no song to copy")?;
-        let at = self.place(folder, name)?;
-        let song = named(song.clone(), name)?;
-        let opened = saving::copy(&at, song, samples, self.above(&at), goes_on);
-        let opened = opened.map_err(|why| without_path(&why, &at))?;
-        self.known.made(&at);
-        self.ready(opened, Some(*newest), None, None)
+        Ok(self.ready(opened, None, None)?)
     }
 
     /// A name that's free in this folder, and what the folder is called. `save_as`: for another one of the open song.
@@ -743,7 +729,6 @@ impl There {
     fn ready(
         &self,
         mut opened: Opened,
-        made_after: Option<u64>,
         instead: Option<usize>,
         at_version: Option<ToVersion>,
     ) -> Result<Other, String> {
@@ -756,7 +741,6 @@ impl There {
         let notes = opened.notes.iter().map(|note| note.says.clone()).collect();
         Ok(Other {
             notes,
-            made_after,
             song: Box::new(Ready {
                 opened,
                 reader,
@@ -814,12 +798,6 @@ impl Songs for There {
     fn makes(&self, name: &str) -> Result<Other, No> {
         let make = || self.made(self.place(self.songs()?, name)?, name);
         make().map_err(No::Cant)
-    }
-
-    fn copies(&self, name: &str, goes_on: &dyn Fn() -> bool) -> Result<Other, No> {
-        let songs = self.songs().map_err(|why| No::Cant(why.into()))?;
-        let copied = self.copies_to(songs, name, goes_on);
-        copied.map_err(|why| No::Cant(why.into()))
     }
 }
 

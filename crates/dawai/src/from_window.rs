@@ -8,9 +8,8 @@ use crate::bring_in::{bring_in, fills_the_disk, no_memory, reason};
 use crate::fresh::Fresh;
 use crate::render::Renders;
 use link::{BroughtRack, Cant, NotTaken, TakesFile};
-use song::Who;
+use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
-use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::hash::{BuildHasher, Hasher};
 use std::io::{self, ErrorKind, Write};
@@ -20,7 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
-use tools::{Imported, NotImported, Tries, not_imported};
+use tools::{BroughtIn, Imported, NotImported, not_imported};
 
 /// How long closing a song waits for these at most. A disk that hangs mustn't keep the last changes from being saved.
 const GOES: Duration = Duration::from_secs(2);
@@ -142,11 +141,10 @@ impl TakesFile for FromWindow {
 /// where they're let go of.
 pub(crate) fn no_more_files(
     came: BTreeMap<u64, Arc<Came>>,
-    tried: HashMap<Who, Tries>,
+    tried: Vec<BroughtIn>,
     works: Option<&Renders>,
 ) {
-    let has_tried = tried.values().any(|tries| !tries.holds().is_empty());
-    if came.is_empty() && !has_tried {
+    if came.is_empty() && tried.is_empty() {
         return;
     }
     drop(tried);

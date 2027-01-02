@@ -1,5 +1,5 @@
-//! What the person asks for in a window about their songs: which there are, a new one, a copy, another one, or a file of
-//! this one, a new sample of some of its bars, or a sample cut into slices. The rules are in `tools`, the same as for agents. But nobody asks a person whether they really want it.
+//! What the person asks for in a window about their songs: which there are, a new one, another one, this one under
+//! another name, or a file of it, a new sample of some of its bars, or a sample cut into slices. The rules are in `tools`, the same as for agents. But nobody asks a person whether they really want it.
 //! And what only a person can ask for: a new key for agents, another name for themselves, and to see in Finder where an exported file is.
 //!
 //! Each request has a thread, which waits for the disk and takes turns on the song's. `link` sees to it that there are few.
@@ -71,7 +71,8 @@ pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
             (Some(does), _) => Some(does()),
             (None, OfSongs::SaveAs { name, at }) => {
                 let (far, tells) = (asked.is_at(), back.clone());
-                let saving = SavingAs::new(name, move |done| tells.tells_far(far(done)));
+                let saving =
+                    SavingAs::new(name, &person.who, move |done| tells.tells_far(far(done)));
                 let went = saves_as(&back, person.run, Arc::new(saving), |there, browser| {
                     there.saves_as_in(name, *at, browser)
                 });
@@ -109,7 +110,7 @@ fn does(
             let all = all.into_iter().map(|one| (one.name, one.is_open));
             Some(SongsWent::Listed(all.collect()))
         }),
-        OfSongs::Open(name) => opens(person, Which::Open, name),
+        OfSongs::Open(name) => open_another(person, Which::Open, name).map(is_open),
         OfSongs::OpenNumber {
             song,
             instead,
@@ -125,7 +126,6 @@ fn does(
         OfSongs::FreeName { save_as, at } => {
             return Some(free_name(person, *save_as, *at).unwrap_or_else(cant_open));
         }
-        OfSongs::Copy(name) => opens(person, Which::Copy, name),
         OfSongs::Export(wants) => return Some(exports(person, wants)),
         OfSongs::MakeSample { of, bars, tail } => {
             return Some(made(make_sample(person, *of, *bars, tail.as_deref())));
@@ -165,10 +165,6 @@ pub(crate) fn says_exactly(no: &No) {
     }
 }
 
-fn opens(person: &impl Asks, which: Which, name: &str) -> Result<Option<SongsWent>, No> {
-    open_another(person, which, name).map(is_open)
-}
-
 /// The windows have the new song by now, with its own notes.
 fn is_open(went: Went) -> Option<SongsWent> {
     went.closing.iter().for_each(|note| say(note));
@@ -179,7 +175,7 @@ fn is_open(went: Went) -> Option<SongsWent> {
 fn there(
     person: &Person<impl Fn() -> bool + Send + Clone + 'static>,
 ) -> Result<(There, Option<Arc<Browser>>), No> {
-    let there = person.on_song(|open| Ok::<_, String>((open.there(false)?, open.folders())))?;
+    let there = person.on_song(|open| Ok::<_, String>((open.there()?, open.folders())))?;
     there.map_err(|why| No::Cant(why.into()))
 }
 
@@ -215,7 +211,7 @@ fn makes(
 
 /// It waits for no disk.
 fn recent(back: &Back) -> SongsWent {
-    let there = back.ask(|open| open.there(false));
+    let there = back.ask(|open| open.there());
     // A song that's kept nowhere has no others beside it.
     let (songs, save_in) = match there {
         Ok(Ok(songs)) => songs.recent(),

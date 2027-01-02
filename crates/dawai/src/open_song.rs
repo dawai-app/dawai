@@ -17,7 +17,7 @@ use crate::shelf::{SavingAs, Shelf};
 use crate::{Exports, MOST, Render, Renders, What, You};
 use engine::{CableId, NodeId, Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
-use link::{Saving, Silent, Someone, ToMeasure, TryNote};
+use link::{Once, Saving, Silent, Someone, ToMeasure, TryNote};
 use mac::{Speakers, State};
 use measure::LatelyMeter;
 use song::saving::{Beside, BesideLine, Did, Note, Opened, Samples, Saver, Trouble};
@@ -37,6 +37,7 @@ use tools::{BroughtIn, Recording};
 use translator::{Plays, Recordings, Translator, node_id, place_in_plan, shut_all_but, song_id};
 
 mod another;
+mod aside;
 mod busy;
 mod compares;
 mod ends;
@@ -211,6 +212,12 @@ pub struct OpenSong {
     /// Each agent's private tries. They aren't in the song, and what plays never gets anything of them. Only a render of a song with
     /// one in it gets its recordings: see `tried_sounds.rs`.
     pub(crate) private: HashMap<Who, tools::Tries>,
+    /// The same of the songs that were open before, which goes from song to song.
+    aside: aside::Aside,
+    /// The names of each agent's tries that are gone, until it's told.
+    lost_tries: HashMap<Who, Vec<String>>,
+    /// What windows are told once, with its number.
+    once: Option<(u64, Once)>,
     /// The person at this Mac.
     pub(crate) you: You,
     /// Everyone who has worked on it, as it's saved with the song.
@@ -576,6 +583,9 @@ impl OpenSong {
             closing: Weak::new(),
             seen: HashMap::new(),
             private: HashMap::new(),
+            aside: aside::Aside::default(),
+            lost_tries: HashMap::new(),
+            once: None,
             you: You::nobody(),
             known: People::default(),
             named: vec![],
@@ -1758,6 +1768,12 @@ impl OpenSong {
         newest.map_or(0, |change| change.number)
     }
 
+    /// Every window hears this, and only now.
+    fn tells_once(&mut self, once: Once) {
+        let number = self.once.as_ref().map_or(0, |(number, _)| *number);
+        self.once = Some((number + 1, once));
+    }
+
     fn is_saved(&self) -> bool {
         let newest = self.newest();
         self.saver.is_some() && self.on_disk() >= newest
@@ -1789,7 +1805,7 @@ impl OpenSong {
         };
         saver.save_people(&self.known);
         // Before that: once it's closed nothing can be taken out of its folder.
-        let tried = std::mem::take(&mut self.private);
+        let tried = self.lose_tried_sounds();
         no_more_files(std::mem::take(&mut self.came), tried, self.works.as_ref());
         let went = saver.close(self.stage.song());
         // Or dawai could stop before it's written down that this is the song that was open last. That's on another thread.
@@ -3401,6 +3417,10 @@ impl link::Dawai for OpenSong {
 
     fn your_name(&self) -> &str {
         &self.you.name
+    }
+
+    fn once(&self) -> Option<(u64, &Once)> {
+        self.once.as_ref().map(|(number, once)| (*number, once))
     }
 
     fn song_in(&self) -> Option<String> {

@@ -44,6 +44,48 @@ fn tries(agent: &Agent, place: &Place) {
     assert!(said.contains("a sample: 2 s, 4 beats long"), "{said}");
 }
 
+/// The song is closed meanwhile, so the sound has gone. The edit that needs it is named, and nothing of it gets into the song.
+#[test]
+fn back_in_the_song_an_edit_whose_sound_has_gone_is_left_out_and_named() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    let first = dawai.song().join("samples");
+    let names = || fs::read_dir(&first).map_or(0, |all| all.count());
+    let before = song(&dawai, &place);
+    let sets = |what: Value| json!({"try": "cut up", "steps": [{"set": what}]});
+    fern.does("edit", sets(json!({"song.tempo": 97})));
+    tries(&fern, &place);
+    fern.does("edit", sets(json!({"chops.level": "-6 dB"})));
+    assert_eq!(names(), 1);
+
+    fern.does("project", json!({"do": "new", "name": "Rain"}));
+    until("its sound has gone", || names() == 0);
+    fern.does("project", json!({"do": "open", "name": "First song"}));
+    fern.does("look", json!({}));
+    for said in [
+        fern.does("look", json!({"try": "cut up"})),
+        fern.refused("edit", json!({"apply": "cut up"})),
+    ] {
+        let why = "the sound that came in with it went when another song was opened, so bring it in again";
+        assert!(
+            said.contains("Edit 2 of \"cut up\"") && said.contains(why),
+            "{said}"
+        );
+        assert!(
+            said.contains("it needs something that edit 2 makes"),
+            "{said}"
+        );
+        assert!(!said.contains("Edit 1 of"), "{said}");
+    }
+    assert!(song(&dawai, &place) == before);
+    for _ in 0..2 {
+        fern.does("undo", json!({"try": "cut up"}));
+    }
+    fern.does("edit", json!({"apply": "cut up"}));
+    assert!(!has(&song(&dawai, &place), "Chops"));
+}
+
 fn asks(window: &mut Window, what: Value) -> Value {
     let ask = window.asks(what);
     let said = window.until(ask).pop().unwrap();

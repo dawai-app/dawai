@@ -3,7 +3,7 @@
 use super::OpenSong;
 use crate::owner::Back;
 use crate::you::You;
-use link::{AtVersion, OfVersions, SongsWent, VersionRow, VersionsNow};
+use link::{AtVersion, OfVersions, Once, SongsWent, VersionRow, VersionsNow};
 use song::saving::{
     BesideLine, CantUse, CantVersion, Did, MadeVersion, NewVersion, Opened, ReadVersion, Saver,
     Version, Versions, version_name,
@@ -141,6 +141,13 @@ impl OpenSong {
                 version: version.number,
                 change: opening.number,
             },
+        });
+        self.tells_once(Once::VersionOpened {
+            change: opening.number,
+            by: self.you.who.clone(),
+            version: version.number,
+            name: version.name.clone(),
+            made: (!made.same).then_some(made.version),
         });
         // The line comes after the change it names.
         self.save_soon();

@@ -12,7 +12,7 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
-//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song`, `copy_song`, `recent_songs`, `free_name` and `your_name`, for
+//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song`, `recent_songs`, `free_name` and `your_name`, for
 //   30 at most. Later requests are answered before them. A window that comes back can get such an answer again. `export` is one
 //   of these: it looks at the disk. So is `make_sample`, which records first, and
 //   so are the three about saved racks.
@@ -275,10 +275,7 @@ export interface Asks {
    *  the field at once, and never put the answer over what somebody has typed. Refused with `why` as `open_song` is, if the folder
    *  can't be read. */
   free_name: { for: "new" | "save_as"; at?: InFolder };
-  /** A copy of this song under another name, as agents' `copy` makes it, with what's waiting to land and the recordings.
-   *  It opens as the two above do, and nothing from before can be undone in it. This one stays as it is. */
-  copy_song: { name: string };
-  /** "Save as": the person goes on in a new song with everything brought along, and this one stays as it was. The music plays
+  /** "Save as", as agents' `copy` does it: the person goes on in a new song with everything brought along, and this one stays as it was. The music plays
    *  on, and there's no new `hello`: the new name comes as a change, `song_number`, and `song_in` if the folder is another. `at` and what's
    *  refused are as for `new_song`. While recordings are copied, `saving_as` says how far they are. The answer comes at the end,
    *  and `left_out` names the recordings and versions that couldn't come along. Only for a dawai that has
@@ -867,6 +864,15 @@ export interface VersionsNow { is: "versions"; versions: Version[]; on?: { versi
 export interface SongInNow { is: "song_in"; song_in: string | null }
 /** The open song's number, as in `hello`. It's in `whole`, and comes by itself when it's another one, after a "Save as". */
 export interface SongNumberNow { is: "song_number"; song_number: number | null }
+/** Everybody has gone on in another song, which has all that the one before had. It comes once, as it happens, to every window, and
+ *  isn't in `whole`: after the new name and `song_number`, and before the answer to the window that asked, which needs no notice. `by`: who did it, as in a
+ *  change. `name`: of the new song. `before`: the one that stayed as it was, for `open_song`. `left_out`: as in the answer to
+ *  `save_as`. */
+export interface SavedAs { is: "saved_as"; by: string; name: string; before: { song: number; name: string }; left_out?: string[] }
+/** The song has become one of its versions. It comes once, as it happens, as `saved_as` does: after the change, and before the answer to the
+ *  window that asked. Of two in one go only the newest comes. `change`: the one to undo, which can still wait for its bar. `name`: what the version was
+ *  called then, if it had a name. `made_version`: the version that the work until then became, if it was in none. */
+export interface VersionOpened { is: "version_opened"; change: number; by: string; version: number; name?: string; made_version?: number }
 /** How far the recordings of a `save_as` are copied, from 0 to 1. Only while they're being copied. */
 export interface SavingAsNow { is: "saving_as"; done: number }
 /** The name others see for the person at this Mac, in songs they're sent. In `people` they're "You". Agents never get it. */
@@ -1015,6 +1021,8 @@ export type FromDawai =
   | SavingAsNow
   | SongInNow
   | SongNumberNow
+  | SavedAs
+  | VersionOpened
   | MeasuringNow
   | Answer
   | Refused

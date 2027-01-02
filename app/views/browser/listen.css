@@ -10,6 +10,11 @@
 .sounds.auditions .line[id^="sound-"] .what > .name { flex-shrink: 1; min-width: 4ch; }
 .sounds.auditions .line[id^="sound-"] .what > .dim { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sounds.auditions .line[id^="sound-"] .what > .says { flex: none; overflow: visible; }
+/* "Matching level…" is whole too. The name gives way to it, and so do the row's buttons, except one that has the keyboard or
+   cancels. A row that's still coming in grows instead, so that it can go under the name. */
+.sounds.auditions .line[id^="sound-"] .what > .dim.matching { flex: none; }
+.sounds.auditions .line[id^="sound-"]:has(.matching):not(:has([data-coming])) > .top > .button:not(:focus) { display: none; }
+.sounds.auditions .line.flat[id^="sound-"]:has(.matching):has([data-coming]) > .top > .what { flex-wrap: wrap; }
 .sounds.auditions .line[id^="sound-"] .what > .renaming { flex: 1; }
 /* A search's row has what it is under the name, so it's cut there too. */
 .sounds.auditions .found .line[id^="sound-"] .what > * { flex: none; max-width: 100%; }

@@ -247,7 +247,7 @@ impl Browser {
         let _ = thread.spawn(move || {
             // So that nothing that's only online is fetched.
             let _ = mac::only_reads();
-            let there = back.ask(|open| open.there(false)).and_then(|there| there);
+            let there = back.ask(|open| open.there()).and_then(|there| there);
             let went = match there {
                 Ok(there) => does(there),
                 Err(why) => Err(No::Cant(why.into())),
