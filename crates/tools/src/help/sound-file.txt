@@ -18,4 +18,6 @@ C4 plays it at its own speed, unless the reply names another note. The reply als
 
 To chop it, set its `slices`, as in `record`. It can all be one edit, with up to 16 files.
 
+To hear one before anyone else does, send the same steps with `try`: see "private try" in `find`.
+
 The song has a copy of its own. dawai never changes the file, and if it's moved or deleted, the song still plays.

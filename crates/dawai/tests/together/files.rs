@@ -11,7 +11,7 @@ const SONGS: [&str; 2] = ["--songs", "songs"];
 const RATE: u32 = 48_000;
 
 /// Two seconds with a hit on each beat of 120 bpm.
-fn break_wav() -> Vec<u8> {
+pub(super) fn break_wav() -> Vec<u8> {
     let sound: Vec<[f32; 2]> = (0..2 * RATE as usize)
         .map(|i| {
             let since = (i % (RATE as usize / 2)) as f32;
