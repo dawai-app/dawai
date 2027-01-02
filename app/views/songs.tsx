@@ -1,8 +1,9 @@
-// The song's name in the top bar, and the panel it opens: the songs there are, a copy of this one, a new one, and this one's new name, export and About. Another song opens in place of this
+// The song's name in the top bar, and the panel it opens: this one's versions (`versions.tsx`), the songs there are, a copy of this one, a new one, and this one's new name, export and About. Another song opens in place of this
 // one, and then the whole window begins afresh. So when it works there's nothing left here to say so.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Field, Heading, off as rests, PanelUnder, useArrows } from "../look/index.ts";
-import { notYet, type Act, type NotOpened, type Now, type Saved, type Song, type SongName } from "./model.ts";
+import { notYet, type Act, type NotOpened, type Now, type Saved, type Song, type SongName, type Version } from "./model.ts";
+import { RenameVersion, Versions } from "./versions.tsx";
 
 /** The person has chosen another song here, so the keyboard goes to the name of the one that comes. */
 let chosen = false;
@@ -89,8 +90,15 @@ function Panel({ song, now, act, saved, wanted, onWanted, onRenamed, onExport, o
   const panel = useRef<HTMLDivElement>(null);
   const [all, list] = useState<readonly SongName[] | { wrong: string }>(), [asked, ask] = useState(0);
   const [name, type] = useState<string>(), [of, copying] = useState<string>(), [renaming, rename] = useState(false), [no, refuse] = useState<Going & NotOpened>(), [going, go] = useState<Going>();
+  /** The version whose name is being changed, and the one to go back to after. */
+  const [version, renameVersion] = useState<Version>(), renamedVersion = useRef<number>(undefined);
+  useLayoutEffect(() => {
+    if (version || renamedVersion.current === undefined) return;
+    panel.current?.querySelector<HTMLElement>(`[data-version="${renamedVersion.current}"]`)?.focus();
+    renamedVersion.current = undefined;
+  }, [version]);
   const songs = all && !("wrong" in all) ? all : [], looks = useLong(!all), opens = useLong(!!going), arrows = useArrows<HTMLDivElement>("list");
-  const first = () => panel.current?.querySelector<HTMLElement>("[data-item]") ?? panel.current?.querySelector("button");
+  const first = () => panel.current?.querySelector<HTMLElement>(".rows [data-item]") ?? panel.current?.querySelector(".rows button");
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   // Each time it's opened, and after a refusal: a song may have been made since.
@@ -121,6 +129,7 @@ function Panel({ song, now, act, saved, wanted, onWanted, onRenamed, onExport, o
     if (!wanted) return;
     onWanted();
     use(true);
+    renameVersion(undefined);
     renameForm();
   }, [wanted]);
   const back = () => {
@@ -152,14 +161,15 @@ function Panel({ song, now, act, saved, wanted, onWanted, onRenamed, onExport, o
   const { others, open } = { others: songs.filter((s) => !s.open).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), open: songs.find((s) => s.open) };
   const wait = going ? { "aria-disabled": true } : {}, wrong = no && <p className="problem" role="alert">{no.wrong}</p>;
   return (
-    <div ref={panel} className={"songs-panel" + (going ? " going" : "")} onKeyDown={(e) => {
+    <div ref={panel} className={"songs-panel" + (going ? " going" : "") + (act.newVersion ? " versioned" : "")} onKeyDown={(e) => {
       use(true);
       if (e.key !== "Escape" || name === undefined) return;
       e.preventDefault(); // the panel stays: only the field goes
       e.stopPropagation();
       back();
     }}>
-      {name === undefined ? (<>
+      {version ? <RenameVersion version={version} act={act} onDone={() => { renamedVersion.current = version.version; renameVersion(undefined); }} /> : name === undefined ? (<>
+        {act.newVersion && <><Versions song={song} act={act} onRename={(v) => { use(true); renameVersion(v); }} /><hr /></>}
         <Heading>Songs</Heading>
         <Hints song={song} now={now} act={act} />
         <div className="rows" {...arrows}>
