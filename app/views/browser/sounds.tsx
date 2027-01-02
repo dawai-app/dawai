@@ -416,7 +416,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
       e.stopPropagation();
       return opens(onRow, at.closest("li")!);
     }
-    if (e.key === "Escape") {
+    // In a menu, Escape is the menu's: it shuts it.
+    if (e.key === "Escape" && !at.closest("[popover]")) {
       e.preventDefault();
       if (!act.find || !text) return onBack();
       setSearch({ text: "" });

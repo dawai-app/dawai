@@ -72,6 +72,10 @@ test("by keyboard: a song's menu renames it, and a taken name is refused in the 
   await song(page, "Night bus").focus();
   await page.keyboard.press("Control+Enter");
   await item(page, "Open").waitFor();
+  await page.keyboard.press("Escape");
+  await item(page, "Open").waitFor({ state: "hidden" });
+  await focused(page, "Night bus");
+  await page.keyboard.press("Control+Enter");
   await item(page, "Rename…").click();
   const field = panel(page).getByRole("textbox", { name: "Name of Night bus" });
   await field.fill("Harbour lights");
