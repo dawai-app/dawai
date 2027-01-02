@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- For building dawai: a test of Play beside a tried note waits until the device says it plays. ([#2390](https://github.com/dawai-app/dawai/pull/2390))
+- When a song can't be saved, the notice offers "Save as…" beside "Close", so the song can go on under another name. ([#2392](https://github.com/dawai-app/dawai/pull/2392))
 - "New song" and "Open Recent" no longer say launched clips aren't in the song, since what was played is kept when you come back. ([#2384](https://github.com/dawai-app/dawai/pull/2384))
 - What was played in a song and not kept is still there when you go to another song and come back, so "Keep" can still put it in. ([#2380](https://github.com/dawai-app/dawai/pull/2380))
 - When someone else opens a version of the song, the window says so, with Undo. ([#2374](https://github.com/dawai-app/dawai/pull/2374))
