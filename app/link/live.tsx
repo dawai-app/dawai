@@ -26,7 +26,7 @@ import { launchedAt } from "./plays.ts";
 import { moment } from "./stopped.ts";
 import { removedBy } from "./who.ts";
 import { noLongerClips } from "./keep.ts";
-import { savedAs, useSaving } from "./saving.ts";
+import { savedAs, useSavedAs, useSaving } from "./saving.ts";
 import type { Ended, Stuck } from "./socket.ts";
 import { useBusy } from "./busy.ts";
 import { useFailed } from "./failed.ts";
@@ -150,6 +150,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   const failedClosed = useFailed(dawai, act, setSaid);
   useHeardLater(known, who, say, unsay);
   useMusic(known, say, unsay);
+  useSavedAs(known, who, act, say, unsay);
   const aloud = useEnded(known);
   const over = known.state === "on" || known.state === "stopped" || !!known.fault?.quiet;
   useEffect(() => { if (over) unsay("not stopped"); }, [over]); // it is quiet, or it can be asked again

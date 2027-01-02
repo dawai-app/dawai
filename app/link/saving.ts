@@ -1,12 +1,30 @@
 // What the window says about saving: Cmd S, a save that fails, and what was kept when dawai starts again by itself.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LAST_LOST, kept, type Said, type Saved } from "../views/model.ts";
+import { LAST_LOST, kept, type Act, type Said, type Saved } from "../views/model.ts";
 import { curly, reason } from "./act.ts";
 import type { Dawai, Known, Outcome } from "./dawai.ts";
 import type { Saving } from "./messages.ts";
 import { makeVersion } from "./versions.ts";
 
 export const savedAs = (s?: Saving): Saved => (!s ? "unsaid" : s.saving === "failing" ? { failing: curly(s.why) } : s.saving);
+
+/** The end of a notice about a "Save as" that left something behind. */
+export const leftBehind = (left: readonly string[]) => `Couldn’t be brought along: ${left.length > 1 ? `${left.slice(0, -1).join(", ")} and ${left.at(-1)}` : left[0]}.`;
+
+/** Says so when somebody else, or this person in another window, has saved the song under another name: everyone goes on in
+ *  the new one. */
+export function useSavedAs({ savedAs: done }: Known, who: ReadonlyMap<string, { name: string }>, act: Act, say: (m: Said) => void, unsay: (id: string) => void) {
+  useEffect(() => {
+    if (!done) return;
+    const { by, name, before, left_out: left } = done;
+    const back = act.openSong && { actions: [{ name: `Open ${before.name}`, onPress: () => {
+      unsay("saved as");
+      void act.openSong!({ song: before.song }).then((no) => { if (no) act.notOpened?.(before.name, no); });
+    } }] };
+    const text = `${who.get(by)?.name ?? "An agent"} saved this song as “${name}”. You’re in “${name}” now. “${before.name}” is as it was.`;
+    say({ id: "saved as", ...back, ...(left?.length ? { stays: true, text: `${text} ${leftBehind(left)}` } : { text }) });
+  }, [done]);
+}
 
 const HERE = ["on", "lost", "away"]; // in any other state the message in the window says what's lost
 const NO_ANSWER = "dawai didn’t answer, so this window can’t tell whether your song was saved.";

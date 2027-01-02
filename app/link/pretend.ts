@@ -219,17 +219,23 @@ export class Pretend {
   copied(done: number) { this.say({ is: "saving_as", done }); }
   /** The one that's copying is through: the song goes on under its new name, in its new folder. */
   savedAs() {
-    const m = this.#savingAs!, was = this.called, from = this.folderOf(was);
+    const m = this.#savingAs!;
     this.#savingAs = undefined;
     const folder = m.at && "save_in" in m.at ? this.saveFolders[m.at.save_in - 1]! : this.saveFolders[this.savedIn - 1]!;
-    this.albums.set(m.name, folder);
-    this.others.push(was);
-    this.by("p1", { set: "song", field: "name", now: m.name } as Step);
-    this.say({ is: "song_number", song_number: this.songNumber(m.name) });
-    if (folder !== from) this.say({ is: "song_in", song_in: folder });
+    this.goesOn("p1", m.name, folder);
     const answer = { is: "answer" as const, ask: m.ask, ...(this.leftOut.length && { left_out: this.leftOut }) };
     this.#sent.push(answer);
     this.say(answer);
+  }
+  /** A "Save as" that `by` asked for is through, and this window didn't ask. */
+  goesOn(by: string, name: string, folder = this.folderOf(this.called)) {
+    const was = this.called, from = this.folderOf(was), before = { song: this.songNumber(was), name: was };
+    this.albums.set(name, folder);
+    this.others.push(was);
+    this.by(by, { set: "song", field: "name", now: name } as Step);
+    this.say({ is: "song_number", song_number: this.songNumber(name) });
+    if (folder !== from) this.say({ is: "song_in", song_in: folder });
+    this.say({ is: "saved_as", by, name, before, ...(this.leftOut.length && { left_out: this.leftOut }) });
   }
   /** In the address for agents. */
   key = "k3y-nobody-sees";
