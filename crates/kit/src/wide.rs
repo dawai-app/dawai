@@ -6,7 +6,7 @@ use std::ops::{Add, AddAssign, Div, Mul, MulAssign, Neg, Sub, SubAssign};
 pub const BLOCK: usize = 32;
 
 /// Nearer to 0 than this is nothing: -400 dB, far below anything that can be heard.
-const TINY: f32 = 1e-20;
+pub(crate) const TINY: f32 = 1e-20;
 
 /// One number for each voice. The maths is written once, and works for one voice or eight.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,9 +74,10 @@ impl<const V: usize> Wide<V> {
         *self = which.pick(0.0, *self);
     }
 
-    /// Exactly 0 for what's nearer to 0 than 1e-20, and the rest just as it was. Whatever remembers sound keeps it through
-    /// this. A sound that dies away never gets to 0 by itself, and some processors take many times as long for numbers that
-    /// are smaller still.
+    /// Exactly 0 for what's nearer to 0 than 1e-20, and the rest just as it was. A sound that dies away
+    /// never gets to 0 by itself, and some processors take many times as long for numbers that are smaller still. So a node
+    /// puts what it remembers of a sound through this, once at the end of every block. [`Line`](crate::Line) and
+    /// [`Filter`](crate::Filter) have `settle` for it.
     pub fn unless_tiny(self) -> Self {
         self.map(|x| if x.abs() < TINY { 0.0 } else { x })
     }

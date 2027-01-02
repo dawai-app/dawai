@@ -118,6 +118,9 @@ impl<const V: usize> Node<V> for State<V> {
             let mix = set.mix.at(i) / 100.0;
             io.sound[i] = came * (1.0 - mix) + (u + y) * (gain * mix);
         }
+        for filter in &mut self.filters {
+            filter.settle();
+        }
     }
 
     fn clear(&mut self, which: Which<V>) {

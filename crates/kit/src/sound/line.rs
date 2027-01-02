@@ -1,8 +1,9 @@
 //! The last stretch of a sound, for echoes and whatever else needs what came before.
 use super::between::smooth;
 use super::shares::{Fades, PLACES};
-use crate::{Ago, Stereo, Which, Wide};
+use crate::{Ago, BLOCK, Stereo, Which, Wide};
 use std::array::from_fn;
+use std::ops::Range;
 use std::sync::OnceLock;
 
 /// How many samples `finely` works each one out from: half before it and half after.
@@ -44,7 +45,7 @@ impl<const V: usize> Line<V> {
     pub fn add(&mut self, ago: usize, x: Stereo<V>) {
         if ago <= self.longest && self.since.iter().any(|since| ago < *since) {
             let place = self.place(ago);
-            self.kept[place] = (self.kept[place] + x).unless_tiny();
+            self.kept[place] = self.kept[place] + x;
         }
     }
 
@@ -54,10 +55,28 @@ impl<const V: usize> Line<V> {
         if self.at == self.kept.len() {
             self.at = 0;
         }
-        self.kept[self.at] = x.unless_tiny();
+        self.kept[self.at] = x;
         for since in &mut self.since {
             *since = since.saturating_add(1);
         }
+    }
+
+    /// Puts away what's left of a sound that has died away: see [`Wide::unless_tiny`]. Where sound goes round through this
+    /// line, call it once at the end of every block. It looks at what a block put in.
+    pub fn settle(&mut self) {
+        for part in self.newest() {
+            for x in &mut self.kept[part] {
+                *x = x.unless_tiny();
+            }
+        }
+    }
+
+    /// Where the last block's worth is. The line goes round, so the older part of it may lie at its other end.
+    fn newest(&self) -> [Range<usize>; 2] {
+        let (all, end) = (self.kept.len(), self.at + 1);
+        let many = BLOCK.min(all);
+        let newer = many.min(end);
+        [end - newer..end, all - (many - newer)..all]
     }
 
     /// What was put in this many samples ago, the same for every voice. 0 is the newest. Before the first one it's silent.
@@ -158,6 +177,14 @@ impl<const V: usize> Line<V> {
         } else {
             self.at + self.kept.len() - ago
         }
+    }
+}
+
+#[cfg(debug_assertions)]
+impl<const V: usize> Drop for Line<V> {
+    fn drop(&mut self) {
+        let newest = self.newest().into_iter().flat_map(|part| &self.kept[part]);
+        super::Left::done(newest.flat_map(|x| x.left.0.into_iter().chain(x.right.0)));
     }
 }
 

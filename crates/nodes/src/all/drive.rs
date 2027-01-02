@@ -260,6 +260,7 @@ impl<const V: usize> Node<V> for State<V> {
         self.clip.clear(not(clips));
         self.crush.clear(not(crushes));
         self.filter.clear(not(filters));
+        self.filter.settle();
     }
 
     fn clear(&mut self, which: Which<V>) {

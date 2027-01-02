@@ -74,7 +74,7 @@ impl<const V: usize> Node<V> for State<V> {
                 let x = x.each(|side, x| {
                     let x = number(x);
                     let low = self.came[side] + (x - self.came[side]) * cut;
-                    self.came[side] = low.unless_tiny();
+                    self.came[side] = unless_tiny(low, 1e-20);
                     unless_tiny(limit(x - low), 1e-9)
                 });
                 self.line.add(came.back - 1 - j, x);
@@ -142,9 +142,9 @@ impl<const V: usize> Node<V> for State<V> {
             let round = late.each(|side, x| {
                 let x = number(x);
                 let low = self.lows[side] + (x - self.lows[side]) * cut;
-                self.lows[side] = low.unless_tiny();
+                self.lows[side] = unless_tiny(low, 1e-20);
                 let toned = (x - low) * share + self.toned[side] * (1.0 - share);
-                self.toned[side] = toned.unless_tiny();
+                self.toned[side] = unless_tiny(toned, 1e-20);
                 unless_tiny(limit(toned * feedback), 1e-9)
             });
             self.line

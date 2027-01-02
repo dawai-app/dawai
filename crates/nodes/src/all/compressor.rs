@@ -36,15 +36,16 @@ impl<const V: usize> Node<V> for State<V> {
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
         let down = self.rate.glide(set.attack.end());
         let up = self.rate.glide(set.release.end());
+        // Once it's all but back it stays there. Ever smaller steps would be slow to work with.
+        let back = self.cut.unless_tiny().above(0.0);
+        let up = back.pick(up, 0.0);
         for i in 0..BLOCK {
             // With nothing connected to `trigger`, it listens to its own sound.
             let heard = io.trigger.map_or(io.sound[i], |t| t[i]).loudest();
             let over = (heard.to_db() - set.threshold.at(i)).max(0.0);
             let want = over - over / set.ratio.at(i);
             let speed = want.above(self.cut).pick(down, up);
-            // It stops once it's all but there. Tiny steps would be slow to work with.
-            let left = (want - self.cut).unless_tiny();
-            self.cut = self.cut + left * speed;
+            self.cut = self.cut + (want - self.cut) * speed;
             io.sound[i] = io.sound[i] * (set.makeup.at(i) - self.cut).from_db();
         }
         io.show(Shows::turned_down, self.cut);

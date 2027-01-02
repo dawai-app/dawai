@@ -17,6 +17,7 @@ use std::f32::consts::PI;
 /// for i in 0..BLOCK {
 ///     io.sound[i] = filter.next(io.sound[i], &edge).low;
 /// }
+/// filter.settle();
 /// ```
 #[derive(Clone, Debug)]
 pub struct Filter<const V: usize> {
@@ -85,6 +86,14 @@ impl<const V: usize> Filter<V> {
         }
     }
 
+    /// Puts away what's left of a sound that has died away: see [`Wide::unless_tiny`]. Call it once, at the end of every
+    /// block. Looking at every sample made some nodes take nearly twice as long.
+    pub fn settle(&mut self) {
+        for memory in self.band.iter_mut().chain(&mut self.low) {
+            *memory = memory.unless_tiny();
+        }
+    }
+
     /// The next sample.
     pub fn next(&mut self, x: Stereo<V>, edge: &Edge<V>) -> Bands<V> {
         let x = [x.left, x.right];
@@ -92,8 +101,8 @@ impl<const V: usize> Filter<V> {
             let new = x[side] - self.low[side];
             let band = edge.stays * self.band[side] + edge.to_band * new;
             let low = self.low[side] + edge.to_band * self.band[side] + edge.to_low * new;
-            self.band[side] = (band * 2.0 - self.band[side]).unless_tiny();
-            self.low[side] = (low * 2.0 - self.low[side]).unless_tiny();
+            self.band[side] = band * 2.0 - self.band[side];
+            self.low[side] = low * 2.0 - self.low[side];
             [low, band, x[side] - edge.k * band - low]
         });
         let [low, band, high] = from_fn(|part| Stereo {
@@ -101,5 +110,12 @@ impl<const V: usize> Filter<V> {
             right: each[1][part],
         });
         Bands { low, band, high }
+    }
+}
+
+#[cfg(debug_assertions)]
+impl<const V: usize> Drop for Filter<V> {
+    fn drop(&mut self) {
+        super::Left::done(self.band.iter().chain(&self.low).flat_map(|x| x.0));
     }
 }

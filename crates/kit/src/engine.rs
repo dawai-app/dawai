@@ -25,6 +25,8 @@
 //! ```
 use crate::run::{Entries, Fast, Steps, Switch, Value};
 pub use crate::slide::Slide;
+#[cfg(debug_assertions)]
+pub use crate::sound::Left;
 pub use crate::sound::smooth;
 use crate::{Audio, BLOCK, Io, Which, Wide};
 use std::marker::PhantomData;

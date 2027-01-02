@@ -160,6 +160,9 @@ impl<const V: usize> Node<V> for State<V> {
             |i| shelf(rate, set.high_at.at(i), set.high.at(i), 0.25),
             |bands| bands.high,
         );
+        for filter in &mut self.filters {
+            filter.settle();
+        }
     }
 
     fn clear(&mut self, which: Which<V>) {

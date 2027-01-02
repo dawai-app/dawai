@@ -69,7 +69,7 @@ impl<const V: usize> Node<V> for State<V> {
             let need = 1.0 - set.ceiling.at(i).from_db() / peaks[i].max(1e-6);
             let deepest = self.deepest.next(need.max(0.0));
             // Down at once and slowly back.
-            self.cut = deepest.max((self.cut * stays).unless_tiny());
+            self.cut = deepest.max(self.cut * stays);
             sum = sum + self.cut - self.recent[self.at];
             self.recent[self.at] = self.cut;
             self.at = (self.at + 1) % self.recent.len();
@@ -77,6 +77,7 @@ impl<const V: usize> Node<V> for State<V> {
             self.line.push(io.sound[i]);
             io.sound[i] = self.line.ago(self.late) * (1.0 - (sum * share).max(0.0));
         }
+        self.cut = self.cut.unless_tiny();
         io.show(Shows::turned_down, -(1.0 - sum * share).to_db());
     }
 }

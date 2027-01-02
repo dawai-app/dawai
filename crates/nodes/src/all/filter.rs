@@ -42,6 +42,7 @@ impl<const V: usize> Node<V> for State<V> {
                 Kind::High => bands.high,
             };
         }
+        self.filter.settle();
     }
 
     fn clear(&mut self, which: Which<V>) {

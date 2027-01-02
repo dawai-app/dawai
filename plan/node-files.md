@@ -130,15 +130,16 @@ impl<const V: usize> Node<V> for State<V> {
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
         let down = self.rate.glide(set.attack.end());
         let up = self.rate.glide(set.release.end());
+        // Once it's all but back it stays there. Ever smaller steps would be slow to work with.
+        let back = self.cut.unless_tiny().above(0.0);
+        let up = back.pick(up, 0.0);
         for i in 0..BLOCK {
             // With nothing connected to `trigger`, it listens to its own sound.
             let heard = io.trigger.map_or(io.sound[i], |t| t[i]).loudest();
             let over = (heard.to_db() - set.threshold.at(i)).max(0.0);
             let want = over - over / set.ratio.at(i);
             let speed = want.above(self.cut).pick(down, up);
-            // It stops once it's all but there. Tiny steps would be slow to work with.
-            let left = (want - self.cut).unless_tiny();
-            self.cut = self.cut + left * speed;
+            self.cut = self.cut + (want - self.cut) * speed;
             io.sound[i] = io.sound[i] * (set.makeup.at(i) - self.cut).from_db();
         }
         io.show(Shows::turned_down, self.cut);
@@ -251,6 +252,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **A note starts on the exact sample without the node doing anything.** The engine runs a voice in blocks counted from its own start, and puts the result in the right place. So what comes from outside the box, such as a curve, an LFO or a trigger, can reach a note that's already sounding up to 0.7 ms late. A switch can also be that much early. A note's own start is exact, and it begins with every setting where it is at that moment, except that a fast control from outside is that late there too. A legato note that slides on isn't a new start: its slide begins up to 0.7 ms after the note does.
 - **Letting go is known at the next block,** at most 0.7 ms late, counted from the note's own start. So it's the same every time.
 - **A voice is used again for later notes, so a node must forget the last one.** Do that in `clear`. The engine calls it before every new note inside a Notes box, once the old note has faded. It isn't called, and `io.started` isn't set, when a legato note slides on. It isn't called when the song jumps, or outside a Notes box, so echoes ring out. A node that remembers nothing leaves `clear` out.
+- **What remembers sound has to get to exactly 0.** A sound that dies away never does by itself, and some processors take up to 15 times as long for numbers that small. So at the end of `run`, once a block, a node calls `filter.settle()` for each `Filter`, and `line.settle()` for each `Line` in which sound goes round without being put to 0 on the way. That puts to 0 what's nearer to it than 1e-20 (-400 dB), and leaves the rest as it was. Sound in numbers of its own goes through `x.unless_tiny()`, at the same place. A test looks into the lines and filters of every node that takes sound. **It can't see a node's own numbers,** so check those by hand, and also what isn't a sound but is on its way somewhere for ever, as the compressor's `cut` is.
 - **`io.came` is what comes round** to a node that's `late_on_purpose`, by cables from after it, and it's empty when nothing does. It comes too late for this block, so it says for each sample how far back it belongs: put it there with `Line::add`, and let nothing leave nearer than `nearest`. It's all that comes round, added up, so what keeps a loop from growing without end belongs there. `delay.rs` is the only one.
 - **`io.jumped` says the song's place jumped** just before this block: it started, someone moved it, or a loop over part of the song went round. A clip looping isn't a jump. Inside a Notes box it's never set, because the note's own age goes on. Most nodes don't need it.
 - **A voice ends by itself:** the Notes box fades it once the note is let go. A node with nothing left to play sets `io.finished`. **A node that's sure to get there while the note is held says so with `io.will_finish`,** from the voice's first block on, as the sampler does for a recording that doesn't loop. It's off unless it's set. The box needs it for `until` at `The end`. It's asked in every block and may turn to no, as when a loop goes round for the first time: if the key is up by then, the note is let go in the next block.
@@ -277,6 +279,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `a.above(b)`, `a.below(b)` | Yes or no for each voice: a `Which` |
 | `which.pick(yes, no)` | `yes` for the voices that are, `no` for the rest. Use it where you'd write `if` |
 | `a.clear(which)` | Puts these voices back to 0 |
+| `a.unless_tiny()` | 0 for what's nearer to 0 than 1e-20, and the rest as it was. For a `Stereo` too |
 | `a.to_db()`, `a.from_db()` | How loud in dB, and dB as what to multiply by |
 | `a.to_hz()` | A pitch in semitones, such as `io.note.pitch.at(i)`, in Hz |
 | `pan.far_side()` | For a pan from -100 to 100: what to multiply the left by, and with `(-pan)` the right. Only the far side is turned down |
@@ -306,7 +309,7 @@ The rest is in `crates/kit/src/wide.rs`.
 | `Line::new(samples)`, then `line.push(sound)` at every sample | The last stretch of a sound, for echoes. `line.ago(n)` is the same whole number of samples back for every voice. `line.between(n)` has a distance for each voice, smooth between samples, for a chorus. `line.finely(n)` keeps the highs too, for what goes round many times, such as a plucked string: 6 samples back at the nearest, and it costs more. Clear it in `clear` |
 | `Passed::new(rate, 4.0)` for up to 4 beats, then `passed.next(io)` once in every block and `passed.ago(beats, i)` at a sample | How long ago something was in beats, for `line.back`. Make the line with `Line::new(passed.longest())`: that's enough at the slowest tempo there is. There's nothing to clear |
 | `Peaks::new()`, then `peaks.next(&io.sound)` once a block | How loud the sound gets, its peaks between samples too. The answers are `LATE` samples late. [limiter.rs](../crates/nodes/src/all/limiter.rs) uses it |
-| `Filter::new()`, then `filter.next(sound, &edge)` at every sample | Gives `low`, `band` and `high` together, for an EQ, an echo or a room. However quickly its edge moves, it can't run away. Clear it in `clear`. [filter.rs](../crates/nodes/src/all/filter.rs) uses it |
+| `Filter::new()`, then `filter.next(sound, &edge)` at every sample | Gives `low`, `band` and `high` together, for an EQ, an echo or a room. However quickly its edge moves, it can't run away. Call `settle` once at the end of `run`. Clear it in `clear`. [filter.rs](../crates/nodes/src/all/filter.rs) uses it |
 
 **Not allowed**
 - Using anything outside the kit, including other nodes and `std`. The build stops and says so. So tests are written straight in the file, with no `mod tests`. If two nodes need the same maths, it goes in `crates/kit/src/sound/`, with the chief architect's yes.

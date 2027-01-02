@@ -154,7 +154,7 @@ impl<const V: usize> Node<V> for State<V> {
                 *sound = sound.each(|side, x| {
                     let x = number(x);
                     let low = lows[side] + (x - lows[side]) * cut;
-                    lows[side] = low.unless_tiny();
+                    lows[side] = unless_tiny(low, 1e-20);
                     (x - low) * feedback
                 });
             }
@@ -177,6 +177,9 @@ impl<const V: usize> Node<V> for State<V> {
 
             let share = set.mix.at(i) / 400.0;
             io.sound[i] = came * (0.25 - share).sin_turn() + echo * share.sin_turn();
+        }
+        for filter in &mut self.filters {
+            filter.settle();
         }
     }
 

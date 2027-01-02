@@ -1,6 +1,8 @@
 //! What some nodes promise that `Try`, or a node file with nothing but the kit, can't look at.
 use ebur128::{EbuR128, Mode};
-use kit::describe::find;
+use kit::describe::{Def, Gives, Input, find};
+#[cfg(debug_assertions)]
+use kit::engine::Left;
 use kit::engine::{Cell, Given, Row};
 use kit::*;
 use nodes as _;
@@ -369,4 +371,59 @@ fn an_lfo_never_drifts_in_full() {
     let lfo = Try::node("lfo").set("cycle", 4.0);
     let long = lfo.play(1200.0).control; // ten minutes
     assert_near(*long.last().unwrap(), 0.0);
+}
+
+/// A sound that dies away never gets to 0 by itself, and some processors take up to 15 times as long for numbers that small
+/// (#2404). So each node that takes sound has to put them away, a new one too. What it gives doesn't tell: an echo with its
+/// tone all the way up gave exactly 0 and still cost 5 times as much. So this also asks what its lines and filters held at
+/// the end. It can't see numbers that a node keeps itself.
+///
+/// What comes in is already very quiet, or this would have to wait for minutes.
+#[test]
+#[cfg(debug_assertions)]
+fn a_sound_that_dies_away_leaves_nothing_behind() {
+    let takes_sound = |def: &&Def| def.takes(Input::Sound) && def.gives == Gives::Sound;
+    let nodes = kit::describe::nodes().into_iter().filter(takes_sound);
+    let with = [
+        ("echo", "tone", 20_000.0),
+        ("drive", "tone", 3000.0),
+        ("phaser", "feedback", 50.0),
+    ];
+    let with = with.map(|(id, setting, x)| {
+        let name = format!("{id} with {setting} {x}");
+        (name, Try::node(id).set(setting, x))
+    });
+    let as_it_comes = nodes.map(|def| {
+        let node = Try::node(def.id);
+        let node = match def.id {
+            "stutter" => node.set("hold", false), // or it plays what it caught for ever
+            _ => node,
+        };
+        (def.id.to_string(), node)
+    });
+    let (mut silent, mut looked_into) = (vec![], 0);
+    for (name, node) in with.into_iter().chain(as_it_comes) {
+        let quiet = |t: f64| {
+            if t < 0.1 {
+                noise(t) as f32 * 1e-15
+            } else {
+                0.0
+            }
+        };
+        Left::take();
+        // A room takes 3 s to fade by the 100 dB from there to 1e-20.
+        let heard = node.wave(quiet).play(12.0);
+        let left = Left::take();
+        assert_eq!(left.held, 0, "{name}: of {} that it had", left.done);
+        looked_into += left.done;
+
+        let all = || heard.sound.iter().zip(&heard.right);
+        let sounds = |x: &(&f32, &f32)| *x != (&0.0, &0.0);
+        assert_eq!(all().skip(5 * 48_000).find(sounds), None, "{name}");
+        if all().find(sounds).is_none() {
+            silent.push(name);
+        }
+    }
+    assert_eq!(silent, ["gate"], "these gave nothing at all");
+    assert!(looked_into > 30, "{looked_into}");
 }
