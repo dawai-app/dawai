@@ -81,7 +81,7 @@ export function useScreen(within: RefObject<HTMLElement | null>, rows: string, f
     const look = new IntersectionObserver((entries) => {
       for (const e of entries) {
         if (e.target.matches(".more-here")) { if (e.isIntersecting) more!(); continue; }
-        const sound = Number(e.target.id.slice("sound-file-".length));
+        const sound = parseInt(e.target.id.slice("sound-file-".length), 10); // one in a song has more after it
         if (e.isIntersecting) seen.add(sound);
         else seen.delete(sound);
       }

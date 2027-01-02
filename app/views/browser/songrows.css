@@ -10,3 +10,22 @@
 /* Its menu's button stands on the row that has the keyboard, as a sample's do. */
 .sounds .line[id^="song-"]:not(:focus-within) > .top > .button { display: none; }
 @media (width < 1200px) { .sounds .line[id^="song-"] > .top > .button { display: none; } }
+/* The arrow that opens a song up, or a version of the open one. A song's row that has one begins where a folder's arrow does. */
+.sounds .line .what > .arrow { flex: none; display: grid; place-items: center; width: 15px; height: 24px; padding: 0; background: none; }
+.sounds .line .what > .arrow .icon { width: 15px; height: 15px; fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.browser .sounds .list > li.line[data-depth][id^="song-"]:has(.arrow) { padding-left: calc(5px + var(--depth) * 16px); }
+/* Why a song can't be read, or that it is being read, stands under its name, as a folder's words do. */
+.browser .sounds .list > li.line[data-depth][id^="song-"]:has(.state) { height: auto; }
+.sounds .line.flat[id^="song-"]:has(.state) > .top > .what { flex-wrap: wrap; contain: none; }
+.sounds .line[id^="song-"] .what > .state { order: 1; flex-basis: 100%; min-width: 0; padding-left: 44px; font-size: var(--text-small); white-space: normal; }
+/* The two groups in a song. */
+.browser .sounds .list > li.day.fold.tree.group { padding-block: 0; padding-left: calc(5px + var(--depth) * 16px); font-weight: var(--weight-normal); }
+.browser .sounds .list > li.show-more.tree { height: 28px; padding-block: 0; padding-left: calc(27px + var(--depth) * 16px); }
+/* A version of a song that isn't open: one line, with when it was made. */
+.sounds li[id^="in-"] { user-select: none; }
+.sounds .line[id^="in-"] > .top { min-height: var(--size-small); }
+.sounds .line.flat[id^="in-"] > .top > .what { flex: 1; min-width: 0; flex-wrap: nowrap; contain: inline-size; }
+.sounds .line[id^="in-"] .what > .name { flex-shrink: 1; min-width: 4ch; }
+.sounds .line[id^="in-"] .what > .dim { flex: none; }
+.sounds .line[id^="in-"]:not(:focus-within) > .top > .button { display: none; }
+@media (width < 1200px) { .sounds .line[id^="in-"] > .top > .button { display: none; } }

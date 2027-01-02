@@ -57,7 +57,7 @@ import type {
   WindowHello,
   Whole,
   Silent,
- Racks, SavedRack, SavedWithout, Version, VersionsNow, InFolder } from "./messages.ts";
+ Racks, SavedRack, SavedWithout, Version, VersionsNow, InFolder, AtVersion, Why } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
@@ -130,6 +130,9 @@ const TAKES = [
 ];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
+/** What a song holds, in the stand-in. `changed`: it has work that's in no version. `cannot`: why one of them can't be opened. */
+export interface Held { sounds?: { name: string; length: number; missing?: true }[]; of?: Record<number, { name: string; length: number; missing?: true }[]>; versions?: Version[]; why?: Why; wrong?: string; fix?: string; changed?: boolean; cannot?: Record<number, "not_there" | "newer" | "damaged" | "failed"> }
+
 export class Pretend {
   readonly heard: FromWindow[] = []; // on the first connection
   here = 0; // how often it was told that the person is there, which needs no answer
@@ -158,6 +161,28 @@ export class Pretend {
   others = ["Night bus", "Rain 2"];
   /** What the folder is called that a song is in, by its name. One that isn't here is in "dawai", the songs folder. */
   readonly albums = new Map<string, string>();
+  /** What's inside songs, by their names. `sounds`: the song's as it is, and `of` those of its versions, where they differ. `why`:
+   *  its sounds can't be read, and then `wrong` is said. A song that isn't here is empty. */
+  insides = new Map<string, Held>();
+  /** Asked about what's in a song, it waits to be told to answer. */
+  holdsInside = false;
+  #heldInside: (() => void)[] = [];
+  answerInside() { this.holdsInside = false; for (const answer of this.#heldInside.splice(0)) answer(); }
+  /** A sound in a song has a number of its own, the same in all of its versions. */
+  readonly #recordings: string[] = [];
+  insideNumber(song: string, name: string) { const key = `${song}\n${name}`, at = this.#recordings.indexOf(key); return 10001 + (at < 0 ? this.#recordings.push(key) - 1 : at); }
+  #inside(m: Extract<AskOfFolders, { is: "inside" }>) {
+    const name = this.#numbered[m.song - 1], held = name === undefined ? undefined : (this.insides.get(name) ?? {});
+    const answer = () => {
+      if (!held) return this.sayOfFolders({ is: "refused", ask: m.ask, wrong: "That song can't be found.", why: "not_there" });
+      const versions = name === this.called ? this.versions : (held.versions ?? []);
+      if (held.why) return this.sayOfFolders({ is: "refused", ask: m.ask, wrong: held.wrong!, ...(held.fix && { fix: held.fix }), why: held.why, ...(versions.length && m.version === undefined && { versions }) });
+      const all = (m.version === undefined ? held.sounds : (held.of?.[m.version] ?? held.sounds)) ?? [], from = m.from ?? 0;
+      this.sayOfFolders({ is: "inside", ask: m.ask, sounds: all.slice(from, from + 200).map((s) => ({ sound: this.insideNumber(name!, s.name), ...s })), all: all.length, versions: m.version === undefined ? versions : [] });
+    };
+    if (this.holdsInside) this.#heldInside.push(answer);
+    else answer();
+  }
   /** The songs that can't be found where they were. */
   readonly missing = new Set<string>();
   /** The folders that were picked for songs, the first one's number 1. */
@@ -316,7 +341,7 @@ export class Pretend {
   }
   #bringsSound(hello: HelloSound, says: (...all: AboutFile[]) => void, end: () => void) {
     this.broughtSounds.push(hello);
-    this.#named = this.inFolders.find((s) => s.sound === hello.sound)?.name.replace(/\.[^.]*$/, "") ?? "Sound";
+    this.#named = this.inFolders.find((s) => s.sound === hello.sound)?.name.replace(/\.[^.]*$/, "") ?? this.#recordings[hello.sound - 10001]?.split("\n")[1] ?? "Sound";
     if (this.aboutFile) { says(this.aboutFile); if (this.aboutFile.is !== "read") end(); return; }
     says({ is: "ready", bytes: 100 });
     if (!this.keepsFiles) says({ is: "took", bytes: 100 }, { is: "read", file: `${hello.sound}.wav`, name: this.#named });
@@ -349,6 +374,7 @@ export class Pretend {
       return this.picks(this.picked);
     }
     if (m.is === "on_screen") return;
+    if (m.is === "inside") return this.#inside(m);
     if (m.is === "find_songs") {
       const words = (m.for ?? "").toLowerCase().split(/\s+/), read = this.picked.filter((f) => f.sounds !== undefined).map((f) => f.folder);
       const all = this.songsInFolders.filter((s) => read.includes(s.folder) && words.every((w) => `${s.name} ${s.in?.name ?? ""}`.toLowerCase().includes(w)));
@@ -487,9 +513,12 @@ export class Pretend {
   }
 
   get called() { return (this.song.get("song") as { name?: string } | undefined)?.name ?? ""; }
+  /** How the last song that was opened at a version took it. */
+  atVersion: AtVersion | undefined;
   /** Another song in place of this one, with the same things in it but for its name. */
-  opens(name: string, by = "You", notes: string[] = []) {
+  opens(name: string, by = "You", notes: string[] = [], at?: AtVersion) {
     this.started ??= this.run;
+    this.atVersion = at;
     [this.openedBy, this.before, this.notes] = [by, this.called, notes];
     this.others = [...this.others.filter((o) => o !== name), this.called];
     this.playback = { ...this.playback, playing: false };
@@ -514,7 +543,7 @@ export class Pretend {
   #greet({ back, secret }: WindowHello) {
     if (secret !== this.secret) { this.say({ is: "no", version: this.version, wrong: "That's not the secret", fix: "Look it up again" }); return this.#close(); }
     const known = back?.run === this.run && !this.forgets;
-    this.say({ is: "hello", version: this.version, run: this.run, started: this.started ?? this.run, ...(this.openedBy && { opened_by: this.openedBy }), ...(this.before && { before: this.before }), ...(this.notes.length && { notes: this.notes }), song: this.songNumber(this.called), window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes], note_tools: [...this.noteTools], sounds: [...this.sounds] });
+    this.say({ is: "hello", version: this.version, run: this.run, started: this.started ?? this.run, ...(this.openedBy && { opened_by: this.openedBy }), ...(this.before && { before: this.before }), ...(this.notes.length && { notes: this.notes }), ...(this.atVersion && { at_version: this.atVersion }), song: this.songNumber(this.called), window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes], note_tools: [...this.noteTools], sounds: [...this.sounds] });
     if (this.breaks) { this.breaks--; return this.#close(); }
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
@@ -735,7 +764,13 @@ export class Pretend {
       const name = "name" in m ? m.name : this.#numbered[m.song - 1];
       if (name === undefined || this.missing.has(name)) return this.say(done({ is: "refused", ask: m.ask, wrong: "That song can't be found.", why: "not_there" }));
       if ("song" in m && m.instead !== undefined) this.others = this.others.filter((o) => this.songNumber(o) !== m.instead);
-      return this.opens(name);
+      if (!("song" in m) || m.version === undefined) return this.opens(name);
+      // At a version: its versions are those of the song from now on, with the work until then as one more.
+      const held = this.insides.get(name), why = held?.cannot?.[m.version], had = held?.versions ?? [];
+      const made = 1 + Math.max(0, ...had.map((v) => v.version));
+      this.versions = why || !held?.changed ? had : [{ version: made, date: Date.now(), by: "You" }, ...had];
+      this.versionOn = why ? undefined : { version: m.version, changed: false };
+      return this.opens(name, "You", [], why ? { version: m.version, why } : { version: m.version, change: ++this.number, ...(held?.changed && { made_version: made }) });
     }
     // A new name for the song is checked as dawai does. The one it has already is no change.
     const named = m.is === "edit" ? m.steps.find((s) => "set" in s && s.set === "song" && s.field === "name") as { now: string } | undefined : undefined;
