@@ -217,7 +217,8 @@ test("of thousands of sounds only the rows in sight are drawn and asked for, and
   await field(page).fill("take");
   await panel(page).getByText("5,000 found").waitFor();
   await answered(page);
-  assert.ok((await drawn()) <= 400, `${await drawn()} drawn`);
+  assert.equal(await drawn(), 200);
+  assert.deepEqual((await ofFolders(page)).flatMap((m) => (m.is === "sounds" ? [m.from] : [])), [undefined], "only its first page");
   assert.equal(await page.locator(".browser > .scrolls").evaluate((e) => e.scrollTop), 0);
   await clean(page);
   assert.deepEqual(faults, []);
