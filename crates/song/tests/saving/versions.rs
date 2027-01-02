@@ -246,18 +246,20 @@ fn opens(song: &mut Song, steps: &mut Steps<Pretend>, number: u64) -> u64 {
     rename(&mut same, "Dusk");
     assert!(*same.records() == version.song);
     steps.add(song).unwrap();
-    steps.beside.add(BesideLine {
+    steps.beside.add(opened_line(number, change));
+    steps.write_beside().unwrap();
+    change
+}
+
+/// This change opened this version.
+pub fn opened_line(version: u64, change: u64) -> BesideLine {
+    BesideLine {
         after: change,
         date: 1_798_453_200_000,
         who: Who::new("p1"),
         name: None,
-        did: Did::OpenedVersion {
-            version: number,
-            change,
-        },
-    });
-    steps.write_beside().unwrap();
-    change
+        did: Did::OpenedVersion { version, change },
+    }
 }
 
 /// The song is on the one that was opened last, also after a restart, and that goes along with Undo.

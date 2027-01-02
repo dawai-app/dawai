@@ -2,7 +2,7 @@
 # Crashes while songs 1 to 40 are saved: more than the full check has, and the large ones too. Every byte would take more
 # than a day, so a run takes one part in 200 of them, from the dice. 19 songs also get every byte near where a line or a
 # file begins or ends, which is where a fault is likeliest. A failure prints what to give this to run it
-# again. Half of the songs also get versions.
+# again. Half of the songs also get versions, and some are opened.
 # After a change to how songs are saved (crates/song/src/saving), run it with four different parts before the next
 # owner's copy.
 # For those 19 alone:

@@ -7,13 +7,13 @@
 //! file begins or ends, and one in 97 between. With `SAVING_EVERY=1`, `SAVING_PARTS=40 SAVING_PART=0` is only the first
 //! of 40 parts of the crashes, so that a run of hours can go on where it was stopped. The parts together are the whole, and
 //! every part also has the two crashes that leave an end of a file empty, or only its second half.
-//! `SAVING_VERSIONS=1` also makes versions of the songs, and looks after each crash whether they're there and as they were.
+//! `SAVING_VERSIONS=1` also makes versions of the songs and opens some of them, and looks after each crash whether they're there and as they were.
 //! `SAVING_VERSIONS=2` does that with half of the songs.
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, nodes_with_a_macro, set};
 use song::random::{Dice, allowed};
 use song::saving::testing::{Steps, made_before};
-use song::saving::{Disk, Trouble};
+use song::saving::{Disk, Trouble, Versions};
 use song::*;
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -253,10 +253,39 @@ impl Work {
                 Err(e) => assert!(tries < 8, "{e}"),
             }
         }
-        // Without the dice, so a song is the same with versions and without.
+        // Without the dice, so a song is the same with versions and without until one is opened.
         if self.makes_versions && handed % 3 == 0 {
             self.makes_a_version(steps);
+        } else if self.makes_versions && handed % 3 == 1 && !self.versions.is_empty() {
+            self.opens_a_version(steps, handed % self.versions.len() as u64 + 1);
         }
+    }
+
+    /// The song becomes this one, and the line that says so is saved.
+    fn opens_a_version(&mut self, steps: &mut Steps<Pretend>, number: u64) {
+        let version = steps.read_version(number).unwrap();
+        let became = self.song.becomes(&version.song, "opened it", by("person"));
+        let Some(change) = became.unwrap() else {
+            return;
+        };
+        self.states.push((change, self.song.clone()));
+        name_everyone(&self.song, &mut steps.people);
+        steps.beside.add(versions::opened_line(number, change));
+        for tries in 0.. {
+            steps.disk().says = Says {
+                saved: steps.saved(),
+                handed: change,
+                given: steps.aside(),
+                versions: self.versions.len(),
+            };
+            let went = steps.write_people().and_then(|()| steps.add(&self.song));
+            match went.and_then(|()| steps.write_beside()) {
+                Ok(()) => break,
+                Err(e) => assert!(tries < 8, "{e}"),
+            }
+        }
+        let on = steps.versions().unwrap().on.unwrap();
+        assert_eq!((on.version, on.changed), (number, false));
     }
 
     fn makes_a_version(&mut self, steps: &mut Steps<Pretend>) {
@@ -329,13 +358,19 @@ fn opens(work: &Work, says: Says, disk: Pretend, torn: bool) {
     // Something that's written out of order leaves more than half a line, and that's told.
     assert!(notes.is_empty() || torn, "{notes:?}");
     // Every version that it's said to have, and perhaps one more, each just as it was made.
-    let all = steps.versions().unwrap().all;
+    let Versions { all, on, .. } = steps.versions().unwrap();
     let fits = (says.versions..=work.versions.len()).contains(&all.len());
     assert!(fits, "{} versions: {says:?}", all.len());
     for (one, number) in all.iter().rev().zip(1..) {
         assert_eq!((one.number, one.cant), (number, None));
         let file = steps.disk().file(&format!("versions/{number}/song.jsonl"));
         assert!(*file == work.versions[number as usize - 1], "{number}");
+    }
+    // No work is ever taken for being in a version that hasn't got it.
+    if let Some(on) = on.filter(|on| !on.changed) {
+        let its = steps.read_version(on.version).unwrap();
+        let more = song.clone().becomes(&its.song, "opened it", by("person"));
+        assert_eq!(more, Ok(None), "{}", on.version);
     }
     // Nobody's change is there without their name.
     for change in song.since(0) {
