@@ -15,7 +15,7 @@
 // The open song's versions stand under its sounds: see versions.tsx.
 // The sounds in the folders that a person picked are rows like these, under their folder once it's open, or found by a
 // search. The folders themselves are in folders.tsx, and the tree they make in tree.tsx. The songs in them are in
-// songrows.tsx.
+// songrows.tsx. A sound that's inside a song, or one of its versions, is one from a folder too.
 import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type KeyboardEvent, type PointerEvent, type ReactNode, type SetStateAction } from "react";
 import { ActionsAt, Blank, Button, Choices, Day, Field, Icon, keyName, List, Progress, Refusal, Rename, Row, type MenuItem } from "../../look/index.ts";
 import "./browser.css";
@@ -32,7 +32,7 @@ import { roomHeight, useTree, type Drawn } from "./tree.tsx";
 import { Fold, useBrowser, type Half } from "./fold.tsx";
 import { useVersionRows } from "./versions.tsx";
 import { begins, isShort } from "../short.ts";
-import type { SavedRack, SoundInFolder } from "../../link/messages.ts";
+import type { SavedRack, SoundInFolder, SoundInSong } from "../../link/messages.ts";
 import { closes, type Act, type Arriving, type FoldersHere, type Heard, type Importing, type RacksAdding, type Song } from "../model.ts";
 
 export interface Search { text: string }
@@ -43,9 +43,10 @@ const FIRST = 10;
 type Group = "Instruments" | "Effects" | "Racks" | "Song" | "Folders";
 /** A row, before it's drawn. `group`: the heading it stands under. `kind`: what a search's row says it is. `heard`: how long "Playing"
  *  stands on it, in ms, if that's not as long as it's held. `again`: a press plays it from the start, also while it plays. */
-export interface Item { id: string; name: string; about: string; kind: string; group: Group; what: Heard; heard?: number; again?: boolean; file?: SoundInFolder }
+export interface Item { id: string; name: string; about: string; kind: string; group: Group; what: Heard; heard?: number; again?: boolean; file?: SoundInFolder; cant?: string }
 /** A drum is over at once. */
 const HIT = 1000;
+const ONLINE = "Download it in Finder first.", MISSING = "Its file is missing or has changed.";
 const length = (seconds: number) => { const s = Math.max(1, Math.round(seconds)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
 /** `selected`: the track that's chosen, if any. `onBack`: the keyboard goes back to where it was. `onAdded`: a new track.
@@ -55,7 +56,7 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
   // An effect goes on any track, and on Master. Anything else makes a new track rather than go on Master.
   const master = selected === "main" ? song.master : undefined, track = song.tracks.find((t) => t.id === selected), on = master ?? track, to = track?.free ? track : undefined;
   const { half, show, open, fold, inside, openFolder } = useBrowser();
-  const versions = useVersionRows(song, act, open("song"), open("versions"), (to) => fold("versions", to));
+  const versions = useVersionRows(song, act, folders, open("song"), open("versions"), (to) => fold("versions", to));
   const [every, setEvery] = useState(false); // all of the song's sounds, and not only the first few
   const end = on && `the end of ${on.name}${master?.limited ? ", before the limiter" : ""}`;
   const [refused, setRefused] = useState<{ row: string; text: string }>();
@@ -72,7 +73,7 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
     const stopping = chosen?.id === i.id && chosen.plays && !i.again;
     hush();
     setRefused(undefined);
-    if (stopping || i.group === "Effects" || i.file?.only_online) return setChosen({ id: i.id });
+    if (stopping || i.group === "Effects" || i.cant) return setChosen({ id: i.id });
     setChosen({ id: i.id, plays: true, hit: i.again });
     // The same sound's waveform stays while it's asked for again. Its line waits at the start.
     setLast((l) => ({ item: i, wave: l?.item.id === i.id && l.wave ? { ...l.wave, since: undefined } : undefined }));
@@ -130,8 +131,8 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
       aim: (pointer) => aimFor(now.current.song, `rack ${r.sort!}`, pointer, (drop) => void now.current.addRack(r, drop.instead, drop)),
     });
     const i = items.find((i) => `sound-${i.id}` === row.id);
-    // One that's only online can't come in, and one that's on its way is coming already.
-    if (!i || i.file?.only_online || row.querySelector("[data-coming]")) return;
+    // One that can't be used can't come in, and one that's on its way is coming already.
+    if (!i || i.cant || row.querySelector("[data-coming]")) return;
     carry(e, {
       name: i.name, begin: () => now.current.hush(),
       aim: (pointer) => aimFor(now.current.song, i.group === "Effects" ? "effect" : i.group === "Song" || i.file ? "sample" : "instrument", pointer, (drop) => void now.current.add(i, drop.instead, drop),
@@ -186,7 +187,7 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
   const [menu, setMenu] = useState<{ id: string; x: number; y: number }>(), [renaming, setRenaming] = useState<string>();
   const songRows = useSongRows(song, act, folders, playing, () => focus("#fold-song"));
   const pinned = new Set([held, ...songRows.pinned, chosen && `sound-${chosen.id}`, menu && `sound-${menu.id}`, refused && `sound-${refused.row}`, ...[...(folders?.coming.keys() ?? [])].map((s) => `sound-file-${s}`)].filter((id) => id !== undefined));
-  const tree = useTree(folders, inside, here, treeShown, pinned);
+  const tree = useTree(folders, inside, here, treeShown, pinned, song.number);
   const want = !folders ? undefined : sought ? { for: sought } : treeShown ? { open: inside, pages: tree.pages } : undefined;
   useEffect(() => { folders?.show(want); }, [!folders, JSON.stringify(want)]);
   useEffect(() => () => folders?.show(undefined), []);
@@ -194,12 +195,21 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
   useEffect(() => { if (sought) here.current?.closest(".scrolls")?.scrollTo(0, 0); }, [sought]);
   const rows = searching ? folders?.found : undefined;
   const inTree = tree.drawn.flatMap((d) => (d.is === "sound" ? [d.file] : []));
-  const files: Item[] = (searching ? rows?.sounds ?? [] : inTree).map((f) => {
+  const fromFolders: Item[] = (searching ? rows?.sounds ?? [] : inTree).map((f) => {
     const seconds = folders!.lengths.get(f.sound) ?? f.length, lies = f.in?.name ?? folders!.list?.find((p) => p.folder === f.folder)?.name ?? "";
     // In a search it says where it lies.
     const about = f.only_online ? "Only online" : sought ? lies : seconds === undefined ? "" : length(seconds);
-    return { id: `file-${f.sound}`, name: f.name, about, kind: about, group: "Folders", what: { in_folder: f.sound }, file: f, ...(seconds !== undefined && { heard: seconds * 1000 }) };
+    return { id: `file-${f.sound}`, name: f.name, about, kind: about, group: "Folders", what: { in_folder: f.sound }, file: f, ...(f.only_online && { cant: ONLINE }), ...(seconds !== undefined && { heard: seconds * 1000 }) };
   });
+  // Those inside a song: `place` is the row of that song, or the open one's version, that they stand under.
+  const insideItem = (s: SoundInSong, place: string): Item => {
+    const about = s.missing ? "Missing" : length(s.length);
+    return { id: `file-${s.sound}@${place}`, name: s.name, about, kind: about, group: "Folders", what: { in_folder: s.sound }, file: { sound: s.sound, name: s.name, folder: -1, length: s.length }, heard: s.length * 1000, ...(s.missing && { cant: MISSING }) };
+  };
+  const inSongs = searching ? [] : tree.drawn.flatMap((d) => (d.is === "in-sound" ? [insideItem(d.sound, d.place)] : []));
+  const versionsShown = !searching && half === "Files" && open("song") && open("versions");
+  const inVersions = versionsShown ? versions.sounds.map(([version, sounds]) => [version, sounds.map((s) => insideItem(s, `v${version}`))] as const) : [];
+  const files = [...fromFolders, ...inSongs];
   function ours(): Item[] {
     return [
     ...(song.sounds ?? []).map((s): Item => ({ id: s.id, name: s.name, about: s.about, kind: s.sort === "effect" ? "Effect" : s.sort === "drum" ? "Drum" : "Instrument", group: s.sort === "effect" ? "Effects" : "Instruments", what: { sound: s.id }, ...(s.sort === "drum" && { heard: HIT, again: true }) })),
@@ -207,7 +217,8 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
     ...recordings.map((r): Item => ({ id: r.id, name: r.name, about: r.seconds === undefined ? "Sample" : length(r.seconds), kind: "Sample", group: "Song", what: { sample: r.id }, ...(r.seconds !== undefined && !r.loops && { heard: r.seconds * 1000 }) })),
     ];
   }
-  const sounds = ours(), items = [...sounds, ...files];
+  const ofVersions = inVersions.flatMap(([, of]) => of);
+  const sounds = ours(), items = [...sounds, ...files, ...ofVersions];
   // The saved racks are dawai's list. The window looks through it itself.
   const saved = song.savedRacks, racks = saved?.how === "read" ? saved.racks : [];
   // The instrument racks that a press plays, from a dawai that can. They're kept apart: their rows have their own menu and drag.
@@ -228,7 +239,7 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
   }, [shown]);
   /** All that can be done to a row, whatever of it stands on the row. */
   const lines = (i: Item): MenuItem[] => {
-    const effect = i.group === "Effects", cannot = i.file?.only_online ? "Download it in Finder first." : effect && !on ? "Select a track first." : undefined;
+    const effect = i.group === "Effects", cannot = i.cant ?? (effect && !on ? "Select a track first." : undefined);
     return [
       { name: "Add", cannot, onPress: () => void add(i) },
       ...(has && !effect ? [{ name: `Use on ${has.name}`, cannot, onPress: () => void add(i, true) }] : []),
@@ -257,10 +268,10 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
       : <span className="name" data-hint={i.name}>{i.name}</span>;
     const at = chosen?.id === i.id ? chosen : undefined;
     return (
-      <Row key={i.id} id={`sound-${i.id}`} depth={depth} flat title="" past={i.file?.only_online} what={<><Icon name={effect ? "effect" : own || i.file ? "sample" : "instrument"} />{name}{at && says && !going ? <span className={at.plays ? "says" : "says dim"}>{says}</span> : about && <span className={!sought && (own || i.file) && !going ? "dim long" : "dim"} data-hint={about}>{about}</span>}{own && !searching && <i data-under hidden />}{at && <i data-chosen hidden />}{going && <i data-coming hidden />}</>}
-        hint={i.file?.only_online ? "Download it in Finder first." : i.name} refusal={why}
+      <Row key={i.id} id={`sound-${i.id}`} depth={depth} flat title="" past={!!i.cant} what={<><Icon name={effect ? "effect" : own || i.file ? "sample" : "instrument"} />{name}{at && says && !going ? <span className={at.plays ? (own || i.file ? "says unseen" : "says") : "says dim"}>{says}</span> : about && <span className={!sought && (own || i.file) && !going ? "dim long" : "dim"} data-hint={about}>{about}</span>}{own && !searching && <i data-under hidden />}{at && <i data-chosen hidden />}{going && <i data-coming hidden />}</>}
+        hint={i.cant ?? i.name} refusal={why}
         actions={going ? (going.landing ? [] : [{ name: "Cancel", label: `Cancel adding ${i.name}`, onPress: () => folders!.close(i.file!.sound) }]) : [
-          { name: "Add", label: `Add ${i.name}`, cannot: i.file?.only_online ? "Download it in Finder first." : effect && !on ? "Select a track first." : undefined, onPress: () => void add(i) },
+          { name: "Add", label: `Add ${i.name}`, cannot: i.cant ?? (effect && !on ? "Select a track first." : undefined), onPress: () => void add(i) },
           // One from a folder has this in its menu.
           ...(has && !effect && !i.file ? [{ name: "Use", label: `Use ${i.name} on ${has.name}`, hint: `Use ${i.name} on ${has.name}`, onPress: () => void add(i, true) }] : []),
           ...(changes(i.id) ? [{ name: "⋯", label: `${i.name} menu`, onPress: () => opens(i.id, here.current!.querySelector(`#sound-${i.id} .top`)!.lastElementChild!) }] : []),
@@ -278,7 +289,7 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
   // The rows that are there now: not those under a folded heading, or in the other half.
   const instruments = sounds.filter((i) => i.group === "Instruments"), effects = sounds.filter((i) => i.group === "Effects"), samples = sounds.filter((i) => i.group === "Song");
   const soundsOpen = open("song") && open("sounds");
-  const listedFiles = treeShown || searching ? files : [];
+  const listedFiles = [...(treeShown || searching ? files : []), ...ofVersions];
   const listedSounds = searching ? found : half === "Devices" ? [...(open("instruments") ? instruments : []), ...(open("effects") ? effects : [])] : soundsOpen ? samples.slice(0, every ? undefined : FIRST) : [];
   const listedRacks = searching || (half === "Devices" && open("racks")) ? racked : [];
   // A recording that's removed, or a row that a search or a fold leaves out, is heard no more.
@@ -383,7 +394,17 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
   /** To the row of the folder that this one stands in. */
   const upwards = (id: string) => {
     const it = tree.entries.find((e) => e.is !== "gap" && e.id === id);
-    if (it && it.is !== "gap" && it.is !== "picked") focus(`#${it.parent} > [aria-expanded]`);
+    // A song's row takes the keyboard itself, and a folder's has a button that does.
+    if (it && it.is !== "gap" && it.is !== "picked") focus(it.parent.startsWith("song-") ? `#${it.parent}` : `#${it.parent} > [aria-expanded]`);
+  };
+  /** Right opens a song's row or a version's and Left folds it, as a folder's. It's taken before the list moves along a
+   *  row's buttons. */
+  const opensUp = (e: KeyboardEvent) => {
+    const at = e.target as HTMLElement, to = e.key === "ArrowRight";
+    if (!(to || e.key === "ArrowLeft") || e.metaKey || e.ctrlKey || e.altKey || !at.matches("li")) return;
+    if (!(songRows.unfold(at, to) || versions.unfold(at, to))) return;
+    e.preventDefault();
+    e.stopPropagation();
   };
   const keys = (e: KeyboardEvent) => {
     const at = e.target as HTMLElement;
@@ -400,23 +421,16 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
     }
     if (e.key === "ArrowLeft" && at.matches(".fold > .button")) { e.preventDefault(); return at.parentElement!.querySelector<HTMLElement>(":scope > [aria-expanded]")!.focus(); }
     if (e.key === "ArrowLeft" && at.matches("li[id^='version-']")) { e.preventDefault(); return focus("#fold-versions"); }
+    const under = /^sound-file-\d+@v(\d+)$/.exec(at.id)?.[1];
+    if (e.key === "ArrowLeft" && under) { e.preventDefault(); return focus(`#version-${under}`); }
     if (e.key === "ArrowLeft" && at.matches("li[data-depth]")) { e.preventDefault(); return upwards(at.id); }
-    if (keyName(e) === "⌘↩" && songRows.opens(at)) {
+    if (keyName(e) === "⌘↩" && (songRows.opens(at) || versions.opens(at))) {
       e.preventDefault();
       return e.stopPropagation();
     }
-    if (e.key === "Enter" && at.matches("li[id^='song-']")) {
+    if (e.key === "Enter" && at.matches("li[id^='song-'], li[id^='version-'], li[id^='in-']")) {
       e.preventDefault();
-      if (!e.repeat) songRows.start(at);
-      return;
-    }
-    if (keyName(e) === "⌘↩" && versions.opens(at)) {
-      e.preventDefault();
-      return e.stopPropagation();
-    }
-    if (e.key === "Enter" && at.matches("li[id^='version-']")) {
-      e.preventDefault();
-      if (!e.repeat) versions.start(at);
+      if (!e.repeat) { songRows.start(at); versions.start(at); }
       return;
     }
     if (onFolder) {
@@ -473,9 +487,14 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
   /** A folder, a sound in one, or the room of rows that aren't drawn. */
   const branch = (d: Drawn) => {
     if (d.is === "room") return <li key={d.key} className="room" aria-hidden style={{ height: roomHeight(d.many) }} />;
-    if (d.is === "sound") return row(files.find((i) => i.file === d.file)!, d.depth);
+    if (d.is === "sound") return row(fromFolders.find((i) => i.file === d.file)!, d.depth);
     if (d.is === "song") return songRows.row(d.id, d.file, d.depth);
-    if (d.is === "note") return <li key={d.id} className="dim end tree" style={{ "--depth": d.depth } as CSSProperties}>{d.text}</li>;
+    if (d.is === "note") return <li key={d.id} className={d.id.startsWith("note-") ? "dim end tree" : "dim end tree within"} style={{ "--depth": d.depth } as CSSProperties}>{d.text}</li>;
+    if (d.is === "group") return <Fold key={d.id} id={d.id} rowId={d.id} kind="tree group" name={d.name} open={d.open} holds={d.holds} says={d.open && d.name === "Sounds" ? "Now" : undefined} depth={d.depth} onFold={(to) => folders!.unfold(d.id, to)} />;
+    if (d.is === "in-sound") return row(files.find((i) => i.id === `file-${d.sound.sound}@${d.place}`)!, d.depth);
+    if (d.is === "in-version") return songRows.version(d.id, d.version, d.song, d.depth);
+    // The button goes, so the keyboard goes on to the first of those that came.
+    if (d.is === "in-more") return <li key={d.id} className="show-more tree" style={{ "--depth": d.depth } as CSSProperties}><button type="button" data-item onClick={() => { folders!.unfold(d.key, true); focus(`[id="${d.first}"]`); }}>Show {d.many.toLocaleString("en-US")} more</button></li>;
     const onFold = (to: boolean) => { openFolder(d.key, to); if (to && d.is === "picked") folders!.open(d.folder.folder); };
     if (d.is === "picked") return <PickedRow key={d.key} folders={folders!} folder={d.folder} open={d.open} onFold={onFold} />;
     return <Fold key={d.key} id={d.id} rowId={d.id} kind="tree" name={d.name} icon="folder" open={d.open} holds={holds(d)} depth={d.depth} onFold={onFold} />;
@@ -488,7 +507,7 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
       {soundsOpen && !every && samples.length > FIRST && <li key="more" className="show-more"><button type="button" data-item onClick={() => setEvery(true)}>Show {samples.length - FIRST} more</button></li>}
       {soundsOpen && arriving.map(coming)}
       {soundsOpen && !samples.length && !arriving.length && <li key="no sounds" className="dim none under">No samples in this song yet.</li>}
-      {versions.rows}
+      {versions.rows((version) => inVersions.find(([v]) => v === version)?.[1].map((i) => row(i, 2)))}
       {folders && heading("folders", "Folders", folders.list?.length)}
       {treeShown && listSays(folders)}
       {tree.drawn.map(branch)}
@@ -529,7 +548,7 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
     {rows && <>{many}<NotRead folders={folders!} count={rows.notRead} /></>}
   </>;
   return (
-    <div className={act.audition ? "sounds auditions" : "sounds"} onKeyDown={keys} ref={here} onPointerDown={takes} onFocus={(e) => setHeld((e.target as Element).closest(".list > li")?.id || undefined)} onClickCapture={onClickCapture} onClick={items.length || folders || racks.length ? (e) => {
+    <div className={act.audition ? "sounds auditions" : "sounds"} onKeyDown={keys} onKeyDownCapture={opensUp} ref={here} onPointerDown={takes} onFocus={(e) => setHeld((e.target as Element).closest(".list > li")?.id || undefined)} onClickCapture={onClickCapture} onClick={items.length || folders || racks.length ? (e) => {
       // On the row itself: not on a button, the name's field or what's said under it.
       const at = e.target as Element, row = at.closest("li[id^='sound-']"), folder = at.closest("li[id^='folder-']");
       if (at.closest("button, input, .refusal") || songRows.press(at)) return;
@@ -537,12 +556,9 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
       else if (row && (act.audition || row.id.startsWith("sound-rack-"))) pressRow(row);
     } : undefined} onDoubleClick={(e) => {
       const at = e.target as Element;
-      if (at.closest("button, input, .refusal")) return;
-      songRows.start(at);
-      versions.start(at);
+      if (!at.closest("button, input, .refusal")) { songRows.start(at); versions.start(at); }
     }} onContextMenu={(e) => {
-      const on = e.target as Element;
-      if (!on.matches("input") && (songRows.opens(on, e.clientX, e.clientY) || versions.opens(on, e.clientX, e.clientY))) return e.preventDefault();
+      if (!(e.target as Element).matches("input") && (songRows.opens(e.target as Element, e.clientX, e.clientY) || versions.opens(e.target as Element, e.clientX, e.clientY))) return e.preventDefault();
       const at = e.target as Element, folder = at.closest<HTMLElement>("li[id^='folder-'], li[id^='inner-']"), id = at.matches("input") ? undefined : rowAt(at);
       if (folder) {
         e.preventDefault();
