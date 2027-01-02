@@ -410,7 +410,6 @@ fn a_sound_that_dies_away_leaves_nothing_behind() {
                 0.0
             }
         };
-        Left::take();
         // A room takes 3 s to fade by the 100 dB from there to 1e-20.
         let heard = node.wave(quiet).play(12.0);
         let left = Left::take();

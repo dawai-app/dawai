@@ -487,7 +487,11 @@ impl Try {
             Playing::new(&before).blocks(runner, beats);
             runner.clear_voices(Which::ALL);
         }
-        Playing::new(self).blocks(runner, beats)
+        let heard = Playing::new(self).blocks(runner, beats);
+        // Some nodes copy a filter for a moment while they run. Only what's there at the end counts.
+        #[cfg(debug_assertions)]
+        crate::sound::Left::take();
+        heard
     }
 
     /// What a control gives at this beat, playing from the start.

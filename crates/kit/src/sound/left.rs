@@ -13,7 +13,8 @@ pub struct Left {
 thread_local!(static LEFT: Cell<Left> = const { Cell::new(Left { done: 0, held: 0 }) });
 
 impl Left {
-    /// Since the last time this thread asked.
+    /// Since the last time this thread asked, or a [`Try`](crate::Try) had played to its end. So right after that, it's what
+    /// the node held then.
     pub fn take() -> Left {
         LEFT.take()
     }

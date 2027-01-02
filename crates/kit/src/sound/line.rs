@@ -64,6 +64,13 @@ impl<const V: usize> Line<V> {
     /// Puts away what's left of a sound that has died away: see [`Wide::unless_tiny`]. Where sound goes round through this
     /// line, call it once at the end of every block. It looks at what a block put in.
     pub fn settle(&mut self) {
+        // Mostly it's all in one place. Then it's always as many, which is quicker.
+        if let Some(newest) = self.kept[..=self.at].last_chunk_mut::<BLOCK>() {
+            for x in newest {
+                *x = x.unless_tiny();
+            }
+            return;
+        }
         for part in self.newest() {
             for x in &mut self.kept[part] {
                 *x = x.unless_tiny();

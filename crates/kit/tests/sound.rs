@@ -454,3 +454,27 @@ fn nothing_ticks_when_the_speed_slides() {
         speed = faster;
     }
 }
+
+#[test]
+fn a_line_puts_away_what_is_tiny_and_leaves_the_rest() {
+    // Shorter than a block, a little longer, and as long as several. It goes round many times.
+    for longest in [1, 20, 30, 50, 200] {
+        let mut line = Line::<2>::new(longest);
+        for block in 0..50 {
+            let x = |i: usize| {
+                let size = [1e-25, 0.5, -1e-38, 1.0001e-20, 0.0, -1e-45, 3e-5][(block + i) % 7];
+                Stereo {
+                    left: Wide([size, 0.25]),
+                    right: Wide([-0.125, size]),
+                }
+            };
+            (0..BLOCK).for_each(|i| line.push(x(i)));
+            line.settle();
+            for ago in 0..BLOCK.min(longest + 1) {
+                let went_in = x(BLOCK - 1 - ago);
+                let wants = went_in.each(|_, x| x.map(|x| if x.abs() < 1e-20 { 0.0 } else { x }));
+                assert_eq!(line.ago(ago), wants, "{longest}, {ago} ago");
+            }
+        }
+    }
+}
