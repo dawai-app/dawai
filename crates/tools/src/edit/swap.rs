@@ -544,7 +544,9 @@ fn is_a_source(draft: &Making, node: Id) -> bool {
 
 /// The sources of these whose level the agent didn't give.
 fn without_a_level(draft: &Making, all: &[Id]) -> Vec<Id> {
-    let is_given = |id: &Id| draft.records().value(*id, LEVEL).is_some();
+    // `value` would give the one it has by itself.
+    let given = |id: &Id| draft.records().get(*id)?.get(LEVEL);
+    let is_given = |id: &Id| given(id).is_some();
     let all = all.iter().copied();
     all.filter(|id| is_a_source(draft, *id) && !is_given(id))
         .collect()

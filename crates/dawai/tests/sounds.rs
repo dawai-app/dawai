@@ -2439,7 +2439,9 @@ fn a_sound_used_in_first_song_is_as_loud_as_the_old_one() {
             let louder = louder_with(&mut open, track, id, (16, 24));
             println!("{id} on {on}, at bar {}: {louder:+.1} LU", at + 1);
             assert!(louder <= 1.0, "{id} on {on} is {louder} LU louder");
-            assert!(louder >= -3.0, "{id} on {on} is {louder} LU louder");
+            // A Snare is mostly peak, and those stay as low as the old one's.
+            let least = if id == "snare" { -8.0 } else { -3.0 };
+            assert!(louder >= least, "{id} on {on} is {louder} LU louder");
         }
     }
 }

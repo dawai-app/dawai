@@ -6,7 +6,7 @@
 //!
 //! In a row of swaps each goes by the sound that was there before the first: see [`rows`](super::rows).
 use super::rows::{First, Rows, state};
-use super::{FAILS, SILENT, by_itself, finds};
+use super::{NEAR, SILENT, TO_BE_SURE, by_itself};
 use crate::open_song::OpenSong;
 use crate::{RATE, Render, Rendering, Renders, What};
 use measure::Meter;
@@ -24,6 +24,10 @@ const HIGH: f64 = -6.0;
 const ON_ITS_OWN: f64 = 1.0;
 /// A limiter whose ceiling is so far off, in dB, holds nothing back.
 const TO_SPARE: f64 = 0.5;
+/// How often the new one is played at most with everything on, after the first time.
+const TRIES: usize = 4;
+/// Of each dB that a sound goes down, at least so much is heard at its end, or it's taken for that.
+const LEAST_OF_EACH: f64 = 0.2;
 /// As long as what's playing now is listened to, where it's some other place.
 const FOUR_BARS: f64 = 16.0;
 /// How many clips are looked at for one that plays anything.
@@ -183,19 +187,14 @@ impl Both {
     fn lower(&self, new: &Side, by: f64, old: f64, first: (f64, Duration)) -> Option<f64> {
         let (loud, took) = first;
         let has_time = || Instant::now() + took * 2 < self.tells.until();
-        let mut first = Some(loud);
-        let lower = finds(old, None, has_time, |lower| {
-            if let Some(loud) = first.take() {
-                return Ok(Some(loud));
-            }
-            let song = at(&new.song, self.of.track, by - lower).ok_or(FAILS)?;
+        goes_down(loud, old, has_time, |lower| {
+            let song = at(&new.song, self.of.track, by - lower)?;
             match self.hears(song, new.what.clone()) {
-                Some(heard) => Ok(Some(heard.loud)),
-                None if self.tells.goes_on() => Ok(None),
-                None => Err(FAILS),
+                Some(heard) => Some(heard.loud),
+                // It's too quiet to be measured.
+                None => self.tells.goes_on().then_some(f64::NEG_INFINITY),
             }
-        });
-        lower.ok()?
+        })
     }
 
     fn state(&self, song: &Records) -> u64 {
@@ -319,6 +318,70 @@ impl Side {
             is_on_its_own: true,
         })
     }
+}
+
+/// By how many dB a sound that's `loud` goes down to be no louder than `old`. What comes after it can make less of each dB, as a
+/// Compressor does, but it's the same for both: so it's near. `hears` says how loud it is then. Nothing if that fails.
+fn goes_down(
+    loud: f64,
+    old: f64,
+    has_time: impl Fn() -> bool,
+    hears: impl Fn(f64) -> Option<f64>,
+) -> Option<f64> {
+    if loud <= old + NEAR {
+        return Some(0.0);
+    }
+    let tenths = |by: f64| (by * 10.0 - 1e-6).ceil() / 10.0;
+    // The furthest down that's still too loud, with how loud it is, and the least far down that isn't.
+    let (mut least, mut fine) = ((0.0, loud), None);
+    let mut by = tenths(loud - old);
+    for _ in 0..TRIES {
+        if !has_time() {
+            break;
+        }
+        let heard = hears(by)?;
+        if heard <= old + NEAR {
+            fine = Some(by);
+            if heard >= old - 2.0 * NEAR {
+                break;
+            }
+        } else {
+            let each = ((least.1 - heard) / (by - least.0)).clamp(LEAST_OF_EACH, 1.0);
+            least = (by, heard);
+            by += (heard - old) / each;
+        }
+        if let Some(fine) = fine {
+            by = (least.0 + fine) / 2.0;
+        }
+        by = tenths(by);
+    }
+    // Nobody could try that, so it's rather too quiet.
+    Some(fine.unwrap_or(by + TO_BE_SURE))
+}
+
+#[test]
+fn it_goes_down_until_its_no_louder_however_much_holds_it() {
+    let from = |loud: f64, each: f64, tries: usize| {
+        let left = std::cell::Cell::new(tries);
+        let has_time = || left.replace(left.get().saturating_sub(1)) > 0;
+        let hears = |by: f64| loud - by * each;
+        let by = goes_down(loud, -20.0, has_time, |by| Some(hears(by))).unwrap();
+        (by, hears(by))
+    };
+    assert_eq!(from(-19.0, 1.0, 9), (0.0, -19.0));
+    for each in [1.0, 0.5, 0.2, 0.1] {
+        for loud in [-18.5, -14.0, -5.0] {
+            let (by, is) = from(loud, each, 9);
+            assert!(is <= -19.0, "{loud}, {each}: {by} dB down, {is}");
+            assert!(is >= -26.0, "{loud}, {each}: {by} dB down, {is}");
+        }
+    }
+    // Without time for even one try it's quieter than it would be at best.
+    assert_eq!(from(-14.0, 1.0, 0), (9.0, -23.0));
+    // It's not heard at all from some place on, as behind a Gate.
+    let gate = |by: f64| Some(if by > 4.0 { f64::NEG_INFINITY } else { -14.0 });
+    assert!(goes_down(-14.0, -20.0, || true, gate).unwrap() > 4.0);
+    assert_eq!(goes_down(-14.0, -20.0, || true, |_| None), None);
 }
 
 /// The song with this track's sources so many dB up.

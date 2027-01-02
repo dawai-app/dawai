@@ -3549,7 +3549,37 @@ fn uses_hands() -> (Desk, Id, Value) {
             let mut draft = song.draft();
             let of = link::Of::Sound("hands");
             let track = link::add_sound(&mut draft, &hands[..], of, None).ok();
-            made = Some((track.unwrap(), draft.done().0));
+            let track = track.unwrap();
+            // Nothing is measured without a level and a note.
+            let tape = AddNode {
+                place: Place::In(track),
+                is: "tape".into(),
+                name: "Tape".into(),
+                box_name: String::new(),
+                set: vec![],
+            };
+            draft.add_node(tape).unwrap();
+            let note = NewNote {
+                at: Ticks(0),
+                pitch: 60,
+                len: Ticks(480),
+                vel: 100,
+            };
+            let clip = NewClip {
+                name: "Line".into(),
+                repeats: Ticks(3840),
+                from: Ticks(0),
+                notes: vec![note],
+                curves: vec![],
+                signature: None,
+                to: ClipAt::Song {
+                    track,
+                    at: Ticks(0),
+                    long: None,
+                },
+            };
+            draft.put_clip(clip).unwrap();
+            made = Some((track, draft.done().0));
         });
         let (track, steps) = made.unwrap();
         let by = By::new(&Who::new("p1"), 0, 1);
