@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { type Its, answered, says } from "./pretending.ts";
+import { type Its, answered, fold, half, says } from "./pretending.ts";
 
 const gallery = theGallery();
 const panel = (page: Page) => page.getByRole("complementary", { name: "Browser" });
@@ -142,6 +142,7 @@ const edits = (page: Page) => page.evaluate(() => (window as unknown as Its).pre
 test("a sample on an empty slot of a track with no sound gives the track the sample and a clip that plays it once", async () => {
   const { page, faults } = await open("Clips");
   const { bpm, vox, chant, brk, rows } = await voice(page);
+  await half(page, "Files").click();
   const empty = slot(page, vox, 0);
   await hold(page, panel(page).locator(`#sound-${chant}`), empty);
   assert.match(await ghost(page).innerText(), /New clip on Vox/);
@@ -178,6 +179,7 @@ test("a sample that's a hair over a bar gets one bar, and it takes no clip where
   await page.locator(".move-around").waitFor();
   await page.keyboard.press("Escape");
   await page.mouse.up();
+  await half(page, "Files").click();
   await hold(page, panel(page).locator(`#sound-${brk}`), slot(page, bass, rows.length ? rows.length - 1 : 0));
   assert.match(await ghost(page).innerText(), /Replaces the sound on Bass/);
   await page.keyboard.press("Escape");
@@ -190,6 +192,7 @@ test("a sample that's a hair over a bar gets one bar, and it takes no clip where
   const [, clip] = await edits(page);
   assert.equal(clip!.steps![0]!.loop, 4);
   await page.evaluate(() => { (window as unknown as Its).pretend.heard.length = 0; });
+  await half(page, "Devices").click();
   await hold(page, await rowOf(page, "instrument"), slot(page, bass, 0));
   await page.mouse.up();
   await answered(page);
@@ -207,9 +210,9 @@ test("the outline round a track in Clips stays round what's seen of its column",
   await name(2).press("Enter");
   await page.locator(".clips.gave").waitFor();
   await page.getByRole("button", { name: "Browser", exact: true }).click();
-  // Effects alone, so that the row is in sight without scrolling: in a window this low, rows that have scrolled under the
+  // Instruments folded away, so that the row is in sight without scrolling: in a window this low, rows that have scrolled under the
   // words at the top can't be read, whatever is held.
-  await panel(page).getByRole("radio", { name: "Effects", exact: true }).click();
+  await fold(page, "Instruments");
   const row = await rowOf(page, "effect");
   await row.waitFor();
   await settled(page);

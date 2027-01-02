@@ -1,6 +1,6 @@
 // The browser's foot: the sound that was last listened to, with its waveform and a line that moves while it plays. It's
 // the same preview as a press on the row, so sounds.tsx starts and stops it. The window keeps what it shows.
-import { useRef, type ReactNode } from "react";
+import { useRef } from "react";
 import { colours, Drawing, IconButton, useFrame, stir } from "../../look/index.ts";
 import type { Wave } from "../../link/listen.ts";
 import type { Item } from "./sounds.tsx";
@@ -8,23 +8,21 @@ import type { Item } from "./sounds.tsx";
 /** `since` is gone while the same sound is asked for again: the line waits at the start. */
 export interface Listened { item: Item; wave?: Omit<Wave, "since"> & { since?: number } }
 
-/** `hint`: something here can be listened to. `listened`: the last one that was. `children`: Import. */
-export function Foot({ hint, listened, cannot, onPreview, onStop, children }: {
+/** `hint`: something here can be listened to. `listened`: the last one that was. */
+export function Foot({ hint, listened, cannot, onPreview, onStop }: {
   hint?: boolean;
   listened?: { name: string; plays: boolean; wave?: Listened["wave"] };
   cannot?: string;
   onPreview: () => void;
   onStop: () => void;
-  children: ReactNode;
 }) {
-  if (!listened) return <div className="sounds-foot">{hint && <p className="dim"><span>Click to preview.</span> <span>Drag to a track.</span></p>}{children}</div>;
+  if (!listened) return <div className="sounds-foot">{hint && <p className="dim"><span>Click to preview.</span> <span>Drag to a track.</span></p>}</div>;
   const { name, plays, wave } = listened;
   return (
     <div className="sounds-foot shows" role="group" aria-label="Preview">
       <div className="first">
         <IconButton icon={plays ? "halt" : "play"} label={plays ? "Stop preview" : `Preview ${name}`} hint={plays ? "Stop preview" : "Preview"} cannot={plays ? undefined : cannot} onPress={plays ? onStop : onPreview} />
         <b data-hint={name}>{name}</b>
-        {children}
       </div>
       <div className="heard-wave">{wave && <Shape wave={wave} plays={plays} />}</div>
     </div>
