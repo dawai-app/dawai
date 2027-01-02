@@ -1,27 +1,19 @@
 /* The folders of sounds in the browser: a row for each, and what stands round an open one's sounds. See folders.tsx. */
 
-/* A folder's words stand under its name, beside the icon. */
-.sounds li[id^="folder-"].line.flat .top .what { display: grid; grid-template-columns: auto minmax(0, auto) 1fr; column-gap: 7px; align-items: baseline; flex: 1; min-width: 0; }
-.sounds li[id^="folder-"] .what > .icon { grid-row: 1; align-self: center; }
-.sounds li[id^="folder-"] .what > .state { grid-column: 2 / -1; white-space: normal; }
-.sounds li[id^="folder-"] .what > .count { white-space: nowrap; }
-.sounds li[id^="folder-"].line { cursor: default; }
-/* In the narrow browser "Look again" goes under the folder's words, or they're squeezed beside it. */
+/* Every row of the tree is 28px high, since the room of those that aren't drawn is counted in rows (tree.tsx). Only a picked
+   folder that says something is higher. Each level stands 16px further in. */
+.browser .sounds .list > li.day.fold.tree { padding-block: 0; padding-left: calc(5px + var(--depth) * 16px); font-weight: var(--weight-normal); }
+.browser .sounds .list > li.line[data-depth] { height: 28px; padding-left: calc(33px + var(--depth) * 16px); }
+.browser .sounds .list > li.line[data-depth]:has(.refusal, [data-coming]) { height: auto; }
+.browser .sounds .list > li.dim.end.tree { margin: 0; padding-block: 5px; padding-left: calc(27px + var(--depth) * 16px); }
+.browser .sounds .list > li.room { min-height: 0; padding: 0; overflow-anchor: none; }
+/* A folder's words stand under its name. "Look again" stands beside the name, and in the narrow browser under the words,
+   which it would squeeze. */
+.sounds .fold.picked > .state { order: 1; flex-basis: 100%; padding-left: 44px; font-size: var(--text-small); font-weight: var(--weight-normal); }
+.sounds .fold.picked > .refusal { order: 3; flex-basis: 100%; font-weight: var(--weight-normal); }
 @media (width < 1200px) {
-  .sounds li[id^="folder-"].line.flat .top:has(.state) { flex-wrap: wrap; row-gap: 2px; }
-  .sounds li[id^="folder-"].line.flat .top:has(.state) > .what { flex-basis: 100%; }
-  .browser .sounds li[id^="folder-"].line .top:has(.state) > .button { margin-left: 16px; }
+  .sounds .fold.picked:has(> .state) > .button { order: 2; margin-left: 38px; }
 }
-/* Room over "‹ Folders" for the keyboard's ring, or the search above covers its top. */
-.sounds .folder-top { padding: 4px 0; }
-.sounds .folder-top .of { display: flex; align-items: center; gap: 8px; }
-.sounds .folder-top .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
-/* In the narrow browser there's no room for the name between the two, so it goes under them. */
-@media (width < 1200px) {
-  .sounds .folder-top .of { flex-wrap: wrap; justify-content: space-between; }
-  .sounds .folder-top .of .name { order: 1; flex: 0 0 100%; padding-left: 5px; }
-}
-.sounds .folder-top .state { display: block; padding-left: 5px; }
 .sounds .end { margin: 6px 5px; font-size: var(--text-small); }
 .sounds :is(.add-folder, .not-read) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 5px; }
 .sounds .not-read p { margin: 0; font-size: var(--text-small); }

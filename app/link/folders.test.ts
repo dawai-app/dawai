@@ -27,8 +27,8 @@ async function start(inFolders = sounds(3)) {
   await settled();
   later.clear();
   const passes = async () => { const all = [...later]; later.clear(); all.forEach((run) => run()); await settled(); };
-  const asked = () => pretend.heardOfFolders.filter((m): m is Extract<AskOfFolders, { is: "sounds" }> => m.is === "sounds");
-  return { pretend, folders, passes, asked, landed, said };
+  const of = <A extends "sounds" | "rows">(is: A) => () => pretend.heardOfFolders.filter((m): m is Extract<AskOfFolders, { is: A }> => m.is === is);
+  return { pretend, folders, passes, asked: of("sounds"), rows: of("rows"), landed, said };
 }
 
 test("a search is sent once the one before is answered, and then only for what stands there by now", async () => {
@@ -39,9 +39,9 @@ test("a search is sent once the one before is answered, and then only for what s
   assert.deepEqual(folders.state().found?.sounds.map((s) => s.sound), [2]);
 });
 
-test("the next sounds are asked for when the end is reached, 200 at a time, and all again when the folder changes", async () => {
+test("a search's next sounds are asked for when the end is reached, 200 at a time, and all again when a folder changes", async () => {
   const { pretend, folders, asked } = await start(sounds(450));
-  folders.show({ folder: 1, for: "" });
+  folders.show({ for: "take" });
   await settled();
   assert.equal(folders.state().found?.sounds.length, 200);
   folders.more();
@@ -55,6 +55,40 @@ test("the next sounds are asked for when the end is reached, 200 at a time, and 
   assert.deepEqual(asked().slice(2).map((m) => m.from), [undefined, 200]);
   assert.equal(folders.state().found?.sounds.length, 400);
   assert.equal(folders.state().found?.all, 500);
+});
+
+const top = '[1]', kicks = '[1,"Kicks"]';
+const inKicks = (n: number): SoundInFolder[] => sounds(n).map((s) => ({ ...s, in: { id: 7, name: "Kicks" } }));
+
+test("only the first page of an open folder and the pages in sight are asked for, and again after news", async () => {
+  const { pretend, folders, rows } = await start(inKicks(1000));
+  folders.show({ open: [top, kicks], pages: [[kicks, 3]] });
+  await settled();
+  // The picked folder first: the one in it is found by its name there.
+  assert.deepEqual(rows().map((m) => [m.folder, m.in, m.from]), [[1, undefined, undefined], [1, 7, undefined], [1, 7, 600]]);
+  const node = folders.state().tree.get(kicks)!;
+  assert.equal(node.all, 1000);
+  assert.deepEqual([node.rows[0], node.rows[250], node.rows[600]].map((r) => r && "sound" in r && r.sound), [1, undefined, 601]);
+  pretend.inFolders = inKicks(1001);
+  pretend.picks([{ folder: 1, name: "Loops", how: "read", sounds: 1001 }]);
+  await settled();
+  assert.deepEqual(rows().slice(3).map((m) => m.from), [undefined, undefined, 600]);
+  assert.equal(folders.state().tree.get(kicks)!.all, 1001);
+  // Folded, what was in it is let go.
+  folders.show({ open: [top], pages: [] });
+  await settled();
+  assert.deepEqual([...folders.state().tree.keys()], [top]);
+});
+
+test("a folder that stands open is read when it wasn't since dawai started, once", async () => {
+  const { pretend, folders } = await start();
+  const opens = () => pretend.heardOfFolders.flatMap((m) => (m.is === "open_folder" ? [m.folder] : []));
+  folders.show({ open: ['[2]'], pages: [] });
+  await settled();
+  folders.show({ open: ['[2]'], pages: [['[2]', 0]] });
+  await settled();
+  assert.deepEqual(opens(), [2]);
+  assert.equal(folders.state().list?.[1]?.how, "read");
 });
 
 test("what's on the screen is said again once a folder is read, since dawai has forgotten how long its sounds are", async () => {
@@ -75,17 +109,6 @@ test("what's on the screen is said again once a folder is read, since dawai has 
   const before = screens().length;
   await passes();
   assert.ok(screens().length > before);
-});
-
-test("a folder that's gone from the list, or that isn't read after a restart, isn't shown open any more", async () => {
-  const { pretend, folders } = await start();
-  folders.enter(2);
-  await settled();
-  assert.equal(folders.state().opened, 2);
-  assert.equal(folders.state().list?.[1]?.how, "read");
-  pretend.picks([{ folder: 1, name: "Loops", how: "read", sounds: 3 }, { folder: 2, name: "Later", how: "not_read" }]);
-  await settled();
-  assert.equal(folders.state().opened, undefined);
 });
 
 test("a sound from a folder is brought in and then added, one at a time, and Add on a free track puts it there", async () => {
