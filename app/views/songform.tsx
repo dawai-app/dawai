@@ -124,14 +124,14 @@ export function SongForm({ asked, into, song, now, act, saved, saving, onChoosin
         <Button disabled={going && !saves} onPress={onBack}>Back</Button>
       </div>
       {no && !no.field && <p className="problem" role="alert">{no.wrong}</p>}
-      {asked === "new" && <Hints song={song} now={now} act={act} />}
+      {asked === "new" && <Hints song={song} now={now} />}
     </div>
   );
 }
 
 /** What changes with another song, and only what's true now. Launched clips and what was played are still there on the
  *  way back, so nothing is said about them. */
-export function Hints({ song, now, act }: { song: Song; now: Now; act: Act }) {
+export function Hints({ song, now }: { song: Song; now: Now }) {
   const agents = song.people.filter((p) => p.shape !== 0).map((p) => p.name);
   const all = [
     now.playing && "Opening another song stops playback.",

@@ -86,7 +86,7 @@ export function Recent({ song, now, act, refused, onChoosing, onBack }: { song: 
       onBack();
     }}>
       <Heading>Open Recent</Heading>
-      <Hints song={song} now={now} act={act} />
+      <Hints song={song} now={now} />
       <div className="rows" {...arrows}>
         {rows.map(draw)}
         {looks && <p className="dim" role="status">Looking for your songs…</p>}
