@@ -129,7 +129,7 @@ fn it_goes_beside_another_source_and_not_on_a_track_that_isnt_there() {
     assert_eq!(no.why, Why::NotThere);
     let no = desk.refuses(|draft| draft.put_sound(&hands(), Id::MAIN));
     assert_eq!((no.why, no.id), (Why::NotAllowed, Some(Id::MAIN)));
-    assert_eq!(no.wrong, "the final mix plays what the tracks send to it");
+    assert_eq!(no.wrong, "Master plays what the tracks send to it");
 }
 
 /// Each with what's changed in the file, the line that's wrong and some of what it says.

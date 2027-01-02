@@ -83,12 +83,12 @@ const usual: Track[] = [
     [[0, 13, 20], [1, 37, 4], [0, 41, 18]], [n("Sampler", s("Pitch", 0.5, "0 st")), n("Room", s("Mix", 0.25, "25 %"))], { rows: rowsOf("Clap", "Tom", "Shaker"), level: 0.58, fills: [{ from: 79, beats: 1, rate: 3 }] }),
   track("bass", "Bass", 3, [clip("Answer", 16, bass), clip("Rolling", 16, tune(Array.from({ length: 24 }, (_, i) => `${(i + Math.floor(i / 3) + 1) / 2},${i % 6 === 5 ? 6 : 3},.4`).join(" "))), clip("Long notes", 16, tune("0,3,3.5 4,1,3.5 8,6,3.5 12,8,3.5"))],
     [[2, 9, 8], [0, 17, 16], [1, 41, 16]],
-    [n("Saw", s("Shape", 0.6, "60 %"), s("Width", 0.35, "35 %")), n("Filter", s("Cutoff", 0.34, "420 Hz", 0.5), s("Reso", 0.45, "45 %")), n("Drive", s("Amount", 0.3, "+4 dB", 0.44)), n("Phaser", s("Centre", 0.5, "800 Hz"), s("Depth", 0.6, "60 %")), listensTo("kick", "bass", n("Compressor", s("Threshold", 0.4, "−16 dB"), s("Ratio", 0.5, "5.5:1")))],
-    { controls: [{ ...n("Envelope", s("Attack", 0.05, "5 ms"), s("Decay", 0.4, "325 ms")), moves: { node: 1, setting: 0 } }, { ...n("LFO", s("Speed", 0.6, "1 bar"), s("Depth", 0.4, "40 %")), moves: { node: 3, setting: 0 } }], fills: [{ from: 78, beats: 2, rate: 1 }, { from: 88, beats: 1, rate: 2 }, { from: 95, beats: 1, rate: 3 }] }),
+    [n("Saw", s("Shape", 0.6, "60 %"), s("Width", 0.35, "35 %")), n("Filter", s("Cutoff", 0.34, "420 Hz", 0.5), s("Resonance", 0.45, "45 %")), n("Drive", s("Amount", 0.3, "+4 dB", 0.44)), n("Phaser", s("Centre", 0.5, "800 Hz"), s("Depth", 0.6, "60 %")), listensTo("kick", "bass", n("Compressor", s("Threshold", 0.4, "−16 dB"), s("Ratio", 0.5, "5.5:1")))],
+    { controls: [{ ...n("Envelope", s("Attack", 0.05, "5 ms"), s("Decay", 0.4, "325 ms")), moves: { node: 1, setting: 0 } }, { ...n("LFO", s("Rate", 0.6, "1 bar"), s("Depth", 0.4, "40 %")), moves: { node: 3, setting: 0 } }], fills: [{ from: 78, beats: 2, rate: 1 }, { from: 88, beats: 1, rate: 2 }, { from: 95, beats: 1, rate: 3 }] }),
   track("chords", "Chords", 4, [clip("Four chords", 16, chords), clip("Stabs", 16, tune(".75,8,.3 .75,11,.3 .75,15,.3 3.5,8,.3 3.5,11,.3 4.75,6,.3 4.75,10,.3 4.75,13,.3 8.75,3,.3 8.75,8,.3 8.75,11,.3 11.5,8,.3 12.75,5,.3 12.75,8,.3 12.75,13,.3")), clip("One pad", 16, pad)],
     [[2, 1, 16], [1, 17, 16], [2, 33, 8], [0, 41, 16], [2, 57, 8]], [n("Two oscillators", s("Detune", 0.2, "8 cents")), n("Filter", s("Cutoff", 0.5, "800 Hz")), n("Chorus", s("Mix", 0.4, "40 %")), listensTo("kick", "chords", n("Compressor", s("Ratio", 0.5, "5.5:1")))], { level: 0.6 }),
   track("lead", "Lead", 5, [clip("Bell line", 16, tune("0,20,.5 1.5,18,.5 3,15,1 6,18,.5 7.5,20,1.5 10,23,.5 11.5,20,.5 13,18,2")), clip("Reply", 16, tune("2,15,.5 2.5,18,.5 3,20,.5 10,15,.5 10.5,18,.5 11,23,1.5")), clip("Held", 16, tune("0,20,7.5 8,18,7.5"))],
-    [[0, 21, 12], [2, 33, 8], [1, 45, 12]], [n("FM pair", s("Bite", 0.35, "35 %")), n("Echo", s("Mix", 0.3, "30 %"))], { level: 0.5 }),
+    [[0, 21, 12], [2, 33, 8], [1, 45, 12]], [n("FM pair", s("FM amount", 0.35, "35 %")), n("Echo", s("Mix", 0.3, "30 %"))], { level: 0.5 }),
   track("dust", "Dust", 6, [clip("Rain on tin", 16, tune("0,10,7.8 8,12,7.8")), clip("Tape breath", 16, tune("0,5,3 6,7,3 12,5,3")), clip("Frozen", 16, tune("0,14,15.8"))],
     [[0, 1, 12], [2, 31, 12], [1, 55, 10]], [n("Grains", s("Position", 0.3, "30 %"), s("Size", 0.35, "250 ms")), n("Filter", s("Cutoff", 0.6, "1.5 kHz")), n("Room", s("Mix", 0.5, "50 %"))], { level: 0.45 }),
   track("voice", "Voice", 7, [clip("Chop", 16, tune("1,12,.5 1.75,12,.25 5,12,.5 5.5,14,.5 9,12,.5 9.75,12,.25 13,10,1.5")), clip("Whole phrase", 16, tune("0,12,6 8,12,6")), clip("Breath", 16, tune("3.5,12,.5 7.5,12,.5 11.5,12,.5 15.5,12,.5"))],
@@ -106,7 +106,7 @@ usual.forEach((t, i) => (usual[i] = { ...t, goes: goesTo(t.id, SENDS[t.id]) }));
 // Bass has a line in the song and one in a clip, and the others have none.
 usual.forEach((t, i) => (usual[i] = lines(t, t.id === "bass" ? {
   "Filter: Cutoff": { song: wobble(3), clips: new Map([["bass 0", [point(0, 0.2), point(4, 0.75), point(8, 0.3, "hold"), point(12, 0.8), point(20, 0.2)]]]) },
-  "Filter: Reso": { song: [point(0, 0.3), point(64, 0.3, "hold"), point(68, 0.8, "hold"), point(72, 0.4), point(128, 0.6)] },
+  "Filter: Resonance": { song: [point(0, 0.3), point(64, 0.3, "hold"), point(68, 0.8, "hold"), point(72, 0.4), point(128, 0.6)] },
 } : {})));
 
 const tempos = [{ id: "b1", at: 0, bpm: 122, glides: false }], signatures = [{ id: "g1", at: 0, top: 4, bottom: 4 }];
@@ -244,7 +244,7 @@ async function fades() {
 }
 
 /** Its line in What's happened, which has Change. */
-const keptLine = (bars: number, newest = state === "keep-newest-after"): Event => ({ id: "k1", who: you, text: `kept the last ${bars} bars as bars ${23 - bars}–22`, when: "", edit: true, keep: bars, ...(newest && { newest }) });
+const keptLine = (bars: number, newest = state === "keep-newest-after"): Event => ({ id: "k1", who: you, text: `captured the last ${bars} bars as bars ${23 - bars}–22`, when: "", edit: true, keep: bars, ...(newest && { newest }) });
 
 function make(): Song {
   const song = stated();
@@ -452,7 +452,7 @@ function notKept({ bars, from }: Keep) {
   if (!whole(bars)) return { refused: "Use whole bars, 1 or more.", field: "bars" as const };
   if (bars > 305) return { refused: "Only 305 of those bars are still remembered.", field: "bars" as const };
   if (from !== undefined && !whole(from)) return { refused: "Use whole bars, 1 or more.", field: "from" as const };
-  if (state === "keep-gone") return { refused: "None of those bars are remembered any more, so they can’t be kept again." };
+  if (state === "keep-gone") return { refused: "None of those bars are remembered any more, so they can’t be captured again." };
   if (state.startsWith("keep-moss") && from === undefined) return { refused: "Not changed. Moss has edited those bars since. You can keep them somewhere else." };
 }
 

@@ -133,7 +133,7 @@ pub fn refused(file: &str, name: Option<&str>, why: NotImported) -> Refusal {
             let name = name.map_or_else(|| name_from(&source), str::to_string);
             let gb = seconds((limit as f64 / 1e8).round() / 10.0);
             let wrong = format!(
-                "{name} needs {} MB, and there's room for {} MB more. Recordings can take {gb} GB on this Mac",
+                "{name} needs {} MB, and there's room for {} MB more. Samples can take {gb} GB on this Mac",
                 needs.div_ceil(MB),
                 room / MB
             );

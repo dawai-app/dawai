@@ -261,7 +261,7 @@ fn ready(
             false => "Ask the person to look at it",
         };
         return Err(Refusal::new(
-            format!("The recording \"{name}\" {is}, so it would be silent in the file"),
+            format!("The sample \"{name}\" {is}, so it would be silent in the file"),
             fix,
         )
         .into());

@@ -85,10 +85,10 @@ test("a file that there's no memory for stays out, and its row says what it need
   // With the bar's 28 px less, the browser scrolls to where a line stands half under its head, which axe can't read through.
   await page.setViewportSize({ width: 1440, height: 928 });
   // As dawai says it: crates/tools/src/edit/from_file.rs.
-  await pretend(page, (p) => { p.aboutFile = { is: "no", why: "memory", wrong: "Long rain needs 350 MB, and there's room for 120 MB more. Recordings can take 4 GB on this Mac", fix: "Use a shorter file" } as never; });
+  await pretend(page, (p) => { p.aboutFile = { is: "no", why: "memory", wrong: "Long rain needs 350 MB, and there's room for 120 MB more. Samples can take 4 GB on this Mac", fix: "Use a shorter file" } as never; });
   await drag(page, BASS, ["Long rain.wav"], true);
   await panel(page).getByRole("alert").waitFor();
-  assert.match(await panel(page).getByRole("alert").innerText(), /^Not imported\. It needs 350 MB, and there’s room for 120 MB more\. Recordings can take 4 GB on this Mac\. Use a shorter file\./);
+  assert.match(await panel(page).getByRole("alert").innerText(), /^Not imported\. It needs 350 MB, and there’s room for 120 MB more\. Samples can take 4 GB on this Mac\. Use a shorter file\./);
   assert.match(await rows(page).innerText(), /Long rain\.wav/);
   assert.deepEqual(await edits(page), []);
   await clean(page);
