@@ -2,6 +2,7 @@
 //! taken out first. Undoing it and bringing it back go by the same rule for what sounds. "When changes land" in plan/core.md has
 //! the rules.
 use crate::log::What;
+use crate::stage::Item;
 use crate::{Ask, Landed, Place, Refused, Stage, Told, Waiting};
 use song::{By, Id, Kind, Records, Who};
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,8 +15,10 @@ pub struct Opening {
     pub number: u64,
     /// What landed, in this order.
     pub landed: Vec<Landed>,
-    /// If it waits, such as for a recording.
+    /// If it waits: an agent's for its bar, and anybody's for a recording.
     pub waiting: Option<Waiting>,
+    /// The edits of whoever opened it that still waited, and are out now. They're told here, and everybody else in the news.
+    pub own: Vec<u64>,
 }
 
 /// Which version comes, and what's told of it.
@@ -47,6 +50,13 @@ impl Stage {
         if whose.is_empty() {
             return self.becomes(opens, ask);
         }
+        // The song is as in that version already, once all that waits has landed. An agent's opening would be heard no sooner.
+        if !ask.person {
+            let (by, mut song) = (ask.by.clone(), self.song.clone());
+            if song.becomes(opens.song, opens.title, by)?.is_none() {
+                return Ok(None);
+            }
+        }
         let mut tried = self.clone();
         let taken = tried.takes_out_edits(&whose, &ask.by.who, opens.kept_in, dawais)?;
         let became = tried.becomes(opens, ask)?;
@@ -63,6 +73,7 @@ impl Stage {
             number,
             landed: landed.chain(more).collect(),
             waiting,
+            own: taken.own,
         }))
     }
 
@@ -88,10 +99,11 @@ impl Stage {
             number,
             landed: asked.landed.into_iter().collect(),
             waiting: asked.waiting,
+            own: vec![],
         }))
     }
 
-    /// Takes out these edits, each with whose it is, and tells them. `who` opens the version.
+    /// Takes out these edits, each with whose it is, and tells the others. `who` opens the version.
     fn takes_out_edits(
         &mut self,
         whose: &BTreeMap<u64, Who>,
@@ -115,7 +127,12 @@ impl Stage {
         if all.undo.is_some() {
             self.notes(all.undo, None, What::Edit);
         }
+        let mut own = vec![];
         for number in self.those_that_counted(&all.cancelled.into_iter().collect()) {
+            if whose[&number] == *who {
+                own.push(number);
+                continue;
+            }
             let by = who.clone();
             let told = Told::VersionOpened { by, kept_in };
             self.tell(&whose[&number], number, told);
@@ -123,6 +140,7 @@ impl Stage {
         Ok(Taken {
             number: all.undo,
             landed,
+            own,
         })
     }
 
@@ -139,13 +157,16 @@ impl Stage {
         false
     }
 
-    /// What every track has sounding, if one of these is due. It's for [`begins_the_others`](Self::begins_the_others), if that
+    /// What every track has sounding, if one of these is due, or an agent's still waits and something of a person's is due: that
+    /// can bring it forward. It's for [`begins_the_others`](Self::begins_the_others), if that
     /// lands.
     pub(crate) fn holds_before_an_opening(&self, at: Place) -> Option<BTreeMap<Id, Held>> {
         if self.openings.is_empty() || !self.is_playing() {
             return None;
         }
-        let mut due = self.queue.iter().filter(|(_, item)| item.due);
+        let of_a_person = |item: &Item| item.due && item.person && item.cue.is_none();
+        let can_come = self.queue.values().any(of_a_person);
+        let mut due = { self.queue.iter() }.filter(|(_, item)| item.due || can_come);
         due.any(|(number, _)| self.is_an_opening(*number))
             .then(|| self.sounds_on_each(at))
     }
@@ -180,6 +201,8 @@ struct Taken {
     /// The change that undid it.
     number: Option<u64>,
     landed: Option<Landed>,
+    /// Those of whoever opens the version.
+    own: Vec<u64>,
 }
 
 /// The changes that opened a version, as far as anybody has said. In memory: the song's lines beside its history have them too.
