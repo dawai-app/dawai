@@ -34,6 +34,45 @@ pub trait Disk: Send {
     /// What the files and folders in a folder are called, but for the ones macOS puts beside others on some disks, such as
     /// `._song.jsonl` on exFAT. Nothing, if there's no such folder.
     fn names(&mut self, folder: &str) -> io::Result<Vec<String>>;
+    /// The song goes on somewhere else, and this one's folder is found by a [`Place`] of its own from here on.
+    fn stays_behind(&mut self, _its: Place) {}
+}
+
+/// So that the thread that saves can go on in another song's folder.
+impl Disk for Box<dyn Disk> {
+    fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
+        (**self).read(name)
+    }
+    fn size(&mut self, name: &str) -> io::Result<Option<u64>> {
+        (**self).size(name)
+    }
+    fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
+        (**self).write(name, all)
+    }
+    fn add(&mut self, name: &str, after: u64, more: &[u8]) -> io::Result<()> {
+        (**self).add(name, after, more)
+    }
+    fn sync(&mut self, name: &str) -> io::Result<()> {
+        (**self).sync(name)
+    }
+    fn rename(&mut self, from: &str, to: &str) -> io::Result<()> {
+        (**self).rename(from, to)
+    }
+    fn remove(&mut self, name: &str) -> io::Result<()> {
+        (**self).remove(name)
+    }
+    fn sync_names(&mut self, folder: &str) -> io::Result<()> {
+        (**self).sync_names(folder)
+    }
+    fn make_folder(&mut self, name: &str) -> io::Result<()> {
+        (**self).make_folder(name)
+    }
+    fn names(&mut self, folder: &str) -> io::Result<Vec<String>> {
+        (**self).names(folder)
+    }
+    fn stays_behind(&mut self, its: Place) {
+        (**self).stays_behind(its);
+    }
 }
 
 /// The folder a file is in.
@@ -65,19 +104,26 @@ pub(super) fn swap_in(disk: &mut impl Disk, name: &str, all: &[u8]) -> io::Resul
 /// If somebody moves or renames the folder, whoever reads or writes in it next finds that it isn't there. Only then the system is
 /// asked where it is, and what it says is believed only if it's the very folder whose lock this song holds. It's asked again each
 /// time, so a song that's taken out of the Bin is saved again by itself.
+///
+/// After a "Save as" the open song's folder is another one, and every clone goes along with it.
 #[derive(Clone)]
 pub struct Place(Arc<Where>);
 
 struct Where {
     /// **Nothing else is ever locked, and nobody is told anything, while this is:** the list of songs asks it while it's locked itself.
-    at: Mutex<PathBuf>,
+    at: Mutex<At>,
+    keeps_up: OnceLock<Box<dyn KeepsUp>>,
+    /// One at a time looks where it is, and everybody has heard before the next does.
+    looks: Mutex<()>,
+}
+
+#[derive(Clone)]
+struct At {
+    path: PathBuf,
     /// The disk's numbers for its `in-use`.
     its: Option<Which>,
     /// The file whose lock says that nobody else is saving here. Without it, nothing is ever written.
     in_use: Option<Weak<File>>,
-    keeps_up: OnceLock<Box<dyn KeepsUp>>,
-    /// One at a time looks where it is, and everybody has heard before the next does.
-    looks: Mutex<()>,
 }
 
 /// So often in a row something is done again because the folder was moved in the middle of it. Nobody does that faster.
@@ -95,6 +141,9 @@ pub trait KeepsUp: Send + Sync {
     fn has_moved(&self, from: &Path, to: &Path);
     /// Something is about to be written in the song's folder. That's several times for each save.
     fn writes(&self) {}
+    /// After a "Save as" the open song is in another folder, `now`, and `before` is the song it came from, which is closed next. Nothing is
+    /// written in the new one until this is done. It's on the thread that saves.
+    fn goes_on(&self, _before: &Place, _now: &Path) {}
 }
 
 fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -109,18 +158,39 @@ impl std::fmt::Debug for Place {
 
 impl Place {
     fn new(path: PathBuf, in_use: Option<&Arc<File>>) -> Place {
-        Place(Arc::new(Where {
-            at: Mutex::new(path),
+        Place::of(At {
+            path,
             its: in_use.and_then(|file| file.metadata().ok().map(|its| which(&its))),
             in_use: in_use.map(Arc::downgrade),
+        })
+    }
+
+    fn of(at: At) -> Place {
+        Place(Arc::new(Where {
+            at: Mutex::new(at),
             keeps_up: OnceLock::new(),
             looks: Mutex::default(),
         }))
     }
 
+    /// The open song goes on in this folder, whose `in-use` this is: everybody who asks here from now on is told that one. First
+    /// `stays` gets a place of its own for the song that was here. Then whoever keeps up hears of it.
+    pub(super) fn goes_on_in(&self, path: &Path, in_use: &Arc<File>, stays: impl FnOnce(Place)) {
+        // Nobody looks meanwhile where the song before is.
+        let _one_at_a_time = lock(&self.0.looks);
+        let now = Place::new(path.into(), Some(in_use));
+        let now = lock(&now.0.at).clone();
+        let before = Place::of(lock(&self.0.at).clone());
+        stays(before.clone());
+        *lock(&self.0.at) = now;
+        if let Some(keeps_up) = self.0.keeps_up.get() {
+            keeps_up.goes_on(&before, path);
+        }
+    }
+
     /// The song's own folder, as far as it's known. Once the song is closed it's where that was last.
     pub fn at(&self) -> PathBuf {
-        lock(&self.0.at).clone()
+        lock(&self.0.at).path.clone()
     }
 
     /// From here on the song goes on where its folder is, and this hears of it. Without one it isn't saved while that's somewhere
@@ -131,7 +201,8 @@ impl Place {
 
     /// Whether the song's folder is still where it was last, and not another song's. Also once it's closed. It asks the disk.
     pub fn is_here(&self) -> bool {
-        self.0.its.is_some_and(|its| is_it(&self.at(), its))
+        let At { path, its, .. } = lock(&self.0.at).clone();
+        its.is_some_and(|its| is_it(&path, its))
     }
 
     /// Files are opened by their path, and the folder there can have become another one since. That one isn't locked by
@@ -143,7 +214,10 @@ impl Place {
     /// Gives where the folder is, also if somebody has moved it, and an error if it's nowhere or the song is closed. It asks the disk,
     /// and can tell others of a move, so never on the song's thread, nor with anything locked.
     pub fn finds(&self) -> io::Result<PathBuf> {
-        let Some(in_use) = &self.0.in_use else {
+        let At {
+            path: at, in_use, ..
+        } = lock(&self.0.at).clone();
+        let Some(in_use) = in_use else {
             return Err(io::Error::new(
                 ErrorKind::PermissionDenied,
                 "dawai isn't allowed to write in the song's folder",
@@ -153,7 +227,6 @@ impl Place {
             return Err(io::Error::other("the song is closed"));
         };
         let its = which(&in_use.metadata()?);
-        let at = self.at();
         if is_it(&at, its) {
             return Ok(at);
         }
@@ -170,7 +243,7 @@ impl Place {
     }
 
     fn is_now(&self, path: PathBuf) {
-        *lock(&self.0.at) = path;
+        lock(&self.0.at).path = path;
     }
 
     /// The folder isn't where it was. Gives where it is, once everybody knows, or nothing if it's nowhere to save a song in.
@@ -178,7 +251,15 @@ impl Place {
         let keeps_up = self.0.keeps_up.get()?;
         let _one_at_a_time = lock(&self.0.looks);
         for _ in 0..MOVES {
-            let from = self.at();
+            let At {
+                path: from,
+                its: now,
+                ..
+            } = lock(&self.0.at).clone();
+            // The song has gone on in another folder since.
+            if now != Some(its) {
+                return Some(from);
+            }
             // Another thread has just found it, or it's back. And telling everybody can take a while, so it's looked at after that.
             if is_it(&from, its) {
                 return Some(from);
@@ -221,7 +302,7 @@ pub fn is_in_a_bin(folder: &Path) -> bool {
 #[derive(Debug)]
 pub(super) struct Folder {
     place: Place,
-    /// Its lock, for the one that keeps it. Once that goes, the song is closed.
+    /// The file whose lock says that nobody else is saving here, for the one that keeps it. Once that goes, the song is closed.
     keeps: Option<Arc<File>>,
     /// What was written last, still open: syncing it then also reports what went wrong while writing.
     written: Option<(String, File)>,
@@ -248,6 +329,15 @@ impl Folder {
 
     pub fn place(&self) -> &Place {
         &self.place
+    }
+
+    /// The song in this folder is the open one from here on, and is found by `place` as that one was. `stays`: see
+    /// [`Place::goes_on_in`]. Nothing, if nobody has it locked.
+    pub fn goes_on_as(&mut self, place: &Place, stays: impl FnOnce(Place)) {
+        if let Some(in_use) = &self.keeps {
+            place.goes_on_in(&self.place.at(), in_use, stays);
+            self.place = place.clone();
+        }
     }
 
     /// Where to read this file. It asks the disk. If the folder is gone, it's where that was.
@@ -478,5 +568,9 @@ impl Disk for Folder {
         // One that isn't text isn't ours.
         let names = names?.into_iter().filter_map(Result::ok);
         Ok(names.filter(|name| !name.starts_with("._")).collect())
+    }
+
+    fn stays_behind(&mut self, its: Place) {
+        self.place = its;
     }
 }

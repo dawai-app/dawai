@@ -354,7 +354,88 @@ pub(super) fn remove_half(disk: &mut impl Disk) {
     }
 }
 
+/// Copies what's in one into another song, as it is, also if it's damaged or a newer dawai's. Gives its song's file, or nothing if it
+/// can't be read. Any error is from writing.
+pub(super) fn copy(
+    from: &mut impl Disk,
+    to: &mut impl Disk,
+    number: u64,
+) -> io::Result<Option<Vec<u8>>> {
+    let folder = format!("{VERSIONS}/{number}");
+    let Ok(names) = from.names(&folder) else {
+        return Ok(None);
+    };
+    let mut files = vec![];
+    for name in names {
+        // What's called that is only half written.
+        if name.ends_with(".new") {
+            continue;
+        }
+        match from.read(&format!("{folder}/{name}")) {
+            Ok(Some(all)) => files.push((name, all)),
+            Ok(None) => {}
+            Err(_) if name != SONG && name != ABOUT => {}
+            Err(_) => return Ok(None),
+        }
+    }
+    if files.is_empty() {
+        return Ok(None);
+    }
+    to.make_folder(VERSIONS)?;
+    to.sync_names("")?;
+    to.make_folder(&folder)?;
+    for (name, all) in &files {
+        let name = format!("{folder}/{name}");
+        to.write(&name, all)?;
+        to.sync(&name)?;
+    }
+    to.sync_names(&folder)?;
+    to.sync_names(VERSIONS)?;
+    let song = files.into_iter().find(|(name, _)| name == SONG);
+    Ok(Some(song.map(|(_, all)| all).unwrap_or_default()))
+}
+
+/// The numbers of those that this song has.
+pub(super) fn all_numbers(disk: &mut impl Disk) -> io::Result<Vec<u64>> {
+    Ok(numbers(&disk.names(VERSIONS)?).collect())
+}
+
+impl Version {
+    /// What a person knows it by.
+    pub fn called(&self) -> String {
+        let name = self.about.as_ref().and_then(|about| about.name.clone());
+        name.unwrap_or_else(|| format!("Version {}", self.number))
+    }
+}
+
 impl Kept {
+    /// Has every version of the song that this one was copied from, also those that were made or renamed since. Gives the names of the
+    /// ones that can't be read there.
+    pub fn takes_over(
+        &mut self,
+        disk: &mut impl Disk,
+        others: &Kept,
+        from: &mut impl Disk,
+    ) -> io::Result<Vec<String>> {
+        let mut left_out = vec![];
+        for (number, version) in &others.all {
+            let has = self.all.get(number);
+            // Whether it's damaged can have been found out since.
+            if has.is_some_and(|has| has.about == version.about) {
+                continue;
+            }
+            match copy(from, disk, *number)? {
+                Some(_) => {
+                    self.all.insert(*number, look_at(disk, *number)?);
+                }
+                None if has.is_none() => left_out.push(version.called()),
+                // It's there by the name it had.
+                None => {}
+            }
+        }
+        Ok(left_out)
+    }
+
     /// Looks for them, if that hasn't been done. `records` is the song with every change up to `last`.
     pub fn find(&mut self, disk: &mut impl Disk, records: &Records, last: u64) -> io::Result<()> {
         if self.found {

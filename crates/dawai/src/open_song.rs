@@ -10,9 +10,10 @@ use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::keys::Keys;
 use crate::measuring::Measurements;
 use crate::memory::{Full, Memory, Still};
+use crate::owner::Back;
 use crate::racks::{Comes, RackToSave, Racks};
 use crate::recordings::{self, Arrived, Reader};
-use crate::shelf::Shelf;
+use crate::shelf::{SavingAs, Shelf};
 use crate::{Exports, MOST, Render, Renders, What, You};
 use engine::{CableId, NodeId, Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
@@ -45,6 +46,7 @@ mod measures;
 mod presence;
 mod recording;
 mod runs;
+mod save_as;
 mod swings;
 mod tempo;
 #[cfg(test)]
@@ -54,6 +56,7 @@ pub(crate) mod tries;
 mod versions;
 
 pub(crate) use compares::ToCompare;
+pub(crate) use save_as::{SavedAs, saves_as};
 pub(crate) use versions::{ToVersion, gets_ready, opens, row_of_a_version};
 
 /// Samples a second, for the song's clock and for renders. A sound device can have another number.
@@ -243,6 +246,10 @@ pub struct OpenSong {
     notes: Vec<Note>,
     /// It was opened in place of another, and then dawai couldn't write down that it's the last one that was open.
     not_remembered: Arc<AtomicBool>,
+    /// The "Save as" that's going on, until nothing more comes of it.
+    saving_as: Weak<SavingAs>,
+    /// The way to this song's own thread, for work on another one that takes turns here.
+    back: Back,
     /// Where agents connect and what makes a new key, or why they can't.
     agents: Result<(link::Address, Arc<Keys>), String>,
     /// How many songs were opened in place of another since dawai started.
@@ -585,6 +592,8 @@ impl OpenSong {
             closed: None,
             notes: vec![],
             not_remembered: Arc::default(),
+            saving_as: Weak::new(),
+            back: Back::to_nobody(),
             run: 0,
             shelf: None,
             opened_by: None,
@@ -1763,6 +1772,7 @@ impl OpenSong {
     /// [`saving`](Self::saving) goes on saying how this went.
     pub fn close(&mut self) -> Result<(), String> {
         self.all_let_go();
+        self.stops_saving_as();
         // It stops in the middle of a file.
         (self.reader, self.arrived) = (None, vec![]);
         let Some(mut saver) = self.saver.take() else {
@@ -1774,7 +1784,9 @@ impl OpenSong {
         let went = saver.close(self.stage.song());
         // Or dawai could stop before it's written down that this is the song that was open last. That's on another thread.
         let until = Instant::now() + CLOSES;
-        while self.closing.strong_count() > 0 && Instant::now() < until {
+        // And what there is of a new song that isn't whole yet goes.
+        let waits = |song: &OpenSong| song.closing.strong_count() + song.saving_as.strong_count();
+        while waits(self) > 0 && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(2));
         }
         if went.is_ok()
@@ -3381,6 +3393,10 @@ impl link::Dawai for OpenSong {
 
     fn song_in(&self) -> Option<String> {
         self.lies_in()
+    }
+
+    fn song_number(&self) -> Option<u64> {
+        self.number()
     }
 
     fn exports(&self) -> Vec<link::Export> {

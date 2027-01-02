@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- A song with another song inside its folder is not put in the Bin, and its row says why. ([#2351](https://github.com/dawai-app/dawai/pull/2351))
+- A song that was open a moment ago can be renamed or put in the Bin straight away, instead of being refused. ([#2348](https://github.com/dawai-app/dawai/pull/2348))
+- For building dawai: the time limits of the checks on GitHub come down to 330 s for the rest and 300 s for the Rust tests, from 420 s each. ([#2346](https://github.com/dawai-app/dawai/pull/2346))
 - A person's Play and a launched clip wait a few seconds for a sound device that is still being opened, instead of being refused. ([#2345](https://github.com/dawai-app/dawai/pull/2345))
 - A closed song in Files can be shown in Finder or moved to the Mac's Bin, and the open song can be shown in Finder. ([#2324](https://github.com/dawai-app/dawai/pull/2324))
 - The reply to an agent's Play gives the place the song has reached by what is heard, not by what is ahead. ([#2344](https://github.com/dawai-app/dawai/pull/2344))

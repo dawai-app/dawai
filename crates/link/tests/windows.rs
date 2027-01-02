@@ -1,6 +1,6 @@
 //! Real connections to a small dawai: what's said, to whom, and in what order.
 use common::{Desk, SECRET, Window, agent};
-use link::{CutInto, OfRacks, OfSongs, RackSaved, RacksNow, SongsWent, WantsExport};
+use link::{CutInto, InFolder, OfRacks, OfSongs, RackSaved, RacksNow, SongsWent, WantsExport};
 use nodes as _;
 use serde_json::{Value, json};
 use song::saving::{Beside, BesideLine, Did, Sound, Trouble};
@@ -938,6 +938,61 @@ fn a_window_that_comes_back_hears_whether_it_was_saved() {
             answers.push(window.hears("answer"));
         }
         assert_eq!(answers[0]["ask"], saved);
+    }
+}
+
+/// It takes longer than any disk is waited for, the window does a lot meanwhile, and its connection drops. What it asked for before and
+/// after is answered like always.
+#[test]
+fn a_window_that_comes_back_hears_what_became_of_its_save_as() {
+    for done_while_away in [true, false] {
+        let desk = Desk::waiting(Song::new(common::song_tests::nodes()), Duration::ZERO);
+        let mut window = desk.window();
+        let (hello, whole) = window.greet(SECRET, None);
+        assert_eq!(whole["song_number"], Value::Null);
+        let save_as = window.asks(json!({"is": "save_as", "name": "Dusk", "at": {"save_in": 2}}));
+        // Only one at a time.
+        let again = window.asks(json!({"is": "save_as", "name": "Dawn"}));
+        let no = window.until(again).pop().unwrap();
+        assert_eq!(no["is"], "refused");
+        let mut asked = desk.songs();
+        let asked = asked.pop().filter(|_| asked.is_empty()).unwrap();
+        let at = Some(InFolder::SaveIn(2));
+        let name = "Dusk".to_string();
+        assert_eq!(asked.wants, OfSongs::SaveAs { name, at });
+        desk.is_at(&asked, 0.4);
+        assert_eq!(window.hears("saving_as")["done"], 0.4);
+        let mut last = 0;
+        for n in 0..120 {
+            last = window.asks(adds(n));
+            let said = window.until(last);
+            assert!(said.iter().all(|one| one["ask"] != save_as), "{said:?}");
+        }
+        drop(window);
+        let went = SongsWent::SavedAs {
+            song: 2,
+            left_out: vec!["rain.wav".into()],
+        };
+        let mut came = Some((asked, went));
+        if done_while_away {
+            let (asked, went) = came.take().unwrap();
+            desk.answers(asked, went);
+        }
+        let mut window = desk.window();
+        let back = json!({"run": hello["run"], "window": hello["window"], "answered": last});
+        let (hello, whole) = window.greet(SECRET, Some(back));
+        assert_eq!(hello["back"]["until"], last);
+        let mut answers = whole["answers"].as_array().unwrap().clone();
+        answers.retain(|one| one["ask"] == save_as);
+        assert_eq!(answers.len(), usize::from(done_while_away));
+        if let Some((asked, went)) = came {
+            desk.answers(asked, went);
+            answers.push(window.hears("answer"));
+        }
+        assert_eq!(
+            answers,
+            [json!({"is": "answer", "ask": save_as, "song": 2, "left_out": ["rain.wav"]})]
+        );
     }
 }
 

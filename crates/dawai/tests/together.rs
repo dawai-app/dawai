@@ -53,6 +53,8 @@ mod renames;
 mod restart;
 #[path = "together/rewrites.rs"]
 mod rewrites;
+#[path = "together/save_as.rs"]
+mod save_as;
 #[path = "together/songs.rs"]
 mod songs;
 #[path = "together/still_heard.rs"]

@@ -56,6 +56,13 @@ pub trait Songs: Send {
     fn makes(&self, name: &str) -> Result<Other, No>;
     /// A copy of the one that's open. Asks `goes_on` now and then, and leaves nothing behind if that says no.
     fn copies(&self, name: &str, goes_on: &dyn Fn() -> bool) -> Result<Other, No>;
+    /// "Save as": the open one goes on under this name with everything it has, and nobody is sent away. Asks `goes_on` now and then, and
+    /// if that says no the song stays where it was. Gives what couldn't be brought along, by name.
+    fn saves_as(&self, _name: &str, _goes_on: &dyn Fn() -> bool) -> Result<Vec<String>, No> {
+        Err(cant(
+            "this dawai can't save a song under another name".to_string(),
+        ))
+    }
     /// Gives a closed song this name. Gives what it's called in the list then.
     fn renames(&self, _one: &Listed, _to: &str) -> Result<String, No> {
         Err(cant("this dawai can't rename other songs".to_string()))
@@ -279,6 +286,42 @@ pub fn open_this<A: Asks>(
     looks()?;
     until_saved(asks)?;
     puts_in_place(asks, which, name, before.into(), gets()?)
+}
+
+/// The song that's open goes on under another name.
+#[derive(Debug)]
+pub(crate) struct WentAs {
+    /// What it's called in the list now.
+    pub now: String,
+    /// What it was called, as the one that stayed behind still is.
+    pub before: String,
+    /// What couldn't be brought along, by name.
+    pub left_out: Vec<String>,
+}
+
+/// "Save as", which works in every state that the song can be in. `may`: whether whoever asks may do that now.
+pub(crate) fn save_as<A: Asks>(
+    asks: &A,
+    name: &str,
+    may: fn(&Call) -> Result<(), Refusal>,
+) -> Result<WentAs, No> {
+    let gives: Gives = A::songs;
+    let songs = asks.turn(move |call| {
+        may(call)?;
+        gives(call, false).map_err(cant)
+    })??;
+    songs.may_be_called(name)?;
+    let all = songs.all().map_err(cant)?;
+    let before = all.iter().find(|one| one.is_open);
+    let before = before.map_or(String::new(), |one| one.name.clone());
+    let now = songs.may_make(name, &all)?;
+    has_time(asks)?;
+    let left_out = songs.saves_as(name, &|| has_time(asks).is_ok())?;
+    Ok(WentAs {
+        now,
+        before,
+        left_out,
+    })
 }
 
 /// The last turn, once the other song is ready.

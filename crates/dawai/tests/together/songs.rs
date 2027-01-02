@@ -77,17 +77,24 @@ fn an_agent_goes_to_another_song_and_back() {
 }
 
 #[test]
-fn a_copy_is_open_and_the_original_stays_as_it_is() {
+fn a_copy_has_everything_and_the_original_stays_as_it_is() {
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
     fern.does("edit", adds("Lead"));
+    // The music goes on, so this does too.
+    fern.does("cue", json!({"do": [{"play": true}]}));
     let said = fern.does("project", json!({"do": "copy", "name": "Try"}));
-    assert!(said.contains("is a copy of \"First song\""), "{said}");
-    assert!(has(&reads(&dawai, &place, &fern), "Lead"));
-    fern.does("look", json!({}));
-    fern.refused("undo", json!({}));
+    let says = "\"Try\" is open now, with everything that \"First song\" has";
+    assert!(said.starts_with(says), "{said}");
+    assert!(has(&song(&dawai, &place), "Lead"));
+    // It knows the song, and can take back what it did before.
     fern.does("edit", adds("Only here"));
+    fern.does("undo", json!({}));
+    fern.does("undo", json!({}));
+    fern.does("cue", json!({"do": [{"stop": true}]}));
+    let here = reads(&dawai, &place, &fern);
+    assert!(!has(&here, "Lead") && !has(&here, "Only here"));
     fern.does("project", opens("First song"));
     let first = song(&dawai, &place);
     assert!(has(&first, "Lead") && !has(&first, "Only here"));
@@ -102,10 +109,9 @@ fn whoever_makes_a_song_can_edit_it_at_once_and_nobody_else_can() {
     let project = |act: &str, name: &str| json!({"do": act, "name": name, "anyway": true});
     let not_looked = "dawai doesn't know what you've seen of this song. ";
 
-    // A copy can have what its maker never saw.
+    // It looked when it joined, and a copy is the same song.
     fern.does("project", project("copy", "Try"));
-    let said = fern.refused("edit", adds("Lost"));
-    assert!(said.starts_with(not_looked), "{said}");
+    fern.does("edit", adds("Found"));
 
     // Nothing is looked at between these.
     fern.does("project", project("new", "Rain"));
@@ -137,8 +143,12 @@ fn whoever_makes_a_song_can_edit_it_at_once_and_nobody_else_can() {
     let is_told = said.starts_with("Someone else changed this") && said.contains(" the person: ");
     assert!(is_told, "{said}");
 
-    // One it made as a copy and never looked at is no better for having been opened.
+    // One it never looked at is no better for having been opened by it, but it still knows its copy.
+    moss.does("project", project("new", "Hail"));
+    fern.refused("edit", adds("Lost"));
     fern.does("project", project("open", "Try"));
+    fern.does("edit", adds("Known"));
+    fern.does("project", project("open", "Hail"));
     let said = fern.refused("edit", adds("Lost"));
     assert!(said.starts_with(not_looked), "{said}");
     assert!(!has(&song(&dawai, &place), "Lost"));

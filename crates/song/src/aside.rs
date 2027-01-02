@@ -89,6 +89,18 @@ impl Counts {
         (!known.wanted.is_within(known.on_disk)).then_some(known.wanted)
     }
 
+    /// So many are to be set aside, at least.
+    pub fn wants(&self, numbers: Numbers) {
+        let mut known = self.known();
+        known.wanted = known.wanted.max(numbers);
+    }
+
+    /// As far as any can have been given out, or soon be, without asking.
+    pub fn furthest(&self) -> Numbers {
+        let known = self.known();
+        known.wanted.max(known.on_disk)
+    }
+
     pub fn are_on_disk(&self, numbers: Numbers) {
         let mut known = self.known();
         (known.on_disk, known.without) = (numbers, false);

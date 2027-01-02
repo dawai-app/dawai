@@ -9,6 +9,7 @@
 //! - [`Samples`] has its recordings, which come in and are looked up on other threads than the song's.
 //! - [`Sound`] is one that comes with dawai, in a file of its own.
 //! - [`Agreed`] is what its folder was called when that was the song's own name, and [`move_folder`] renames a folder.
+//! - [`Half`] is a new song that the open one goes on in, by [`Saver::goes_on_in`]: "Save as".
 //! - [`Place`] is where an open song's folder is, and [`KeepsUp`] hears when somebody moves that.
 //! - [`Versions`] are the whole song as it was at some moments. [`Saver::make_version`] makes one.
 //! - `text` is what one line looks like, and `disk` is the few things asked of a disk.
@@ -50,6 +51,7 @@ pub mod inside;
 mod rack;
 mod read;
 mod samples;
+mod save_as;
 mod sound;
 pub mod text;
 mod versions;
@@ -64,11 +66,13 @@ pub use beside::{Beside, BesideLine, Did};
 pub use disk::{Disk, KeepsUp, Place, is_being_moved, is_in_a_bin};
 pub use rack::SavedRack;
 pub use samples::{Ending, Found, Glance, Samples, is_a_recording};
+pub use save_as::{CantSaveAs, Closes, Half, Helps, Holds, NotGone, WentOn};
 pub use sound::{Sound, SoundSort};
 pub use versions::{
     About, CantUse, CantVersion, MadeVersion, NewVersion, OnVersion, ReadVersion, Version,
     Versions, version_name,
 };
+pub use write::Whole;
 use write::Writer;
 
 const SONG: &str = "song.jsonl";
@@ -310,7 +314,8 @@ fn make_with(
     let place = writer.disk.place().clone();
     let samples = Samples::new(writer.disk.another());
     let agreed = Agreed::read(writer.disk.another());
-    let saver = Saver::start(writer, Ok(on_disk), &mut song).map_err(couldnt)?;
+    let its = Some(place.clone());
+    let saver = Saver::start(writer, its, Ok(on_disk), &mut song).map_err(couldnt)?;
     // It's there now, so this is no reason to say that it isn't.
     let synced = new_in.into_iter().chain([parent]).try_for_each(sync_names);
     notes.extend(synced.err().map(|e| {
@@ -438,7 +443,8 @@ fn open_on<D: Disk + 'static>(
     let mut begun = begin(disk(there), nodes, renamed).map_err(|why| why.told(whole))?;
     let people = begun.writer.people().clone();
     let beside = begun.writer.beside().clone();
-    let saver = Saver::start(begun.writer, begun.on_disk, &mut begun.song);
+    let its = Some(place.clone());
+    let saver = Saver::start(begun.writer, its, begun.on_disk, &mut begun.song);
     let saver = saver.map_err(|e| couldnt(Because::CantSave, &e.to_string()))?;
     begun.notes.extend(note);
     Ok(Opened {
@@ -582,6 +588,21 @@ enum Wants {
     /// It's nothing of the versions, but it has to come after the same changes, and nobody waits for it.
     Agree(String),
     Read(u64, Sender<Result<ReadVersion, CantVersion>>),
+    GoOn(Box<GoOn>, Sender<Result<WentOn, NotGone>>),
+}
+
+/// The song is to go on in this folder.
+struct GoOn {
+    half: Half,
+    /// The changes that it hasn't got.
+    more: Vec<Arc<Change>>,
+    given: Numbers,
+}
+
+impl std::fmt::Debug for GoOn {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "GoOn({} more)", self.more.len())
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -593,6 +614,7 @@ struct Closing {
 impl Saver {
     fn start(
         writer: Writer<impl Disk + 'static>,
+        place: Option<Place>,
         on_disk: io::Result<Numbers>,
         song: &mut Song,
     ) -> io::Result<Saver> {
@@ -618,8 +640,10 @@ impl Saver {
             shared.failed(e);
         }
         let its = shared.clone();
+        // It can go on in another folder.
+        let writer = writer.on(|disk| Box::new(disk) as Box<dyn Disk>);
         let thread = thread::Builder::new().name("saving".into());
-        let thread = thread.spawn(move || keep_saving(writer, &its))?;
+        let thread = thread.spawn(move || keep_saving(writer, place, &its))?;
         let asks = shared.clone();
         let ask = move || {
             asks.work().numbers = true;
@@ -712,6 +736,23 @@ impl Saver {
     /// can't be written, the next opening does it.
     pub fn agrees(&mut self, name: &str) {
         self.wants(Wants::Agree(name.into()));
+    }
+
+    /// From the song as it is now on, it's saved in this new folder, and everybody who has its [`Place`] finds it there. The old one stays
+    /// as it is now. Hand over the people and the lines beside the history first. It never waits: the thread that saves does it, and says
+    /// here how it went. If that thread is gone, this hears that nothing comes.
+    ///
+    /// Keep what [`Half::holds`] gives until then. `half` has to be of this song.
+    pub fn goes_on_in(&mut self, song: &Song, half: Half) -> Receiver<Result<WentOn, NotGone>> {
+        self.save(song);
+        let (tell, told) = channel();
+        let given = song.given();
+        // While it's done nobody can set more aside, and they'd be waited for.
+        self.shared.counts.wants(given.plus(LOT));
+        let more = song.shared_since(half.last()).cloned().collect();
+        let goes = Box::new(GoOn { half, more, given });
+        self.wants(Wants::GoOn(goes, tell));
+        told
     }
 
     fn wants(&mut self, wants: Wants) {
@@ -885,7 +926,7 @@ fn in_words(e: &io::Error) -> (String, &'static str) {
 }
 
 /// What the thread does until the song is closed.
-fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
+fn keep_saving(mut writer: Writer<Box<dyn Disk>>, place: Option<Place>, shared: &Shared) {
     let mut changes: Vec<Arc<Change>> = vec![];
     // When the oldest change that isn't in the song's own file was done.
     let mut behind = writer.song_is_behind().then(Instant::now);
@@ -938,7 +979,7 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             }
             None => vec![],
         };
-        let numbers = match shared.counts.to_set_aside() {
+        let mut numbers = match shared.counts.to_set_aside() {
             Some(numbers) => {
                 let done = writer.set_aside(numbers);
                 done.map(|()| shared.counts.are_on_disk(numbers))
@@ -950,15 +991,35 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             false => Ok(()),
         };
         // Changes are tried even if one of these failed: they matter more.
-        let added = writer.add(&changes).map(|()| changes.clear());
+        let mut added = writer.add(&changes).map(|()| changes.clear());
         writer.follow_versions();
+        // What couldn't be saved of what came before.
+        let unsaved = changes.len();
         changes.append(&mut later);
         stuck = added.is_err();
-        let beside = match stuck {
+        let mut beside = match stuck {
             true => Ok(()),
             false => writer.write_beside(),
         };
-        let told = asked.map(|asked| does(asked.wants, &mut writer, added.as_ref().err()));
+        let told = match asked.map(|asked| asked.wants) {
+            Some(Wants::GoOn(goes, tell)) => {
+                let set_aside = shared.counts.furthest();
+                let went = goes_on(*goes, &mut writer, &place, &changes[..unsaved], set_aside);
+                if went.is_ok() {
+                    // It's all in the new folder, whatever was wrong with the old one.
+                    shared.counts.are_on_disk(set_aside);
+                    (numbers, people, added) = (Ok(()), Ok(()), Ok(()));
+                    (beside, song) = (Ok(()), Ok(()));
+                    (stuck, behind) = (false, None);
+                    // Before whoever waits for it is told, or they'd take the old trouble for the new folder's.
+                    let mut work = shared.work();
+                    (work.stuck, work.why, work.state.trouble) = (false, None, None);
+                }
+                Some(Box::new(move || drop(tell.send(went))) as Box<dyn FnOnce()>)
+            }
+            Some(wants) => Some(does(wants, &mut writer, added.as_ref().err())),
+            None => None,
+        };
         beside_again = beside.is_err().then(|| Instant::now() + AGAIN);
         if writer.song_is_behind() || writer.people_are_behind() {
             let since = *behind.get_or_insert_with(Instant::now);
@@ -1023,6 +1084,27 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
     }
 }
 
+/// The song goes on in another folder, and `writer` is that one's from then on. If that fails it's the same as before. `unsaved`: what
+/// couldn't be saved in the old one. `numbers`: how far they may be given out.
+fn goes_on(
+    goes: GoOn,
+    writer: &mut Writer<Box<dyn Disk>>,
+    place: &Option<Place>,
+    unsaved: &[Arc<Change>],
+    numbers: Numbers,
+) -> Result<WentOn, NotGone> {
+    let GoOn {
+        mut half,
+        more,
+        given,
+    } = goes;
+    let went = match place {
+        Some(place) => half.goes(writer, place, (&more, unsaved), (given, numbers)),
+        None => Err(CantSaveAs::Couldnt("the song has no folder".into())),
+    };
+    went.map_err(|why| half.stays(why))
+}
+
 /// Does what's wanted of the versions. `stuck`: why the song's changes can't be saved, if they can't. What it gives tells whoever
 /// waits.
 fn does(
@@ -1053,6 +1135,8 @@ fn does(
             let went = writer.read_version(number);
             Box::new(move || drop(tell.send(went)))
         }
+        // Whoever calls this does that one.
+        Wants::GoOn(..) => Box::new(|| ()),
     }
 }
 
@@ -1115,7 +1199,7 @@ mod tests {
         let mut song = Song::new(Arc::new(Nodes::new(vec![])));
         let numbers = song.given().plus(LOT);
         let writer = Writer::make(disk, song.records().clone(), 0, numbers).unwrap();
-        let saver = Saver::start(writer, Ok(numbers), &mut song).unwrap();
+        let saver = Saver::start(writer, None, Ok(numbers), &mut song).unwrap();
         (song, saver)
     }
 
@@ -1164,7 +1248,8 @@ mod tests {
             beside_unread: None,
         };
         let on_disk = Err(io::Error::other("the disk said no"));
-        let saver = Saver::start(Writer::new(disk, start), on_disk, &mut song).unwrap();
+        let writer = Writer::new(disk, start);
+        let saver = Saver::start(writer, None, on_disk, &mut song).unwrap();
         (song, saver)
     }
 

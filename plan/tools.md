@@ -432,7 +432,7 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 | `do` | Also takes | |
 |---|---|---|
 | `list` | | Songs, which one is open, folders with songs that may be missing, exports still going, and the last ones that ended. An export that the person put in another folder is only said to be in a folder they chose |
-| `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the song plays |
+| `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true. `open` and `new` also while the song plays. `copy` is ["Save as"](song-format.md#save-as): everything comes along, everyone goes on in the new song, and nothing stops |
 | `rename` | `name`, `to` | Another name for any song that's closed, where it is. Also while the song plays and with others here: nobody hears it. The open one is renamed with an edit of `song.name`, so this refuses it and says so |
 | `version` | `name` | Keeps the song as it is now, as a [version](song-format.md#versions), with what still waits to land. Without `name` it goes by its number. If nothing has changed since the one the song is on, none is made, and the reply says which has it. It works while the song plays and with others here, and needs nobody's yes: it changes nothing anyone hears. An agent can't open one: that changes everybody's work at once, so it's the person's. `look` has a line with the ten newest and the one the song is on |
 | `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, any silent bars, and which settings sounded different from the file when it was asked for, because their automation was off or a hand, a ramp or a player had moved them. It also names the running players, because the file only has what they gave where that was kept |
@@ -444,7 +444,7 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 - **While the song plays, `anyway` doesn't help,** whoever started it: the music would stop on whoever is listening. The refusal says to ask the person first, and then to stop it with `cue`. A person in the window always may.
 - **The person can do the same in the window,** by the same rules, but for the two that keep an agent from it: they may always.
 - **The song before is saved first.** If it can't be, it stays open, and the reply says why.
-- **If the song changes while it's being copied,** the copy isn't opened. The reply says that it's there and what it's called. Otherwise somebody's last change would seem to vanish.
+- **`copy` waits no longer than any other call.** If the recordings take longer, such as gigabytes on a slow disk, it's refused, nothing is left of the copy, and the song stays where it was. In the window it can take as long as it takes.
 - **`save rack` puts a copy of a rack in the browser,** for every song, by the same code as "Save to browser" in the window ([song-format.md](song-format.md#a-saved-rack)). It isn't an edit: the song doesn't change, and `undo` doesn't take it back. So an agent does it only if the person asked for it or agreed. A name that's taken gets a number, and the reply says which name it got and what stayed behind.
 - **The rack is saved first, then its line in History.** Without a rack there's no line. If another song was opened meanwhile, the rack stays without a line, and the reply says so. If only the line can't be written, it shows all the same and is tried again, and the person sees that the disk has trouble. A person's own save gets no line.
 - **Which songs there are.** `list` has those in the songs folder and in the open song's folder, which dawai looks in itself, those in the folders under "Folders" in the browser that a person had read, and every song that has been open since dawai started, wherever it is, so there's always a way back. Nothing is read for an agent. A folder that isn't read yet, or whose disk doesn't answer, is named with what the person can do. However long the list gets, the open song and the last ten are in it.
@@ -454,12 +454,6 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 - **`rename` moves nothing to another folder,** and is refused while another dawai has the song open. It isn't in any history, so `undo` doesn't take it back. The reply says what the song was called, and dawai's log who did it. An agent can't put a song in the Bin or show it in Finder.
 - **Nothing is ever written over.** A name that's taken is refused, also when an edit or an undo would give it to the open song (there only within its own folder), and so is one with `/`, `\` or `:` in it, one that begins or ends with a dot or a space, and one of more than 80 characters.
 - **What was begun in one song never goes on in the next.** An edit that needed something slow, or a `look` that waits, ends and says so. Every other agent is told in its next reply who opened what. If that reply isn't to `look`, what it asked for isn't done.
-
-### Coming: Save as
-
-Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)).
-
-- **`copy` becomes "Save as"** ([#2266](https://github.com/dawai-app/dawai/issues/2266)): everything comes along, and the work goes on in the new song.
 
 ## A player's code
 

@@ -84,6 +84,35 @@ impl Pretend {
         }
     }
 
+    /// An empty one, whose steps are counted on from this one's, so that the same ones fail.
+    pub fn another(&self) -> Pretend {
+        Pretend {
+            steps: self.steps,
+            fails: self.fails.clone(),
+            failed: self.failed.clone(),
+            ..Pretend::default()
+        }
+    }
+
+    /// The same counts, and nothing else, once something was done on the other.
+    pub fn counts_on(&mut self, other: &Pretend) {
+        (self.steps, self.failed) = (other.steps, other.failed.clone());
+    }
+
+    /// One of the steps that fail came on another disk, which is gone.
+    pub fn has_failed_elsewhere(&mut self) {
+        self.steps = self.steps.max(self.fails.start) + 1;
+        *self.failed.entry("elsewhere").or_default() += 1;
+    }
+
+    /// The disk as it is now, for a crash right here.
+    pub fn moment(&self) -> Moment {
+        Moment {
+            disk: self.clone(),
+            says: self.says,
+        }
+    }
+
     /// Whether this step works.
     fn step(&mut self, what: &'static str) -> io::Result<()> {
         self.steps += 1;

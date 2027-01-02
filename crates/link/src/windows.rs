@@ -19,7 +19,7 @@ use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
 use crate::older::Older;
 use crate::performs;
 use crate::racks;
-use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
+use crate::songs::{self, OfSongs, SaveAsIsAt, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
 use crate::versions;
 use crate::{Dawai, Heard, Line, NotHeard, Of, Silent, TryInFolder, TryNote, TrySound, Waveform};
@@ -74,6 +74,7 @@ const TAKES: &[&str] = &[
     "ramp",
     "set_push",
     "stop_ramp",
+    "stop_save_as",
     "restart",
     "turn_tempo",
     "let_go_tempo",
@@ -83,6 +84,7 @@ const TAKES: &[&str] = &[
     "let_go_note",
     "volume",
     "save",
+    "save_as",
     "songs",
     "open_song",
     "new_song",
@@ -316,6 +318,8 @@ pub struct Windows {
     wants: Vec<SongsAsked>,
     /// Is there while one is being opened or made for any of them.
     opening: Weak<()>,
+    /// Is there while a "Save as" of any of them goes on.
+    saving_as: Weak<()>,
     /// Is there while a new key for agents is being made for any of them.
     making_a_key: Weak<()>,
     /// Is there while the person's name is being changed for any of them.
@@ -358,6 +362,8 @@ struct Window {
     looking: [Weak<()>; 4],
     /// Is there while an export is being taken on for it.
     exporting: Weak<()>,
+    /// Is there while a "Save as" is being stopped for it.
+    stopping: Weak<()>,
     /// Is there while Finder is asked to show an export for it.
     showing: Weak<()>,
     /// Is there while a sample is being made for it.
@@ -387,6 +393,8 @@ struct Uses {
 struct Given {
     ask: u64,
     answer: Said,
+    /// It can take minutes, and is kept apart from the others.
+    is_long: bool,
 }
 
 /// One that nothing goes on with, or else any.
@@ -464,9 +472,17 @@ impl Given {
 }
 
 impl Window {
+    /// Those that come one after the other, with none missing between two of them but one that can be long.
+    fn in_order(&self) -> impl Iterator<Item = &Given> {
+        self.answers.iter().filter(|a| !a.is_long)
+    }
+
     /// Whether every answer after this one is still here, or still to come.
     fn has_since(&self, answered: u64) -> bool {
-        let oldest = self.answers.front().map_or(self.until + 1, |a| a.ask);
+        // One that's kept apart is always here.
+        let is_long = |ask: u64| self.answers.iter().any(|a| a.is_long && a.ask == ask);
+        let answered = answered + u64::from(is_long(answered + 1));
+        let oldest = self.in_order().next().map_or(self.until + 1, |a| a.ask);
         answered >= self.until || oldest <= answered + 1
     }
 }
@@ -510,6 +526,7 @@ impl Windows {
             names: 0,
             wants: vec![],
             opening: Weak::new(),
+            saving_as: Weak::new(),
             making_a_key: Weak::new(),
             naming: Weak::new(),
             waits: songs::MOST,
@@ -786,6 +803,7 @@ impl Windows {
                 recent: Weak::new(),
                 looking: Default::default(),
                 exporting: Weak::new(),
+                stopping: Weak::new(),
                 showing: Weak::new(),
                 making: Weak::new(),
                 cutting: Weak::new(),
@@ -907,6 +925,7 @@ impl Windows {
             failed: messages::failed(&dawai.failed()),
             your_name: dawai.your_name().into(),
             song_in: dawai.song_in().into(),
+            song_number: dawai.song_number().into(),
             ..self.now.clone()
         };
         // While a song opens, each recording that arrives makes another list of all that are left.
@@ -1346,10 +1365,24 @@ impl Windows {
     fn keep(&mut self, window: usize, ask: u64, answer: Said) {
         let window = &mut self.windows[window];
         window.until = ask;
-        window.answers.push_back(Given { ask, answer });
-        // One that still waits stays, and so do those after it: it's not for long.
-        while window.answers.len() > ANSWERS && window.answers.front().is_some_and(|a| !a.waits()) {
-            window.answers.pop_front();
+        let is_long = matches!(&answer, Said::Songs { wants, .. } if wants.can_be_long());
+        if is_long {
+            // Only the last of these is kept apart.
+            window.answers.iter_mut().for_each(|a| a.is_long = false);
+        }
+        window.answers.push_back(Given {
+            ask,
+            answer,
+            is_long,
+        });
+        // One that still waits stays, and so do those after it: it's not for long. One that can be long holds up none of the others, and
+        // stays itself, so that a window that was away in the meantime hears of it too.
+        while window.in_order().count() > ANSWERS {
+            let first = window.answers.iter().position(|a| !a.is_long);
+            match first.filter(|first| !window.answers[*first].waits()) {
+                Some(first) => drop(window.answers.remove(first)),
+                None => break,
+            }
         }
     }
 
@@ -1369,6 +1402,14 @@ impl Windows {
             OfSongs::FreeName { .. } => (
                 free_one(&mut self.windows[window].looking),
                 "dawai is still looking in other folders. Try again in a moment.",
+            ),
+            OfSongs::SaveAs { .. } => (
+                &mut self.saving_as,
+                "dawai is still saving this song under another name.",
+            ),
+            OfSongs::StopSaveAs => (
+                &mut self.windows[window].stopping,
+                "That's being stopped already.",
             ),
             OfSongs::List => (
                 &mut self.windows[window].listing,
@@ -1444,19 +1485,37 @@ impl Windows {
         std::mem::take(&mut self.wants)
     }
 
+    /// How far a "Save as" is, for the window that asked. Nothing if that's answered by now.
+    pub fn save_as_is_at(&mut self, far: SaveAsIsAt, dawai: &impl Dawai) {
+        self.is_about(dawai);
+        let Some(window) = self.who_asked(far.line, far.ask) else {
+            return;
+        };
+        let Some(to) = &self.windows[window].to else {
+            return;
+        };
+        if to
+            .say(Text::new(messages::saving_as(far.done).into()))
+            .is_err()
+        {
+            self.start_again(window, dawai);
+        }
+    }
+
+    /// The window that waits for this request about songs, which it made over that connection.
+    fn who_asked(&self, line: u64, ask: u64) -> Option<usize> {
+        let is_it = |given: &Given| {
+            given.ask == ask && matches!(given.answer, Said::Songs { line: by, .. } if by == line)
+        };
+        let mut windows = self.windows.iter();
+        windows.position(|window| window.answers.iter().any(is_it))
+    }
+
     /// What came of one of those. If its window has been told already that it took too long, or another song is open, this is
     /// nothing any more.
     pub fn answers(&mut self, came: &SongsAnswer, dawai: &impl Dawai) {
         self.is_about(dawai);
-        let is_it = |given: &Given| {
-            given.ask == came.ask
-                && matches!(given.answer, Said::Songs { line, .. } if line == came.line)
-        };
-        let window = self
-            .windows
-            .iter()
-            .position(|w| w.answers.iter().any(is_it));
-        if let Some(window) = window {
+        if let Some(window) = self.who_asked(came.line, came.ask) {
             self.answers_late(window, came.ask, Answer::songs(came.ask, &came.went), dawai);
         }
     }
@@ -1477,7 +1536,7 @@ impl Windows {
 
     /// Whether anyone waits to hear what the disk did, or for anything else that comes later.
     pub fn wait_for_the_disk(&self) -> bool {
-        let mut answers = self.windows.iter().flat_map(|window| &window.answers);
+        let mut answers = self.windows.iter().flat_map(Window::in_order);
         answers.any(Given::waits)
     }
 
@@ -1517,7 +1576,7 @@ impl Windows {
         let (saving, saved) = (dawai.saving(), dawai.saved());
         let mut answers = vec![];
         for (n, window) in self.windows.iter().enumerate() {
-            for given in &window.answers {
+            for given in window.in_order() {
                 let ask = given.ask;
                 let (change, since) = match &given.answer {
                     Said::Waits { change, since } => (*change, *since),

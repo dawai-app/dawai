@@ -7,11 +7,11 @@
 use super::{Known, Places, Shelf, Taken, lock, lock_by, looks_beside};
 use crate::follows::is_called;
 use crate::songs::{ENDS, folder_name, is_last, remember};
-use song::saving::KeepsUp;
+use song::saving::{KeepsUp, Place};
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -25,12 +25,14 @@ pub(crate) struct InFinder {
     pub has_moved: bool,
     /// What it's called, if they gave it another name.
     pub name: Option<String>,
+    /// That's dawai's own doing: after a "Save as" the song is another one, and this was its place.
+    pub gone_over: Option<usize>,
 }
 
 struct Hears {
     known: Arc<Known>,
-    /// The song's place there.
-    open: usize,
+    /// The song's place there. It's another one after a "Save as".
+    open: Arc<AtomicUsize>,
     taken: Arc<Mutex<Taken>>,
     places: Arc<Mutex<Places>>,
     /// Without it the folder's name and the song's have nothing to do with each other.
@@ -46,10 +48,10 @@ impl Shelf {
     /// From here on everything follows the open song's folder. `not_remembered`: what that song tells a person.
     pub(crate) fn keeps_up(&mut self, not_remembered: Arc<AtomicBool>) {
         self.in_finder = Arc::default();
-        if let Some(place) = self.known.place(self.open) {
+        if let Some(place) = self.known.place(self.open()) {
             place.is_kept_up_by(Hears {
                 known: self.known.clone(),
-                open: self.open,
+                open: self.open.clone(),
                 taken: self.taken.clone(),
                 places: self.places.clone(),
                 follows: self.follows.is_some(),
@@ -67,13 +69,17 @@ impl Shelf {
 }
 
 impl Hears {
+    fn open(&self) -> usize {
+        self.open.load(Ordering::SeqCst)
+    }
+
     /// `places`: nothing if somebody else has them. `from`: where it was, if that was written down.
     fn remembers(&self, places: Option<MutexGuard<'_, Places>>, from: Option<&Path>) {
         let went = places.is_some_and(|places| {
             // Otherwise another song was open last.
             let is_last = from.map_or(Ok(true), |from| is_last(&places.kept, from));
             let went = is_last.and_then(|is_last| match is_last {
-                true => remember(&places.kept, &self.known.at(self.open)),
+                true => remember(&places.kept, &self.known.at(self.open())),
                 false => Ok(()),
             });
             went.is_ok()
@@ -89,10 +95,10 @@ impl KeepsUp for Hears {
     }
 
     fn has_moved(&self, from: &Path, to: &Path) {
-        self.known.has_moved(self.open, from, to);
+        self.known.has_moved(self.open(), from, to);
         // Before the song's thread hears of the name: only what's beside the new place can have it.
         if self.follows {
-            looks_beside(&self.taken, self.open, to);
+            looks_beside(&self.taken, self.open(), to);
         }
         let is_named = self.follows
             && to.extension().is_some_and(|ends| ends == ENDS)
@@ -107,6 +113,27 @@ impl KeepsUp for Hears {
         let is_known = !self.not_remembered.load(Ordering::Relaxed);
         let places = lock_by(&self.places, Instant::now() + WAITS);
         self.remembers(places, is_known.then_some(from));
+        self.known.save();
+    }
+
+    fn goes_on(&self, before: &Place, now: &Path) {
+        let was = self.open();
+        let Some(new) = self.known.goes_over(was, before) else {
+            return;
+        };
+        self.open.store(new, Ordering::SeqCst);
+        if self.follows {
+            lock(&self.taken).by = new;
+            looks_beside(&self.taken, new, now);
+        }
+        *lock(&self.in_finder) = InFinder {
+            has_moved: true,
+            name: None,
+            gone_over: Some(was),
+        };
+        let is_known = !self.not_remembered.load(Ordering::Relaxed);
+        let places = lock_by(&self.places, Instant::now() + WAITS);
+        self.remembers(places, is_known.then_some(&*before.at()));
         self.known.save();
     }
 
@@ -166,7 +193,9 @@ mod tests {
         assert_eq!(known.numbers(both), [3, 1]);
         assert_eq!(known.at(0), snow);
         assert!(known.place(0).is_some());
-        let InFinder { has_moved, name } = shelf.in_finder();
+        let InFinder {
+            has_moved, name, ..
+        } = shelf.in_finder();
         assert_eq!((has_moved, name.as_deref()), (true, Some("Snow")));
         assert!(!shelf.in_finder().has_moved);
         assert!(!not_remembered.load(Ordering::Relaxed));

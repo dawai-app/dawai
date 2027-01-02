@@ -122,6 +122,27 @@ fn is_called(one: &Try, name: &str) -> bool {
 }
 
 impl Tries {
+    /// The recordings that these would bring into the song, each by its file and with what it's called.
+    pub fn recordings(&self) -> Vec<(String, String)> {
+        let edits = self.0.iter().flat_map(|one| &one.edits);
+        let brings = |step: &Step| {
+            let Step::Make { id, fields } = step else {
+                return None;
+            };
+            let text = |name: &str| {
+                let (_, value) = fields.iter().find(|(field, _)| field == name)?;
+                Some(value.text()?.to_string())
+            };
+            let file = text("file").filter(|_| id.kind() == Kind::Sample)?;
+            let name = text("name").unwrap_or_else(|| file.clone());
+            Some((file, name))
+        };
+        edits
+            .flat_map(|edit| &edit.steps)
+            .filter_map(brings)
+            .collect()
+    }
+
     /// Whether this try has an edit that was added before that change.
     pub(crate) fn is_older(&self, name: &str, number: u64) -> bool {
         let one = self.0.iter().find(|one| is_called(one, name));

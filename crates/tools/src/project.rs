@@ -5,6 +5,7 @@ use crate::look::page::quoted;
 use crate::mcp::Turns;
 use crate::songs::{
     Asks, No, Songs, Which, all_songs, capital, listed, missing_lines, open_another, rename_song,
+    save_as,
 };
 use crate::{Call, Listed, Missing, Refusal};
 use serde_json::Value;
@@ -96,7 +97,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
     let which = match turns.fields["do"].as_str().unwrap_or_default() {
         "open" => Which::Open,
         "new" => Which::New,
-        "copy" => Which::Copy,
+        "copy" => return copy(turns),
         "export" => return export::export(turns, false),
         "stems" => return export::export(turns, true),
         "cancel" => return export::cancel(turns),
@@ -111,17 +112,14 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
             "`open` needs `name`, the song to open",
             "{\"do\": \"list\"} has their names",
         ),
-        _ => Refusal::new("It needs `name`, for the new song", "Give it a name"),
+        _ => no_name(),
     })?;
     let went = open_another(turns, which, name).map_err(No::for_agents)?;
 
     let (before, name) = (&went.before, &went.now);
     let what = match which {
         Which::Open => format!("{name:?} is open now."),
-        Which::New => format!("{name:?} is made, and it's open now. It's empty."),
-        Which::Copy => format!(
-            "{name:?} is a copy of {before:?}, and it's open now. Nothing from before can be undone in it. The original still has it all."
-        ),
+        _ => format!("{name:?} is made, and it's open now. It's empty."),
     };
     let mut said = format!(
         "{what} It isn't playing. `look` shows it.\nBefore it, {before:?} was open. Everything in it is saved."
@@ -134,6 +132,31 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
     }
     for note in went.notes.iter().chain(&went.closing) {
         said += &format!("\n{note}");
+    }
+    Ok(said)
+}
+
+fn no_name() -> Refusal {
+    Refusal::new("It needs `name`, for the new song", "Give it a name")
+}
+
+/// "Save as". For everybody who is here it's the same song as before, so nobody else is told but by its new name.
+fn copy(turns: &Turns) -> Result<String, Refusal> {
+    let name = turns.fields.get("name").and_then(Value::as_str);
+    let went = save_as(turns, name.ok_or_else(no_name)?, |call| {
+        agrees(call).map(drop)
+    });
+    let went = went.map_err(No::for_agents)?;
+    let (now, before) = (&went.now, &went.before);
+    let mut said = format!(
+        "{now:?} is open now, with everything that {before:?} has: its history, versions and recordings. Everyone goes on in it, and what you do from here on is only there. {before:?} is saved as it was."
+    );
+    if !went.left_out.is_empty() {
+        let names: Vec<String> = went.left_out.iter().map(|one| quoted(one)).collect();
+        said += &format!(
+            "\nThis couldn't be read, so it isn't in it: {}. Tell the person.",
+            listed(&names)
+        );
     }
     Ok(said)
 }
@@ -251,6 +274,11 @@ fn may_swap(call: &Call) -> Result<Vec<String>, Refusal> {
             "Ask the person first. If they agree, stop it with `cue` and {\"stop\": true}, and then try again",
         ));
     }
+    agrees(call)
+}
+
+/// Whether everyone may go on in another song because of this agent. Gives who else is here.
+fn agrees(call: &Call) -> Result<Vec<String>, Refusal> {
     let others = others(call);
     let anyway = call.fields.get("anyway").and_then(Value::as_bool);
     if others.is_empty() || anyway == Some(true) {

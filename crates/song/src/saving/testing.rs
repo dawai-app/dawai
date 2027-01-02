@@ -1,7 +1,7 @@
 //! Saving one step at a time, on any disk, so a test can stop it wherever it likes. The program uses
 //! [`Saver`](super::Saver), which does the same on a thread.
 use super::samples::{add, put_back};
-use super::write::Writer;
+use super::write::{Whole, Writer};
 use super::{
     Begun, Beside, CantOpen, CantVersion, Disk, Ending, MadeVersion, NewVersion, Note, Opened,
     ReadVersion, Versions, begin, open_on,
@@ -38,6 +38,34 @@ impl<D: Disk> Steps<D> {
             people: People::default(),
             beside: Beside::default(),
         })
+    }
+
+    /// The files of a song that this one is to go on in: see [`Half`](super::Half).
+    pub fn half<E: Disk>(&self, disk: E, song: &Song) -> io::Result<Steps<E>> {
+        let aside = song.given().plus(LOT);
+        let whole = Whole::of(song, &self.people, &self.beside);
+        let mut writer = Writer::make_whole(disk, whole, aside)?;
+        writer.find_versions()?;
+        Ok(Steps {
+            writer,
+            aside,
+            people: self.people.clone(),
+            beside: self.beside.clone(),
+        })
+    }
+
+    /// `half` gets everything that came since. Then it can have its name, and the song goes on there. Gives what couldn't be read here.
+    pub fn catches_up<E: Disk>(
+        &mut self,
+        half: &mut Steps<E>,
+        song: &Song,
+    ) -> io::Result<Vec<String>> {
+        let more = song.shared_since(half.writer.last());
+        let more: Vec<_> = more.cloned().collect();
+        let aside = self.aside.max(song.given().plus(LOT));
+        let left_out = half.writer.catches_up(&mut self.writer, &more, aside)?;
+        (half.aside, half.people, half.beside) = (aside, self.people.clone(), self.beside.clone());
+        Ok(left_out)
     }
 
     /// The song, and what was wrong with it.
