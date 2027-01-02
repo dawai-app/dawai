@@ -3,7 +3,7 @@ import { exportActs, type ExportFolder } from "./exports.ts";
 import { measureActs } from "./measuring.ts";
 import { near } from "../views/snap.ts";
 import { barAt, startOf } from "../views/bars.ts";
-import { channels, type Act, type Said, type Song, type Way } from "../views/model.ts";
+import { channels, versionName, type Act, type Said, type Song, type Way } from "../views/model.ts";
 import { fillActs } from "./fills.ts";
 import { backOnNotice } from "./off.ts";
 import { stoppedSays } from "./stopped.ts";
@@ -11,6 +11,7 @@ import { pointActs } from "./points.ts";
 import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Step } from "./messages.ts";
+import { makeVersion, notDone, opened } from "./versions.ts";
 import type { Id, Value } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
 import { lineOf, linesWith, sayable, waysTo } from "./refused.ts";
@@ -604,6 +605,19 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       });
     },
     findSound: nothing, startSound: startAgain ?? nothing,
+    ...(takes.has("versions") && {
+      newVersion: () => void makeVersion(dawai, say, unsay),
+      nameVersion: (version, name) => ask("name_version", { version, name }).then(notDone),
+    }),
+    ...(takes.has("open_versions") && {
+      openVersion: (version) => {
+        const name = dawai.known().versions?.versions.find((v) => v.version === version);
+        return ask("open_version", { version }).then((o) => {
+          if (o.is === "done" && o.made_version !== undefined) say({ id: "version", text: opened(dawai, versionName(name ?? { version }), o.made_version) });
+          return notDone(o);
+        });
+      },
+    }),
     ...(takes.has("songs") && {
       songs: () => ask("songs", {}).then((o) => (o.is === "done" ? o.songs : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)),
       openSong: (name) => another("open_song", name), newSong: (name) => another("new_song", name),

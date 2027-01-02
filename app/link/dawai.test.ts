@@ -552,6 +552,17 @@ test("a save comes after all that was asked before it, also what's still held ba
   assert.deepEqual(turns().slice(4), [52, "undo", "save"]);
 });
 
+test("a new version is asked for after all that was done before it, also what's still held back", async () => {
+  const { pretend, dawai, turns } = await start({ holding: true });
+  void dawai.edit(set(50), "drag 1"); void dawai.edit(set(51), "drag 1");
+  const made = dawai.ask("new_version", { name: "Warmer" });
+  assert.deepEqual(turns(), [50], "the drag's end waits, so the version does");
+  pretend.answer(1);
+  assert.deepEqual([turns(), await outcome(made)], [[50, 51, "new_version"], "waiting"]);
+  pretend.answer();
+  assert.equal(await outcome(made), "done");
+});
+
 test("a change and then a save during a short break: dawai hears them in that order", async () => {
   const { pretend, time, dawai, turns } = await start();
   pretend.cut();
