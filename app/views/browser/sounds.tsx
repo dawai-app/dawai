@@ -183,6 +183,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   const want = !folders ? undefined : sought ? { for: sought } : treeShown ? { open: inside, pages: tree.pages } : undefined;
   useEffect(() => { folders?.show(want); }, [!folders, JSON.stringify(want)]);
   useEffect(() => () => folders?.show(undefined), []);
+  // A new search starts at the top. Left far down, as after a long folder, it would load page after page to stay at its end.
+  useEffect(() => { if (sought) here.current?.closest(".scrolls")?.scrollTo(0, 0); }, [sought]);
   const rows = searching ? folders?.found : undefined;
   const inTree = tree.drawn.flatMap((d) => (d.is === "sound" ? [d.file] : []));
   const files: Item[] = (searching ? rows?.sounds ?? [] : inTree).map((f) => {
