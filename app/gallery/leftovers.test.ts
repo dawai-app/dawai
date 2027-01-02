@@ -5,7 +5,7 @@ import type { Locator } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 
-import { fold, half } from "./pretending.ts";
+import { fold } from "./pretending.ts";
 
 const gallery = theGallery();
 const SIZES = [{ width: 1440, height: 900 }, { width: 1080, height: 600 }];
@@ -94,15 +94,6 @@ test("the browser's search and categories don't move when its list scrolls", asy
   assert.deepEqual(await box(search), was);
   assert.equal((await box(page.locator(".sounds-top"))).y, (await box(list)).y, "nothing of the list shows above it");
 
-  // In an open folder, the keyboard's ring round "‹ Folders" is clear of the search.
-  await list.evaluate((e) => { e.scrollTop = 0; });
-  await half(page, "Files").click();
-  await page.locator("#folder-1").press("Enter");
-  const back = page.getByRole("button", { name: "‹ Folders" });
-  await back.waitFor();
-  await settled(page);
-  const top = await box(page.locator(".sounds-top"));
-  assert.ok((await box(back)).y - 4 >= top.y + top.height, "the ring is 4 px out");
   assert.deepEqual(faults, []);
 });
 

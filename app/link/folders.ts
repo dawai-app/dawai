@@ -3,8 +3,9 @@
 import { curly, reason } from "./act.ts";
 import type { Brought } from "./bring.ts";
 import type { Clock, Dawai, Line } from "./dawai.ts";
-import { VERSION, type AskOfFolders, type AsksOfFolders, type HelloFolders, type OfFolders, type PickedFolder, type SoundInFolder } from "./messages.ts";
-import type { FromAFolder, FoldersActs, FoldersState, FromFolder, Picking } from "../views/model.ts";
+import { VERSION, type AskOfFolders, type AsksOfFolders, type HelloFolders, type OfFolders, type PickedFolder, type RowInFolder, type SoundInFolder } from "./messages.ts";
+import { fromKey, keyOf } from "./folder-keys.ts";
+import type { FolderRows, FromAFolder, FoldersActs, FoldersState, FoldersWant, FromFolder, Picking } from "../views/model.ts";
 
 /** How many sounds one answer has at most. */
 const PAGE = 200;
@@ -13,9 +14,9 @@ const PAGE = 200;
 const AGAIN = [300, 2000];
 const TOLD = "dawai.folders.told";
 
-interface Want { folder?: number; for: string }
-const same = (a: Want | undefined, b: Want | undefined) => a?.folder === b?.folder && a?.for === b?.for;
-type Reply = Extract<OfFolders, { is: "answer" | "sounds" | "refused" }>;
+type Reply = Extract<OfFolders, { is: "answer" | "sounds" | "rows" | "refused" }>;
+/** A folder that's open in the list, as far as it has been asked for. `at`: by page, how new it was when it was asked. */
+type Node = FolderRows & { at: readonly number[] };
 
 export interface World {
   /** One edit that adds it, and says so. It answers as `addSound` does. */
@@ -36,14 +37,16 @@ export class Folders {
   #uses = 0;
   #asks = 0;
   readonly #pending = new Map<number, (reply?: Reply) => void>();
-  #state: FoldersState = { lengths: new Map(), coming: new Map() };
+  #state: FoldersState = { lengths: new Map(), coming: new Map(), tree: new Map() };
   /** What the browser shows now, how many rows of it are wanted, and what has changed since it was asked. */
-  #want: Want | undefined;
+  #want: FoldersWant | undefined;
   #limit = PAGE;
+  /** Goes up whenever what's in a folder may be different: the pages asked for before are then asked for again. */
+  #news = 1;
+  /** Those that weren't read and were read because they stand open. */
+  readonly #tried = new Set<number>();
   #stale = false;
   #asking = false;
-  /** The folder whose opening isn't answered yet. */
-  #entering: number | undefined;
   #shown: number[] = [];
   #sent = "";
   #queue: Promise<unknown> = Promise.resolve();
@@ -79,6 +82,10 @@ export class Folders {
       this.#line = undefined;
       this.#ready = false;
       this.#sent = "";
+      // The numbers of the folders in a picked one are good only as long as dawai runs.
+      this.#tried.clear();
+      this.#news++;
+      this.#tell({ tree: new Map() });
       for (const done of [...this.#pending.values()]) done();
       this.#pending.clear();
       this.#clock.later(() => { if (this.#uses && !this.#line) this.#open(); }, 1000);
@@ -95,7 +102,7 @@ export class Folders {
     switch (m.is) {
       case "folders": return this.#folders(m.folders, m.wrong, m.fix);
       case "lengths": return this.#tell({ lengths: this.#lengths(m.lengths.map((l) => [l.sound, l.length])) });
-      case "answer": case "sounds": case "refused": {
+      case "answer": case "sounds": case "rows": case "refused": {
         const done = this.#pending.get(m.ask);
         this.#pending.delete(m.ask);
         return done?.(m);
@@ -115,13 +122,10 @@ export class Folders {
     this.#ready = true;
     const read = list.some((f) => f.how === "read" && had.find((h) => h.folder === f.folder)?.how !== "read");
     const marks = (all: readonly PickedFolder[]) => all.map((f) => `${f.folder} ${f.how} ${f.sounds} ${"so_far" in f ? f.so_far : ""}`).join();
-    if (first || marks(list) !== marks(had)) this.#stale = true;
-    // After a restart nothing is read, and a folder that's gone from the list has nothing to show.
-    let { opened } = this.#state;
-    const at = list.find((f) => f.folder === opened);
-    if (opened !== undefined && (!at || (at.how === "not_read" && this.#entering !== opened))) opened = undefined;
-    this.#tell({ list, wrong, fix, opened });
+    if (first || marks(list) !== marks(had)) { this.#stale = true; this.#news++; }
+    this.#tell({ list, wrong, fix });
     if (read) this.#resend();
+    this.#readOpen();
     this.#pump();
   }
 
@@ -134,14 +138,21 @@ export class Folders {
     });
   }
 
-  /** What the browser shows. Without it, nothing is looked for. */
-  show = (want: Want | undefined) => {
-    if (same(want, this.#want)) return;
-    this.#want = want && { folder: want.folder, for: want.for };
-    this.#limit = PAGE;
+  /** What the browser shows: what a search finds, or the folders that stand open and which of their pages are in sight.
+   *  Without it, nothing is looked for. */
+  show = (want: FoldersWant | undefined) => {
+    if (JSON.stringify(want) === JSON.stringify(this.#want)) return;
+    if (want?.for !== this.#want?.for) this.#limit = PAGE;
+    this.#want = want;
+    // What was folded is asked for afresh when it's opened again.
+    if (want?.open) {
+      const open = new Set(want.open), tree = this.#state.tree;
+      if ([...tree.keys()].some((k) => !open.has(k))) this.#tell({ tree: new Map([...tree].filter(([k]) => open.has(k))) });
+    }
+    this.#readOpen();
     this.#pump();
   };
-  /** The end of the rows is in sight, so the next ones are wanted. */
+  /** The end of a search's rows is in sight, so the next ones are wanted. */
   more = () => {
     const found = this.#state.found;
     if (!found || found.sounds.length >= found.all || this.#limit > found.sounds.length) return;
@@ -149,19 +160,32 @@ export class Folders {
     this.#pump();
   };
 
+  /** One that stands open from before, and wasn't read since dawai started, is read now that it's shown. */
+  #readOpen() {
+    if (!this.#ready) return;
+    for (const key of this.#want?.open ?? []) {
+      const { folder, names } = fromKey(key);
+      if (names.length || this.#tried.has(folder) || this.#state.list?.find((f) => f.folder === folder)?.how !== "not_read") continue;
+      this.#tried.add(folder);
+      void this.#read(folder, "open_folder");
+    }
+  }
+
   // One at a time, and then only for what stands there by now: dawai answers in order.
-  async #pump() {
-    const want = this.#want, had = this.#state.found;
-    if (!want || this.#asking || !this.#ready) return;
-    const here = !!had && had.folder === want.folder && had.for === want.for;
-    const whole = !here || this.#stale;
+  #pump() {
+    if (this.#asking || !this.#ready || !this.#want) return;
+    void (this.#want.for === undefined ? this.#rows(this.#want) : this.#search(this.#want.for));
+  }
+
+  async #search(text: string) {
+    const had = this.#state.found, whole = !had || had.for !== text || this.#stale;
     if (!whole && had.sounds.length >= Math.min(this.#limit, had.all)) return;
     this.#asking = true;
     this.#stale = false;
     const sounds: SoundInFolder[] = whole ? [] : [...had.sounds], lengths: [number, number][] = [];
     let all = 0, notRead = 0, ok = false;
     do {
-      const got = await this.#ask("sounds", { folder: want.folder, ...(want.for && { for: want.for }), ...(sounds.length && { from: sounds.length }) });
+      const got = await this.#ask("sounds", { for: text, ...(sounds.length && { from: sounds.length }) });
       if (got?.is !== "sounds") break;
       ok = true;
       ({ all, not_read: notRead } = got);
@@ -170,9 +194,64 @@ export class Folders {
       for (const s of got.sounds) if (s.length !== undefined) lengths.push([s.sound, s.length]);
     } while (whole && sounds.length < Math.min(this.#limit, all));
     this.#asking = false;
-    // Rows of another folder would be wrong here. Those of the search before stay until this one is answered.
-    if (ok && this.#want?.folder === want.folder) this.#tell({ found: { folder: want.folder, for: want.for, sounds, all, notRead }, lengths: this.#lengths(lengths) });
-    if (ok) void this.#pump();
+    // Those of the search before stay until this one is answered.
+    if (ok && this.#want?.for !== undefined) this.#tell({ found: { for: text, sounds, all, notRead }, lengths: this.#lengths(lengths) });
+    if (ok) this.#pump();
+  }
+
+  /** The next page to ask for: of the outermost folder first, since a folder in it is found by its name there. */
+  #next(want: Extract<FoldersWant, { open: unknown }>): { key: string; folder: number; inner?: number; page: number } | undefined {
+    if (!this.#dawai.known().takes.has("folder_rows")) return undefined;
+    const open = [...want.open].sort((a, b) => fromKey(a).names.length - fromKey(b).names.length);
+    for (const key of open) {
+      const { folder, names } = fromKey(key);
+      if (!this.#state.list?.some((f) => f.folder === folder)) continue;
+      // Its number, by way of the folders it lies in, each of which has to be open and listed.
+      let inner: number | undefined, up = keyOf(folder, []), there = true;
+      for (const [n, name] of names.entries()) {
+        const node = this.#state.tree.get(up) as Node | undefined;
+        const found = want.open.includes(up) ? node?.rows.find((r) => r && "inner" in r && r.name === name) : undefined;
+        if (found && "inner" in found) { inner = found.inner; up = keyOf(folder, names.slice(0, n + 1)); continue; }
+        there = false;
+        // The folders come first, so it may be on a later page than those that were asked for.
+        if (node && want.open.includes(up)) {
+          for (let page = 0; page * PAGE < node.all; page++) {
+            if (node.at[page] !== this.#news) return { key: up, folder, inner, page };
+            const last = node.rows[Math.min((page + 1) * PAGE, node.all) - 1];
+            if (last && "sound" in last) break;
+          }
+        }
+        break;
+      }
+      if (!there) continue;
+      const node = this.#state.tree.get(key) as Node | undefined;
+      const page = [0, ...want.pages.flatMap(([k, page]) => (k === key ? [page] : []))].find((p) => node?.at[p] !== this.#news && (p === 0 || p * PAGE < (node?.all ?? 0)));
+      if (page !== undefined) return { key, folder, inner, page };
+    }
+    return undefined;
+  }
+
+  async #rows(want: Extract<FoldersWant, { open: unknown }>) {
+    const next = this.#next(want);
+    if (!next) return;
+    this.#asking = true;
+    const news = this.#news, { key, folder, inner, page } = next;
+    const got = await this.#ask("rows", { folder, ...(inner !== undefined && { in: inner }), ...(page && { from: page * PAGE }) });
+    this.#asking = false;
+    if (got?.is === "rows" || got?.is === "refused") {
+      const had = this.#state.tree.get(key) as Node | undefined;
+      // One that isn't there now shows nothing, until there's news again.
+      const all = got.is === "rows" ? got.all : 0, rows = got.is === "rows" ? got.rows : [];
+      const now: (RowInFolder | undefined)[] = had ? had.rows.slice(0, all) : [];
+      now.length = all;
+      for (let i = page * PAGE; i < Math.min((page + 1) * PAGE, all); i++) now[i] = rows[i - page * PAGE];
+      const at = had ? [...had.at] : [];
+      at[page] = news;
+      const lengths = rows.flatMap((r): [number, number][] => ("sound" in r && r.length !== undefined ? [[r.sound, r.length]] : []));
+      // Folded meanwhile: it's not kept.
+      if (!this.#want?.open || this.#want.open.includes(key)) this.#tell({ tree: new Map(this.#state.tree).set(key, { rows: now, all, at } as Node), lengths: this.#lengths(lengths) });
+      this.#pump();
+    } else if (this.#ready) this.#pump();
   }
 
   /** The sounds whose rows are on the screen. */
@@ -196,18 +275,16 @@ export class Folders {
     const got = await this.#ask(is, { folder });
     this.#refused(folder, got);
     this.#stale = true;
-    void this.#pump();
+    this.#news++;
+    this.#pump();
     this.#resend();
     for (const ms of AGAIN) this.#clock.later(this.#resend, ms);
   }
-  /** A person opens a folder: it's read, and its sounds are shown in place of the list. */
-  enter = async (folder: number) => {
-    this.#entering = folder;
-    this.#tell({ opened: folder });
-    await this.#read(folder, "open_folder");
-    if (this.#entering === folder) this.#entering = undefined;
+  /** A person opens a picked folder in the list: it's read. */
+  open = (folder: number) => {
+    this.#tried.add(folder);
+    void this.#read(folder, "open_folder");
   };
-  back = () => this.#tell({ opened: undefined });
   lookAgain = (folder: number) => void this.#read(folder, "look_again");
   /** "Read them": those that weren't since dawai started. */
   readAll = () => { for (const f of this.#state.list ?? []) if (f.how === "not_read") void this.#read(f.folder, "open_folder"); };
@@ -218,7 +295,8 @@ export class Folders {
     this.#refused(folder, got);
     if (got?.is === "answer") this.#world.say("removed folder", `Removed “${curly(name)}” from the browser. Its files are untouched.`);
     this.#stale = true;
-    void this.#pump();
+    this.#news++;
+    this.#pump();
     return got?.is === "answer";
   };
 
@@ -281,8 +359,8 @@ export class Folders {
   }
 
   acts(): FoldersActs {
-    const { canPick, use, show, more, screen, enter, back, lookAgain, readAll, remove, pick, unpickedClosed, refusedClosed, add, close } = this;
-    return { canPick, use, show, more, screen, enter, back, lookAgain, readAll, remove, pick, unpickedClosed, refusedClosed, add, close };
+    const { canPick, use, show, more, screen, open, lookAgain, readAll, remove, pick, unpickedClosed, refusedClosed, add, close } = this;
+    return { canPick, use, show, more, screen, open, lookAgain, readAll, remove, pick, unpickedClosed, refusedClosed, add, close };
   }
 }
 
