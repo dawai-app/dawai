@@ -77,13 +77,13 @@ export interface FromAFolder { name: string; done?: number; waits?: boolean; lan
 /** What the Mac's dialog came to: the folder's number and what it's called, or why not, or nothing if nothing was chosen. */
 export interface Picking { folder?: number; name?: string; wrong?: string; fix?: string }
 
-/** The folders of sounds that a person picked. `list` is missing until dawai has said it, and `wrong` and `fix` are what's wrong
- *  with it. `tree`: what's in each folder that stands open, by its key, see link/folder-keys.ts. `found`: the rows a search
- *  found. `unpicked`: why a folder wasn't taken. */
 /** What's right in one folder: `all` rows, the folders in it first. One that isn't asked for yet is undefined. */
 export interface FolderRows { rows: readonly (RowInFolder | undefined)[]; all: number }
 /** What's shown of the folders: what's found for `for`, or those that stand open, and of which pages rows are in sight. */
 export type FoldersWant = { for: string; open?: undefined; pages?: undefined } | { for?: undefined; open: readonly string[]; pages: readonly (readonly [string, number])[] };
+/** The folders of sounds that a person picked. `list` is missing until dawai has said it, and `wrong` and `fix` are what's wrong
+ *  with it. `tree`: what's in each folder that stands open, by its key, see link/folder-keys.ts. `found`: the rows a search
+ *  found. `unpicked`: why a folder wasn't taken. */
 export interface FoldersState {
   list?: readonly PickedFolder[];
   wrong?: string;
