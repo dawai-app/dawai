@@ -13,9 +13,9 @@ use std::thread;
 use tools::No;
 
 pub(super) struct OfSongs {
-    known: Arc<Known>,
+    pub(super) known: Arc<Known>,
     /// To rename one: which song is open, and what it's called, only the song's thread can say.
-    back: Back,
+    pub(super) back: Back,
 }
 
 impl OfSongs {
@@ -56,7 +56,7 @@ impl Browser {
         self.lists(known, owner.back());
     }
 
-    fn lists(&self, known: Arc<Known>, back: Back) {
+    pub(super) fn lists(&self, known: Arc<Known>, back: Back) {
         if let Some(songs) = known.songs_folder() {
             self.picked.has_songs_folder(songs);
         }

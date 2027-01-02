@@ -1,0 +1,101 @@
+// The songs in the folders, as rows of the tree and of a search. A double-click or Enter opens one, and its menu opens or
+// renames it. The open song's row is marked "Open", and a click on it goes to the first row. A narrow window has no button
+// for the menu on the row. A song doesn't open up yet, so it has no arrow.
+import { useEffect, useRef, useState } from "react";
+import { ActionsAt, Icon, Rename, Row, type MenuItem } from "../../look/index.ts";
+import type { SongInFolder } from "../../link/messages.ts";
+import "./songrows.css";
+import { closes, notYet, type Act, type FoldersHere, type Song } from "../model.ts";
+
+/** Until something that takes long says so, in milliseconds. */
+const SOON = 500;
+/** A song was opened from here, so the window begins afresh, and the keyboard goes to the first row again. */
+let arriving = false;
+
+type Of = { id: string; file: SongInFolder };
+
+/** `playing`: the music plays. `top`: to the first row, which is the open song's. */
+export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefined, playing: boolean, top: () => void) {
+  const [going, go] = useState<string>(), [long, slow] = useState(false), [no, refuse] = useState<{ row: string; text: string }>();
+  const [menu, setMenu] = useState<Of & { x: number; y: number }>(), [renaming, setRenaming] = useState<string>();
+  const here = useRef(true), rows = useRef(new Map<string, SongInFolder>());
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  useEffect(() => {
+    if (!arriving) return;
+    arriving = false;
+    if (document.activeElement === document.body) top();
+  }, []);
+  useEffect(() => {
+    if (going === undefined) return;
+    const t = setTimeout(() => slow(true), SOON);
+    return () => { clearTimeout(t); slow(false); };
+  }, [going]);
+  const isOpen = (f: SongInFolder) => f.song === song.number;
+  /** The open one can have a new name that its folder doesn't have yet. */
+  const called = (f: SongInFolder) => (isOpen(f) ? song.name : f.name);
+  const start = async ({ id, file }: Of) => {
+    if (isOpen(file)) return top();
+    if (going !== undefined || !act.openSong) return;
+    refuse(undefined);
+    go(id);
+    arriving = true;
+    const wrong = await act.openSong({ song: file.song });
+    if (!wrong) return; // the other song is on its way, and all of this goes
+    arriving = false;
+    if (!here.current) return act.notOpened?.(file.name, wrong); // it was closed meanwhile
+    go(undefined);
+    refuse({ row: id, text: wrong.wrong });
+  };
+  /** The menu, under the row's button or where the pointer is. It closes onto what had the keyboard, and so does the name
+   *  field: so that's the row, however it was opened. */
+  const opens = (of: Of, at?: { x: number; y: number }) => {
+    const row = document.getElementById(of.id)!, r = (row.querySelector(".top")!.lastElementChild ?? row).getBoundingClientRect();
+    row.focus();
+    setMenu({ ...of, ...(at ?? { x: r.left, y: r.bottom + 4 }) });
+  };
+  const items = (of: Of): MenuItem[] => {
+    const open = isOpen(of.file), rename = { name: "Rename…", onPress: () => setRenaming(of.id) };
+    if (open) return act.renameSong ? [rename] : [];
+    return [...(act.openSong ? [{ name: "Open", onPress: () => void start(of) }] : []), rename];
+  };
+  const renamed = (f: SongInFolder, to: string) => (isOpen(f) ? act.renameSong!(to).then((wrong) => wrong?.wrong) : folders!.renameSong(f.song, to));
+  // What opening another song changes, said on its row, and only what's true now.
+  const warns = [playing && "Playback stops.", song.tracks.some((t) => typeof t.launched === "number") && !notYet(act, "keep") && "Launched clips aren’t in Song: capture them first."].filter(Boolean);
+  /** `found`: a search's row, which also says where the song is. */
+  const row = (id: string, file: SongInFolder, depth?: number, found?: string) => {
+    rows.current.set(id, file);
+    const open = isOpen(file), name = called(file), of = { id, file };
+    const side = going === id && long ? "Opening…" : open ? "Open" : "";
+    const about = found === undefined ? side : [side, found].filter(Boolean).join(" · ");
+    // On the name too, whose own hint would hide the row's.
+    const hint = open ? `“${name}” is open now. A click goes to the top.` : [`Double-click or Enter opens “${name}”.`, ...warns].join(" ");
+    return (
+      <Row key={id} id={id} depth={depth} flat title="" hint={hint}
+        what={<><Icon name="song" />{renaming === id
+          ? <Rename label={`Name of ${name}`} name={name} onDone={(to) => closes(to && to !== name ? renamed(file, to) : undefined, () => setRenaming(undefined))} />
+          : <span className="name" data-hint={hint}>{name}</span>}{about && <span className="dim">{about}</span>}{open && <i data-on hidden />}</>}
+        refusal={no?.row === id ? { text: no.text, onClose: () => refuse(undefined) } : undefined}
+        actions={renaming === id || !items(of).length ? [] : [{ name: "⋯", label: `${name} menu`, onPress: () => opens(of) }]} />
+    );
+  };
+  const of = (at: Element): Of | undefined => {
+    const id = at.closest("li[id^='song-']")?.id, file = id === undefined ? undefined : rows.current.get(id);
+    return file && { id: id!, file };
+  };
+  return {
+    row,
+    /** The rows that stay drawn wherever the list is scrolled. */
+    pinned: [going, renaming, menu?.id, no?.row],
+    menu: menu && <ActionsAt at={menu} label={called(menu.file)} items={items(menu)} onClose={() => setMenu(undefined)} />,
+    /** A double-click or Enter on a row. False if it isn't a song's. */
+    start: (at: Element) => { const it = of(at); if (it) void start(it); return !!it; },
+    /** A click on a row: only the open one's does something. */
+    press: (at: Element) => { const it = of(at); if (it && isOpen(it.file)) top(); return !!it; },
+    /** Right-click or Cmd Enter on a row. */
+    opens: (at: Element, x?: number, y?: number) => {
+      const it = of(at);
+      if (it && items(it).length) opens(it, x === undefined ? undefined : { x, y: y! });
+      return !!it;
+    },
+  };
+}

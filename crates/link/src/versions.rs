@@ -63,7 +63,16 @@ impl OfVersions {
 
 /// The message with all of them.
 pub(crate) fn told(now: &VersionsNow) -> Json {
-    let each = now.all.iter().map(|one| {
+    let mut said = json!({"is": "versions", "versions": rows(&now.all)});
+    if let Some((version, changed)) = now.on {
+        said["on"] = json!({"version": version, "changed": changed});
+    }
+    said
+}
+
+/// Each as messages.ts has it.
+pub(crate) fn rows(all: &[VersionRow]) -> Json {
+    let each = all.iter().map(|one| {
         let mut row = json!({"version": one.version, "date": one.date, "by": one.by});
         if let Some(name) = &one.name {
             row["name"] = name.as_str().into();
@@ -75,11 +84,7 @@ pub(crate) fn told(now: &VersionsNow) -> Json {
         }
         row
     });
-    let mut said = json!({"is": "versions", "versions": each.collect::<Vec<_>>()});
-    if let Some((version, changed)) = now.on {
-        said["on"] = json!({"version": version, "changed": changed});
-    }
-    said
+    each.collect::<Vec<_>>().into()
 }
 
 #[cfg(test)]

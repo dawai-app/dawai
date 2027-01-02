@@ -12,13 +12,13 @@ const SONGS: [&str; 2] = ["--songs", "songs"];
 const OWN: u64 = 1 << 32;
 
 /// A window's connection for folders, and the list as it heard it last.
-struct Files {
-    window: Window,
+pub(super) struct Files {
+    pub(super) window: Window,
     list: Value,
 }
 
 impl Files {
-    fn comes(dawai: &Dawai, place: &Place) -> Files {
+    pub(super) fn comes(dawai: &Dawai, place: &Place) -> Files {
         let mut window = Window::at(dawai.window, None).expect("it's let in");
         let secret = window_secret(&place.at("data"));
         window.say(
@@ -35,7 +35,7 @@ impl Files {
         }
     }
 
-    fn asks(&mut self, what: Value) -> Value {
+    pub(super) fn asks(&mut self, what: Value) -> Value {
         let ask = self.window.asks(what);
         let mut said = self.window.until(ask);
         let answer = said.pop().unwrap();
@@ -43,7 +43,7 @@ impl Files {
         answer
     }
 
-    fn reads(&mut self, folder: u64) {
+    pub(super) fn reads(&mut self, folder: u64) {
         let yes = self.asks(json!({"is": "open_folder", "folder": folder}));
         assert_eq!(yes["is"], "answer", "{yes}");
         self.hears(|list| {
@@ -67,7 +67,7 @@ impl Files {
 }
 
 /// The Mac app brings a folder to look through.
-fn adds(dawai: &Dawai, place: &Place, folder: &str) -> u64 {
+pub(super) fn adds(dawai: &Dawai, place: &Place, folder: &str) -> u64 {
     let mut app = Window::at(dawai.window, None).expect("it's let in");
     let picked = json!({"for": "browse", "path": place.at(folder)});
     let secret = app_secret(&place.at("data"));

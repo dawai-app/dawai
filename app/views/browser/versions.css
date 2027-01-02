@@ -1,0 +1,22 @@
+/* The open song's versions in Files: see versions.tsx. They stand as far in as a sample, without an icon, and the one that's
+   open stands out. */
+.browser .sounds .list > li.line[id^="version-"] { padding-left: 34px; }
+.sounds .line[id^="version-"]:has([data-on]) .what .name { font-weight: var(--weight-strong); }
+/* One line: a long name is cut, and when it was made stays whole. */
+.sounds .line[id^="version-"] > .top { min-height: var(--size-small); }
+.sounds .line.flat[id^="version-"] > .top > .what { flex: 1; min-width: 0; flex-wrap: nowrap; contain: inline-size; }
+.sounds .line[id^="version-"] .what > .name { flex-shrink: 1; min-width: 4ch; }
+.sounds .line[id^="version-"] .what > .dim { flex: none; }
+.sounds .line[id^="version-"] .what > .renaming { flex: 1; }
+/* Its menu's button stands on the row that has the keyboard, as a sample's do. */
+.sounds .line[id^="version-"]:not(:focus-within) > .top > .button { display: none; }
+/* A press twice opens one, so it selects no words. */
+.sounds li[id^="version-"] { user-select: none; }
+.browser .sounds .list > li.show-more.deeper { padding-left: 34px; }
+/* "New version" stands close, so that the heading beside it is whole in the narrow browser too. If it ever can't be, the
+   button goes under it. */
+.browser .sounds .list > li.day.fold:has(> #fold-versions) { column-gap: 4px; }
+.sounds .fold > #fold-versions { flex: 1 0 auto; }
+.sounds .fold > #fold-versions ~ .button { padding-inline: 5px; }
+/* A narrow browser has no room for it beside the name: the menu is on a right-click and Cmd Enter, as a sample's is. */
+@media (width < 1200px) { .sounds .line[id^="version-"] > .top > .button { display: none; } }
