@@ -316,6 +316,11 @@ impl OpenSong {
         let Some(shelf) = &self.shelf else {
             return false;
         };
+        let is_going = self.saving_as.upgrade().is_some_and(|one| one.is_going());
+        if is_going && !shelf.is_going_over() {
+            // It can still be about the song before. If the "Save as" doesn't come about it's taken after that.
+            return false;
+        }
         let InFinder {
             has_moved,
             name,

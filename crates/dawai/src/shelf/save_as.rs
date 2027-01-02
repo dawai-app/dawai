@@ -22,6 +22,8 @@ pub(crate) struct SavingAs {
     /// What it was called when it went over.
     pub was: OnceLock<String>,
     is_stopped: AtomicBool,
+    /// The thread that saves does the step. What somebody did with the folder in Finder is the song before's, until that's known.
+    is_going: AtomicBool,
     /// Hears how far the recordings are copied, from 0 to 1.
     tells: Box<dyn Fn(f64) + Send + Sync>,
     /// How many hundredths it has told.
@@ -34,6 +36,7 @@ impl SavingAs {
             name: name.into(),
             was: OnceLock::new(),
             is_stopped: AtomicBool::new(false),
+            is_going: AtomicBool::new(false),
             tells: Box::new(tells),
             told: AtomicU32::new(u32::MAX),
         }
@@ -42,6 +45,14 @@ impl SavingAs {
     /// The song stays where it is, and nothing is left of the new one. If it has gone over already, that's nothing any more.
     pub fn stops(&self) {
         self.is_stopped.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_going(&self) -> bool {
+        self.is_going.load(Ordering::SeqCst)
+    }
+
+    pub fn goes(&self, is_going: bool) {
+        self.is_going.store(is_going, Ordering::SeqCst);
     }
 }
 

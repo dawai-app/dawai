@@ -241,5 +241,6 @@ fn a_song_thats_moved_in_finder_while_its_copied_is_whole_in_both() {
     assert!(old.notes.is_empty() && new.notes.is_empty());
     let all = old.song.since(0).count();
     assert!(old.song.since(0).eq(new.song.since(0).take(all)));
-    assert_eq!(new.song.records().name(Id::SONG), Some("Dusk"));
+    let names = [&old, &new].map(|one| one.song.records().name(Id::SONG));
+    assert_eq!(names, [Some("Storm"), Some("Dusk")]);
 }

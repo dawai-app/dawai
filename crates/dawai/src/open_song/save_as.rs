@@ -86,11 +86,14 @@ impl OpenSong {
     /// Everything that was done until now is in both songs, and what comes after only in the new one. Until the one before is closed no
     /// other song can be opened: that's as long as somebody has the second of these.
     fn goes_over(&mut self, saving: &SavingAs, half: Half) -> Option<(Told, Arc<()>)> {
+        // If somebody has just renamed its folder in Finder, that's the name of the one that stays.
+        self.follows_finder();
         let was = self.calls_itself().to_string();
         self.save_soon();
         let saver = self.saver.as_mut()?;
         saver.save_beside(&self.beside);
         let _ = saving.was.set(was);
+        saving.goes(true);
         // If yet another is still being closed, it's until both are.
         let is_closing = self.closing.upgrade().unwrap_or_default();
         self.closing = Arc::downgrade(&is_closing);
@@ -104,6 +107,7 @@ impl OpenSong {
         let (Some(saving), Some(shelf)) = (self.saving_as.upgrade(), &self.shelf) else {
             return;
         };
+        saving.goes(false);
         let was = saving.was.get().cloned().unwrap_or_default();
         shelf.has_gone_over(before, &was, &saving.name);
         let (now, folder) = (shelf.open(), shelf.folder_name());
