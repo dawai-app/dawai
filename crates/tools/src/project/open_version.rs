@@ -149,8 +149,9 @@ fn opened(call: &Call, opening: Opening, version: u64, name: Option<&str>, befor
     said += &format!(" What was there before is version {before}: {back}.");
     if own > 0 {
         let are = if own == 1 { "is" } else { "are" };
+        let after = if is_own { ", also after `undo`" } else { "" };
         said += &format!(
-            " {own} of your edits that still waited {are} in version {before} and not in the song, also after `undo`."
+            " {own} of your edits that still waited {are} in version {before} and not in the song{after}."
         );
     }
     said + " Call `look` before you go on."

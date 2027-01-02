@@ -350,6 +350,16 @@ fn an_agent_opens_versions_and_nobody_loses_anything() {
     moss.does("undo", json!({}));
     assert_eq!(song(&dawai, &place), second);
     moss.does("project", open("3"));
+    // With only its own waiting edit in between, taking that out is all there is to do, and that's dawai's change.
+    plays_to(&mut dawai, 200_000);
+    moss.does("edit", tempo(130));
+    let said = moss.does("project", open("3"));
+    for says in [
+        " is in the song now: it's as in version 3. What was there before is version 4: open that to go back. ",
+        "1 of your edits that still waited is in version 4 and not in the song. Call",
+    ] {
+        assert!(said.contains(says), "{said}");
+    }
 
     let said = fern.refused("project", open("9"));
     assert!(said.contains("This song has no version 9."), "{said}");
