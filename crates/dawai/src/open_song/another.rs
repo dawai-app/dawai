@@ -13,7 +13,7 @@ use std::sync::atomic::Ordering;
 use std::time::{SystemTime, UNIX_EPOCH};
 use time::Ticks;
 use tools::{
-    Closing, Exporter, Exporting, HowItIs, No, OtherSong, Refusal, Saved, check_name,
+    Closing, Exporter, Exporting, HowItIs, No, OtherSong, Refusal, Saved, Tries, check_name,
     check_new_name,
 };
 
@@ -219,6 +219,9 @@ impl OpenSong {
             let newest = self.newest();
             let back = self.aside.gives(shelf.open(), newest);
             (self.private, self.lost_tries) = (back.tries, back.lost);
+            // Their ids are from before the song was closed.
+            let makes = self.private.values().flat_map(Tries::makes);
+            self.stage.make_steps(|song| song.can_still_make(makes));
             self.shelf = Some(shelf);
         }
         self.opened_by = Some(OpenedBy {

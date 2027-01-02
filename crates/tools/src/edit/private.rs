@@ -150,6 +150,17 @@ impl Tries {
         edits.any(|edit| edit.as_of > newest)
     }
 
+    /// What these would make, by the ids they have for it.
+    pub fn makes(&self) -> impl Iterator<Item = Id> {
+        let edits = self.0.iter().flat_map(|one| &one.edits);
+        edits
+            .flat_map(|edit| &edit.steps)
+            .filter_map(|step| match step {
+                Step::Make { id, .. } => Some(*id),
+                _ => None,
+            })
+    }
+
     pub fn names(&self) -> Vec<String> {
         self.0.iter().map(|one| one.name.clone()).collect()
     }

@@ -186,6 +186,8 @@ pub struct Song {
     history: History,
     /// Ids before this are from before the history, so nobody can make them any more.
     first_new: u64,
+    /// But for these: they were given out then and never used. Only in memory.
+    still_to_make: Arc<HashSet<Id>>,
     next_id: u64,
     next_number: u64,
     /// The group each person's next change with a name goes in: the last change in it so far.
@@ -218,6 +220,7 @@ impl Song {
             records,
             history: History::default(),
             first_new: next,
+            still_to_make: Arc::default(),
             next_id: next,
             next_number: 1,
             groups: HashMap::new(),
@@ -238,6 +241,7 @@ impl Song {
             records,
             history: History::after(after),
             first_new: given.ids + 1,
+            still_to_make: Arc::default(),
             next_id: given.ids + 1,
             next_number: given.changes + 1,
             groups: HashMap::new(),
@@ -259,6 +263,12 @@ impl Song {
         song.groups
             .retain(|_, group| history.has_all_of(group.first));
         song
+    }
+
+    /// These were given out before the song was last closed, for steps that haven't been done yet, such as those of a private try. So
+    /// they can still be made: otherwise nobody could know that an id from before then was never used.
+    pub fn can_still_make(&mut self, ids: impl IntoIterator<Item = Id>) {
+        self.still_to_make = Arc::new(ids.into_iter().collect());
     }
 
     /// The same song, as if all of it is from before its history. No id or number it has used is given out again.
@@ -993,7 +1003,9 @@ impl Song {
         }
         let wrong = if self.records.get(id).is_some() {
             "it's already there"
-        } else if self.history.was_ever_there(id) || id.number() < self.first_new {
+        } else if self.history.was_ever_there(id)
+            || id.number() < self.first_new && !self.still_to_make.contains(&id)
+        {
             "that id has been used before"
         } else if id.number() >= self.next_id {
             "that id hasn't been given out"

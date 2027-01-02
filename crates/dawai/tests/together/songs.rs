@@ -279,6 +279,8 @@ fn private_tries_wait_with_their_song_and_come_back() {
     let softer = |db: &str| json!({"steps": [{"set": {"bass.level": db}}], "try": "dark"});
     fern.does("edit", softer("-20 dB"));
     let mut glow = adds("Glow");
+    let clip = json!({"add": "clip", "to": "Glow", "name": "Long", "at": "1|1", "loop": "1 bar", "for": "8 bars", "notes": "1|1 C3 4"});
+    glow["steps"].as_array_mut().unwrap().push(clip);
     glow["try"] = "dark".into();
     moss.does("edit", glow);
 
