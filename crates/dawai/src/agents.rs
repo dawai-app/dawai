@@ -267,13 +267,12 @@ impl tools::Dawai for OpenSong {
         Ok(Box::new(move |is_wanted| comes.for_an_agent(is_wanted)))
     }
 
-    fn measures_old(
+    fn fits(
         &mut self,
-        track: Id,
-        before: &[Step],
+        of: stage::levels::ToFit,
         until: std::time::Instant,
     ) -> Option<stage::levels::Measuring> {
-        self.measures_old(track, before, until)
+        Some(self.fits(of, until))
     }
 
     fn saves_rack(&self, rack: Id, name: &str) -> Result<tools::SavesRack, tools::Refusal> {
@@ -534,6 +533,13 @@ impl Sound for Heard {
 
     fn shown(&self) -> Vec<Showed> {
         Sound::shown(&self.rendering)
+    }
+
+    fn leaves(&mut self, to: Ticks, node: Id) -> Option<Box<dyn Sound>> {
+        let mut again = self.again.clone();
+        let from = Ticks(0);
+        again.what = What::Leaving { from, to, node };
+        Some(Box::new(again.begin().ok()?))
     }
 
     fn find_push(&mut self, find: &Find) -> Result<Push, String> {

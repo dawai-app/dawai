@@ -81,6 +81,8 @@ pub(crate) enum Then {
     Open,
     /// The same, and it stays closed.
     Rename,
+    /// It goes in the Bin.
+    Bin,
     /// A person only looks at what's in it.
     Look,
 }
@@ -91,6 +93,7 @@ impl Then {
             Then::Start => "try again",
             Then::Open => "open it again",
             Then::Rename => "rename it again",
+            Then::Bin => "move it to the Bin again",
             Then::Look => "look again",
         }
     }
@@ -289,6 +292,14 @@ fn cant_tell(why: &str) -> Why {
         said: "dawai can't tell which song was open last. Your songs weren't changed.".into(),
         details: Some(format!("{LAST} in dawai's own folder can't be read: {why}")),
     }
+}
+
+/// Whether it says that this song was open last, or that its folder was getting this place.
+pub(crate) fn is_last(kept: &Kept, song: &Path) -> io::Result<bool> {
+    let text = kept.read()?.unwrap_or_default();
+    let said: Value = serde_json::from_slice(&text).unwrap_or_default();
+    let is_it = |which: &str| said[which].as_str().map(Path::new) == Some(song);
+    Ok(is_it("song") || is_it(OR))
 }
 
 pub(crate) fn remember(kept: &Kept, song: &Path) -> io::Result<()> {

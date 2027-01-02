@@ -378,6 +378,7 @@ export class Pretend {
     }
     if (m.is === "on_screen") return;
     if (m.is === "inside") return this.#inside(m);
+    if (m.is === "bin_song" || m.is === "show_song") return; // the window's part of them brings the answers
     if (m.is === "find_songs") {
       const words = (m.for ?? "").toLowerCase().split(/\s+/), read = this.picked.filter((f) => f.sounds !== undefined).map((f) => f.folder);
       const all = this.songsInFolders.filter((s) => read.includes(s.folder) && words.every((w) => `${s.name} ${s.in?.name ?? ""}`.toLowerCase().includes(w)));

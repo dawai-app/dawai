@@ -497,19 +497,22 @@ fn may_be_read(asked: &Path, home: &Path, what: PickFor) -> Result<PathBuf, Cant
     if home.ancestors().any(is_picked) {
         return Err(Cant::May(CantPick::Home));
     }
-    let is_in = |folder: &Path| {
-        let folder = which(folder);
-        folder.is_some() && real.ancestors().any(|one| which(one) == folder)
-    };
     let library = home.join("Library");
     let fine: &[&str] = match what {
         PickFor::Browse => &TO_BROWSE,
         PickFor::Exports | PickFor::SaveIn | PickFor::Song => &FOR_EXPORTS,
     };
-    if is_in(&library) && !fine.iter().any(|folder| is_in(&library.join(folder))) {
+    let is_fine = || fine.iter().any(|one| is_in(&real, &library.join(one)));
+    if is_in(&real, &library) && !is_fine() {
         return Err(Cant::May(CantPick::Library));
     }
     Ok(real)
+}
+
+/// Whether it's this folder, or in it. Both have to be there.
+pub(crate) fn is_in(real: &Path, folder: &Path) -> bool {
+    let folder = which(folder);
+    folder.is_some() && real.ancestors().any(|one| which(one) == folder)
 }
 
 /// Which folder it is, whatever its path: on a Mac the same one can have several, such as in capitals. None if it isn't there.

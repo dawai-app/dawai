@@ -44,6 +44,11 @@ impl Agreed {
     }
 }
 
+/// What a closed song's folder was called when that was last its own name too, if that's known.
+pub fn agreed_name(at: &Path) -> Option<String> {
+    Agreed::read(Folder::new(at.into(), None)).name
+}
+
 /// If there's no room for it the old one goes too: a wrong one would be worse than none.
 pub(super) fn write(disk: &mut impl Disk, name: &str) -> io::Result<()> {
     let says = json!({"folder": name});
@@ -103,7 +108,7 @@ pub fn rename_folder(
 }
 
 /// Nobody can open the song as long as this is kept.
-fn takes(at: &Path) -> io::Result<File> {
+pub(super) fn takes(at: &Path) -> io::Result<File> {
     if !is_song(at) {
         return Err(ErrorKind::NotFound.into());
     }

@@ -9,6 +9,7 @@
 //! - [`Samples`] has its recordings, which come in and are looked up on other threads than the song's.
 //! - [`Sound`] is one that comes with dawai, in a file of its own.
 //! - [`Agreed`] is what its folder was called when that was the song's own name, and [`move_folder`] renames a folder.
+//! - [`Place`] is where an open song's folder is, and [`KeepsUp`] hears when somebody moves that.
 //! - [`Versions`] are the whole song as it was at some moments. [`Saver::make_version`] makes one.
 //! - `text` is what one line looks like, and `disk` is the few things asked of a disk.
 //!
@@ -42,6 +43,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 mod agreed;
+mod away;
 mod beside;
 mod disk;
 pub mod inside;
@@ -56,9 +58,10 @@ mod write;
 #[doc(hidden)]
 pub mod testing;
 
-pub use agreed::{Agreed, move_folder, rename_folder};
+pub use agreed::{Agreed, agreed_name, move_folder, rename_folder};
+pub use away::take_away;
 pub use beside::{Beside, BesideLine, Did};
-pub use disk::Disk;
+pub use disk::{Disk, KeepsUp, Place, is_being_moved, is_in_a_bin};
 pub use rack::SavedRack;
 pub use samples::{Ending, Found, Glance, Samples, is_a_recording};
 pub use sound::{Sound, SoundSort};
@@ -100,6 +103,8 @@ pub struct Opened {
     pub samples: Samples,
     /// What its folder was called when that was its own name too.
     pub agreed: Agreed,
+    /// Where its folder is.
+    pub place: Place,
     /// What was wrong with it, for the person who opened it. Mostly there's nothing.
     pub notes: Vec<Note>,
 }
@@ -207,6 +212,15 @@ impl From<CantOpen> for String {
     }
 }
 
+/// What becomes of the folder that a new song is to go in, if it isn't there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Above {
+    /// It's made, and those above it.
+    IsMade,
+    /// The song isn't made, and nothing is. Where a disk was that's gone, such a folder would be on the Mac's own.
+    HasToBeThere,
+}
+
 /// Starts a new song in a folder that isn't there yet.
 pub fn make(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
     make_from(folder, Song::new(nodes))
@@ -215,7 +229,12 @@ pub fn make(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
 /// The same with a song that's already made, such as one to start from. How it was made isn't kept: its history is empty,
 /// so nobody can undo a part of it.
 pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
-    make_with(folder, song, |_, _| Ok(vec![]))
+    make_in(folder, song, Above::IsMade)
+}
+
+/// The same, where the folder that it goes in may have to be there.
+pub fn make_in(folder: &Path, song: Song, above: Above) -> Result<Opened, String> {
+    make_with(folder, song, above, |_, _| Ok(vec![]))
 }
 
 /// The same with a song that's open, as it is now, and its recordings. `samples` is what that one was opened with. Those that
@@ -225,9 +244,10 @@ pub fn copy(
     folder: &Path,
     song: Song,
     samples: &Samples,
+    above: Above,
     goes_on: impl Fn() -> bool,
 ) -> Result<Opened, String> {
-    make_with(folder, song, |disk, song| {
+    make_with(folder, song, above, |disk, song| {
         let missing = samples.copy_to(disk, song.records(), goes_on)?;
         let missing = missing.iter().map(|name| {
             let says = format!(
@@ -243,6 +263,7 @@ pub fn copy(
 fn make_with(
     folder: &Path,
     song: Song,
+    above: Above,
     bring: impl FnOnce(&mut disk::Folder, &Song) -> io::Result<Vec<Note>>,
 ) -> Result<Opened, String> {
     let couldnt = |e: io::Error| {
@@ -262,9 +283,12 @@ fn make_with(
         return Err(there());
     };
     // The names of folders that are new too have to be on disk.
-    let above = parent.ancestors().take_while(|folder| !folder.exists());
-    let above: Vec<&Path> = above.filter_map(Path::parent).collect();
-    fs::create_dir_all(parent).map_err(couldnt)?;
+    let mut new_in = vec![];
+    if above == Above::IsMade {
+        let new = parent.ancestors().take_while(|folder| !folder.exists());
+        new_in.extend(new.filter_map(Path::parent));
+        fs::create_dir_all(parent).map_err(couldnt)?;
+    }
     // It gets its name once everything is in it, so there's never half a song.
     let half = parent.join(format!(
         ".{}.{}.new",
@@ -283,11 +307,12 @@ fn make_with(
         }
     })?;
     let (people, beside) = (writer.people().clone(), writer.beside().clone());
+    let place = writer.disk.place().clone();
     let samples = Samples::new(writer.disk.another());
     let agreed = Agreed::read(writer.disk.another());
     let saver = Saver::start(writer, Ok(on_disk), &mut song).map_err(couldnt)?;
     // It's there now, so this is no reason to say that it isn't.
-    let synced = above.into_iter().chain([parent]).try_for_each(sync_names);
+    let synced = new_in.into_iter().chain([parent]).try_for_each(sync_names);
     notes.extend(synced.err().map(|e| {
         let says = format!(
             "The song is made, but its folder could still be lost if the Mac loses power now ({e})."
@@ -301,6 +326,7 @@ fn make_with(
         saver,
         samples,
         agreed,
+        place,
         notes,
     })
 }
@@ -406,6 +432,7 @@ fn open_on<D: Disk + 'static>(
         },
     };
     let there = disk::Folder::new(real, in_use);
+    let place = there.place().clone();
     let samples = Samples::new(there.another());
     let agreed = Agreed::read(there.another());
     let mut begun = begin(disk(there), nodes, renamed).map_err(|why| why.told(whole))?;
@@ -421,6 +448,7 @@ fn open_on<D: Disk + 'static>(
         saver,
         samples,
         agreed,
+        place,
         notes: begun.notes,
     })
 }
@@ -551,6 +579,8 @@ struct Asked {
 enum Wants {
     Make(NewVersion, Sender<Result<MadeVersion, CantVersion>>),
     Name(u64, Option<String>, Sender<Result<(), CantVersion>>),
+    /// It's nothing of the versions, but it has to come after the same changes, and nobody waits for it.
+    Agree(String),
     Read(u64, Sender<Result<ReadVersion, CantVersion>>),
 }
 
@@ -676,6 +706,12 @@ impl Saver {
         let (tell, told) = channel();
         self.wants(Wants::Read(number, tell));
         told
+    }
+
+    /// The song got the name that its folder has now. [`Agreed`] says so too, once everything that was done before this is saved. If that
+    /// can't be written, the next opening does it.
+    pub fn agrees(&mut self, name: &str) {
+        self.wants(Wants::Agree(name.into()));
     }
 
     fn wants(&mut self, wants: Wants) {
@@ -834,6 +870,7 @@ fn in_words(e: &io::Error) -> (String, &'static str) {
             e.to_string(),
             "Put it back there, and dawai saves again by itself.",
         ),
+        _ if is_being_moved(e) => (e.to_string(), "dawai keeps trying."),
         _ if is_ours => (e.to_string(), "dawai goes on trying by itself."),
         _ => {
             // The system's words end with its number, which tells a person nothing.
@@ -1005,6 +1042,12 @@ fn does(
         Wants::Name(number, name, tell) => {
             let went = writer.name_version(number, name);
             Box::new(move || drop(tell.send(went)))
+        }
+        Wants::Agree(name) => {
+            if stuck.is_none() {
+                let _ = agreed::write(&mut writer.disk, &name);
+            }
+            Box::new(|| ())
         }
         Wants::Read(number, tell) => {
             let went = writer.read_version(number);

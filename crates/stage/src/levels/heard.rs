@@ -4,11 +4,11 @@
 //! known, and [`comes_beside`](super::comes_beside) does what it does for any box.
 use super::{cables_to_level, gives_sound, highest, is, level_of, lifts, points_of};
 use song::{Hold, Id, Kind, Part, Record, Records, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The effects that give half as much when half as much comes in, or less. After any other, such as a Drive or a Compressor,
 /// a source that's turned down is still nearly as loud. A new effect counts as one of those until it's in here.
-/// That also keeps it off while it's measured what an old sound's box took away: see [`super::reacts_to_loudness`].
+/// That also keeps it off while two sounds are measured: see [`goes_by_loudness`].
 pub(super) const IN_STEP: [&str; 12] = [
     "chorus", "delay", "echo", "eq", "filter", "gate", "level", "multiply", "phaser", "room",
     "stutter", "width",
@@ -199,4 +199,70 @@ fn sound_from(records: &Records, from: Id) -> Vec<(Id, &Record)> {
     let mut cables = cables_from(records, from);
     cables.retain(|(to, cable)| is_sound(records, *to, cable));
     cables
+}
+
+/// Whether what comes out of this effect isn't in step with what goes in, by its kind. A Gate isn't either: it shuts.
+fn is_out_of_step(records: &Records, id: Id) -> bool {
+    let is = is(records, id).unwrap_or_default();
+    let info = records.nodes().get(&is);
+    let is_effect =
+        info.is_some_and(|info| info.gives_sound && info.takes_sound() && !info.only_sends_on);
+    is_effect && (is == "gate" || !IN_STEP.contains(&&*is))
+}
+
+/// This track and all that its sound gets to.
+fn on_the_way(records: &Records, track: Id) -> BTreeSet<Id> {
+    let mut all = BTreeSet::new();
+    let mut next = vec![track];
+    while let Some(one) = next.pop() {
+        if all.insert(one) {
+            next.extend(records.goes_to(one).into_iter().map(|(to, _)| to));
+        }
+    }
+    all
+}
+
+/// The effects on tracks, outside any box, that do more or less to this track's sound by how loud it is. They bring loud and quiet
+/// closer together, or further apart, so with them on nobody can read from one try how far a sound has to go up or down. One whose
+/// trigger comes from elsewhere isn't one of them: it does the same to any sound.
+pub fn goes_by_loudness(records: &Records, track: Id) -> Vec<Id> {
+    let way = on_the_way(records, track);
+    let on_it = |id: Id| records.track_of(id).is_some_and(|its| way.contains(&its));
+    let hears_others = |id: Id| {
+        let mut cables = records.naming_of(id, Kind::Cable);
+        cables.any(|cable| {
+            let value = |field| records.value(cable, field);
+            let end = |field| value(field).and_then(|end| end.id());
+            let into = value("into");
+            let is_trigger = into.as_ref().and_then(Value::text) == Some("trigger");
+            end("to") == Some(id) && is_trigger && end("from").is_some_and(|from| !on_it(from))
+        })
+    };
+    let all = records.of(Kind::Node).filter(|(id, node)| {
+        let on_a_track = node.owner().is_some_and(|on| on.kind() == Kind::Track);
+        let is_added = on_a_track && node.get("own").is_none();
+        is_added && on_it(*id) && is_out_of_step(records, *id) && !hears_others(*id)
+    });
+    all.map(|(id, _)| id).collect()
+}
+
+/// Whether this track's sound isn't in step with its sources' levels for another reason: an effect in one of its boxes isn't, or the
+/// sound triggers or moves something that it goes through.
+pub fn goes_by_itself(records: &Records, track: Id) -> bool {
+    let way = on_the_way(records, track);
+    let on_it = |id: Id| records.track_of(id).is_some_and(|its| way.contains(&its));
+    let mut nodes = records.of(Kind::Node).filter(|(id, node)| {
+        let in_a_box = node.owner().is_some_and(|on| on.kind() == Kind::Node);
+        in_a_box && records.track_of(*id) == Some(track)
+    });
+    if nodes.any(|(id, _)| is_out_of_step(records, id)) {
+        return true;
+    }
+    records.of(Kind::Cable).any(|(_, cable)| {
+        let end = |field| cable.get(field).and_then(Value::id);
+        let (Some(from), Some(to)) = (end("from"), end("to")) else {
+            return false;
+        };
+        on_it(from) && on_it(to) && gives_sound(records, from) && !is_sound(records, to, cable)
+    })
 }

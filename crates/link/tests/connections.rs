@@ -5,7 +5,7 @@ use link::{
     PickFor, TakesFile,
 };
 use link::{
-    FoundInside, FoundRows, FoundSongs, FoundSounds, Listed, NotInside, NotRenamed, WantsInside,
+    FoundInside, FoundRows, FoundSongs, FoundSounds, Listed, NotDone, NotInside, WantsInside,
     WantsRows, WantsSounds,
 };
 use serde_json::{Value, json};
@@ -298,7 +298,9 @@ impl Browses for Nobodys {
     fn finds_songs(&self, _: &str) -> FoundSongs {
         FoundSongs::default()
     }
-    fn renames(&self, _: u64, _: String, _: Box<dyn FnOnce(Result<(), NotRenamed>) + Send>) {}
+    fn renames(&self, _: u64, _: String, _: Box<dyn FnOnce(Result<(), NotDone>) + Send>) {}
+    fn bins(&self, _: u64, _: Box<dyn FnOnce(Result<(), NotDone>) + Send>) {}
+    fn shows_song(&self, _: u64, _: Box<dyn FnOnce(Result<(), NotDone>) + Send>) {}
     fn looks_inside(
         &self,
         _: WantsInside,

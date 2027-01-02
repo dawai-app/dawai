@@ -229,7 +229,7 @@ fn run() -> Result<(), Ended> {
             let notes = opened.notes.iter().map(|note| note.says.as_str());
             ready["notes"] = notes.collect();
             let reader = Reader::start(memory, find_in(opened.samples.clone()))?;
-            let shelf = Shelf::new(song.songs()?, its, &folder, most);
+            let shelf = Shelf::new(song.songs()?, opened.place.clone(), &folder, most);
             let known = shelf.known();
             let owner = Owner::start(windows, move || {
                 let song = OpenSong::opened(opened, moves, you).read_by(reader);

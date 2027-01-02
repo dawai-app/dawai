@@ -110,6 +110,7 @@ impl Picture {
                         long: Ticks::from_quarters(LONG),
                     },
                     rate: RATE,
+                    before_levels: false,
                 };
                 let (tell, came) = channel();
                 let wanted = Arc::new(());

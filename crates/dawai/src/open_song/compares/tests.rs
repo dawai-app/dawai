@@ -5,6 +5,7 @@ use song::{
     AddNode, AddSend, AddTrack, By, ClipAt, Kind, NewClip, NewNote, Part, Place, Song, SongDraft,
     Value, Who,
 };
+use stage::levels::{Fits, MOST_ABOVE, listed};
 use stage::{Ask, Stage, Told, When};
 
 type Set = &'static [(&'static str, f64)];
@@ -693,6 +694,73 @@ fn an_agents_sound_is_no_louder_than_one_behind_a_filter() {
     }
 }
 
+/// A sound that swells in the place of a short one hardly gets going on its notes, so as loud as that it'd be a shock on the first
+/// long one. It stops 12 dB above its level on a new track.
+#[test]
+fn a_slow_sound_on_short_notes_is_no_shock_on_a_long_one() {
+    let beats = Ticks::from_quarters;
+    let mut song = Song::new(translator::nodes());
+    let mut draft = song.draft();
+    let (track, _) = makes(&mut draft, "Old", ("saw", 0.0), &[]);
+    let notes = (0..64).map(|n| NewNote {
+        at: beats(f64::from(n) / 2.0),
+        pitch: 48,
+        len: beats(0.1),
+        vel: 100,
+    });
+    let clip = NewClip {
+        name: "Short".into(),
+        repeats: beats(32.0),
+        from: Ticks(0),
+        notes: notes.collect(),
+        curves: vec![],
+        signature: None,
+        to: ClipAt::Song {
+            track,
+            at: Ticks(0),
+            long: Some(beats(32.0)),
+        },
+    };
+    draft.put_clip(clip).unwrap();
+    let steps = draft.done().0;
+    done(&mut song, steps);
+    let mut open = OpenSong::new(song, Moves::Steps);
+    open.times_to_compare = Some([Duration::from_secs(600); 2]);
+    asks(&mut open, tools::look, json!({}));
+    let first = open.stage.song().records().clone();
+    let was = loud(&open, &first, track, true);
+    let swap = json!({"swap": "old", "is": "notes", "name": "Slow", "set": {"attack": "2000 ms"}, "inside": [{"is": "saw"}]});
+    println!("{}", asks(&mut open, tools::edit, json!({"steps": [swap]})));
+    let song = open.stage.song().records().clone();
+    let saw = song.of(Kind::Node).find(|(_, node)| {
+        let is = node.get("is").and_then(Value::text);
+        is == Some("saw")
+    });
+    let level = song.value(saw.unwrap().0, "set.level").unwrap();
+    let level = level.number().unwrap();
+    assert_eq!(level, listed("saw").unwrap() + MOST_ABOVE);
+    // Four bars of one note.
+    let long = What::Note {
+        track,
+        pitch: 48,
+        velocity: 100,
+        long: beats(16.0),
+    };
+    let heard = |song: &Records| {
+        let mut rendering = open.to_hear_in(song.clone(), long.clone()).begin().unwrap();
+        tools::loudness(&mut rendering, Ticks(0)).unwrap().unwrap()
+    };
+    let short = loud(&open, &song, track, true) - was;
+    let (old, new) = (heard(&first), heard(&song));
+    println!(
+        "On its notes {short:+.1} LU. A long one is at {new:.1} LUFS: {:+.1} LU from the short ones before, {:+.1} LU from a long one of the old sound",
+        new - was,
+        new - old
+    );
+    assert!(short <= 1.0, "{short}");
+    assert!(new <= old + 1.0, "{new}, and {old} before");
+}
+
 /// Then it's done all the same, 12 dB lower, and says so. A private try never measures.
 #[test]
 fn what_cant_be_measured_comes_in_lower_and_is_never_refused() {
@@ -1205,7 +1273,13 @@ fn held_by_a_kick(is: &str, set: Set, by_track: bool, way: &str) -> [f64; 3] {
     } else {
         let steps = open.make_steps(|song| {
             let mut draft = song.draft();
-            let used = link::use_sound(&mut draft, &[], link::Of::Sound("saw"), kick, None);
+            let used = link::use_sound(
+                &mut draft,
+                &[],
+                link::Of::Sound("saw"),
+                kick,
+                Fits::Reckoned,
+            );
             assert!(used.is_ok());
             draft.done().0
         });
