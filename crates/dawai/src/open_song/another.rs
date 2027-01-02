@@ -158,12 +158,15 @@ impl OpenSong {
     /// Look at [`saved`](Self::saved) in the same turn: this one can't be saved after
     /// this. What still rings of it fades out in 5 ms: its devices are off the screen, so nobody could turn it down. `name`: what `by` is called.
     ///
+    /// What was played in it and not kept is put aside, and goes on if `ready` is a song that was open before: see `aside.rs`.
+    ///
     /// The work that's left can wait for the disk, so it's done elsewhere.
     pub(crate) fn opens(&mut self, ready: Ready, by: &Who, name: &str) -> Closing {
         self.stops_saving_as();
         // If it can't be paused, there's no player to stop.
         let _ = self.pause();
         self.drops_its_player();
+        self.stage.rests(by);
         let Ready {
             opened,
             reader,
@@ -202,7 +205,7 @@ impl OpenSong {
         self.agents = std::mem::replace(&mut old.agents, Err(String::new()));
 
         self.knows = std::mem::take(&mut old.knows);
-        let (mut before, mut remembers) = (String::new(), None);
+        let (mut before, mut remembers, mut goes_aside) = (String::new(), None, None);
         if let Some(mut shelf) = old.shelf.take() {
             let was = shelf.open();
             self.aside = std::mem::take(&mut old.aside);
@@ -216,6 +219,9 @@ impl OpenSong {
                 self.knows.entry(who).or_insert(was);
             }
             self.knows.insert(by.clone(), shelf.open());
+            if let Some(stage) = self.aside.gives_stage(shelf.open(), self.stage.song()) {
+                self.stage = stage;
+            }
             let newest = self.newest();
             let back = self.aside.gives(shelf.open(), newest);
             (self.private, self.lost_tries) = (back.tries, back.lost);
@@ -223,6 +229,7 @@ impl OpenSong {
             let makes = self.private.values().flat_map(Tries::makes);
             self.stage.make_steps(|song| song.can_still_make(makes));
             self.shelf = Some(shelf);
+            goes_aside = Some(was);
         }
         self.opened_by = Some(OpenedBy {
             name: name.into(),
@@ -243,7 +250,10 @@ impl OpenSong {
         // Last, so that it's as if they had opened it in a song that's open.
         self.at_version = at_version.map(|at| self.goes_to(at));
 
-        let (mut saver, stage) = (old.saver.take(), old.stage);
+        let (mut saver, song) = (old.saver.take(), old.stage.song().clone());
+        if let Some(was) = goes_aside {
+            self.aside.puts_stage(was, old.stage);
+        }
         if let Some(saver) = &mut saver {
             // How far each agent has seen it, which isn't written each time.
             saver.save_people(&old.known);
@@ -263,7 +273,7 @@ impl OpenSong {
             let _is_closing = is_closing;
             drop(sounds);
             no_more_files(came, works.as_ref());
-            let went = saver.map_or(Ok(()), |saver| saver.close(stage.song()));
+            let went = saver.map_or(Ok(()), |saver| saver.close(&song));
             // Everything was on the disk before this one went, so nothing of it is lost.
             let closed = went.map_err(|why| {
                 format!(

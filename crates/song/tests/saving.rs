@@ -1529,6 +1529,52 @@ fn an_id_that_was_given_out_and_never_used_can_still_be_made() {
     refused(&mut again, tried);
 }
 
+/// A song that was put aside goes on once its folder is opened again, and what's done then is saved there.
+#[test]
+fn a_song_from_before_goes_on_as_the_one_thats_opened() {
+    let mut ours = Song::new(all_nodes());
+    let mut steps = Steps::make(Pretend::default(), &ours).unwrap();
+    rename(&mut ours, "One");
+    steps.add(&ours).unwrap();
+    let older = steps.close(&ours).unwrap();
+    let (mut ours, mut steps, _) = open(older.clone()).unwrap();
+    let tried = ours.new_id(Kind::Node);
+    let undone = rename(&mut ours, "Two");
+    // Such as a landing: it's in no change, and nobody may get it again.
+    let number = ours.new_number();
+    steps.add(&ours).unwrap();
+    let disk = steps.close(&ours).unwrap();
+    let (opened, mut steps, _) = open(disk).unwrap();
+
+    // Nothing of these is the same, and then it stays as it was.
+    let (old, ..) = open(older).unwrap();
+    let mut another = old.clone();
+    rename(&mut another, "Three");
+    let mut newer = opened.clone();
+    rename(&mut newer, "Two again");
+    for other in [&old, &another, &newer, &opened.without_history()] {
+        let mut stays = ours.clone();
+        assert!(!stays.goes_on_as(other));
+        is_same(&stays, &ours);
+        assert_eq!(stays.new_number(), number + 1);
+    }
+
+    assert!(ours.goes_on_as(&opened));
+    is_same(&ours, &opened);
+    assert_eq!(
+        ours.clone().new_id(Kind::Node),
+        opened.clone().new_id(Kind::Node)
+    );
+    ours.can_still_make([tried]);
+    let hand = make(tried, "in=main is=hand name=H on=yes");
+    let made = ours.edit(vec![hand], by("person")).unwrap().unwrap();
+    assert!(made > number);
+    ours.undo(undone, by("person")).unwrap();
+    steps.add(&ours).unwrap();
+    let (again, ..) = open(steps.close(&ours).unwrap()).unwrap();
+    is_same(&ours, &again);
+}
+
 /// Once it's closed, the numbers go on where they were.
 #[test]
 fn numbers_only_jump_after_a_crash() {

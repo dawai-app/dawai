@@ -563,6 +563,16 @@ impl Stage {
     /// A recording can't be heard any more, or has to be loaded again.
     pub fn not_loaded(&mut self, file: &str) {
         self.landing.loses(file);
+        self.asks_what_all_lack();
+    }
+
+    /// The same for every recording.
+    pub(crate) fn nothing_is_loaded(&mut self) {
+        self.landing.loses_all();
+        self.asks_what_all_lack();
+    }
+
+    fn asks_what_all_lack(&mut self) {
         // A cue that's held is asked again whenever anything lands.
         let held = self.queue.iter();
         let held = held.filter(|(_, item)| item.due && item.cue.is_none());

@@ -271,6 +271,22 @@ impl Song {
         self.still_to_make = Arc::new(ids.into_iter().collect());
     }
 
+    /// This song was closed and has been `opened` again, and this one goes on in place of what was read. So whoever still has it
+    /// needn't begin anew, and it's saved by whoever saves that one. Only if both are the same: where the history starts, the
+    /// newest change with all that's in it, and every record. Otherwise it says no, and is as it was.
+    pub fn goes_on_as(&mut self, opened: &Song) -> bool {
+        let is_same = self.starts_after() == opened.starts_after()
+            && self.since(0).next_back() == opened.since(0).next_back()
+            && self.given().is_within(opened.given())
+            && self.records == opened.records;
+        if is_same {
+            // All three together: what this one counted is what was set aside on the disk for the saver that's gone.
+            (self.next_id, self.next_number) = (opened.next_id, opened.next_number);
+            self.aside = opened.aside.clone();
+        }
+        is_same
+    }
+
     /// The same song, as if all of it is from before its history. No id or number it has used is given out again.
     /// It isn't saved anywhere yet.
     pub fn without_history(&self) -> Song {
