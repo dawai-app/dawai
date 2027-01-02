@@ -205,6 +205,7 @@ impl OpenSong {
         self.agents = std::mem::replace(&mut old.agents, Err(String::new()));
 
         self.knows = std::mem::take(&mut old.knows);
+        let tried = old.lose_tried_sounds();
         let (mut before, mut remembers, mut goes_aside) = (String::new(), None, None);
         if let Some(mut shelf) = old.shelf.take() {
             let was = shelf.open();
@@ -272,7 +273,7 @@ impl OpenSong {
         Box::new(move || {
             let _is_closing = is_closing;
             drop(sounds);
-            no_more_files(came, works.as_ref());
+            no_more_files(came, tried, works.as_ref());
             let went = saver.map_or(Ok(()), |saver| saver.close(&song));
             // Everything was on the disk before this one went, so nothing of it is lost.
             let closed = went.map_err(|why| {

@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use time::Ticks;
 use tools::{Call, edit, look, undo};
 
+mod tried;
+
 const RATE: u32 = 48_000;
 
 struct Desk {
@@ -94,9 +96,18 @@ impl Desk {
         tool: fn(&mut Call) -> Result<String, tools::Refusal>,
         fields: Json,
     ) -> Result<String, String> {
+        self.call_by("Juniper", tool, fields)
+    }
+
+    fn call_by(
+        &mut self,
+        name: &str,
+        tool: fn(&mut Call) -> Result<String, tools::Refusal>,
+        fields: Json,
+    ) -> Result<String, String> {
         let mut call = Call {
-            by: &Who::new("Juniper"),
-            name: "Juniper",
+            by: &Who::new(name),
+            name,
             is_new: true,
             fields: fields.as_object().unwrap(),
             here: &[],

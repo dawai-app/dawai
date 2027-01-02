@@ -33,7 +33,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::{BarBeat, Next, Ticks, TimeMap};
-use tools::BroughtIn;
+use tools::{BroughtIn, Recording};
 use translator::{Plays, Recordings, Translator, node_id, place_in_plan, shut_all_but, song_id};
 
 mod another;
@@ -53,6 +53,7 @@ mod tempo;
 #[cfg(test)]
 mod tests;
 mod tried_notes;
+mod tried_sounds;
 pub(crate) mod tries;
 mod versions;
 
@@ -208,7 +209,8 @@ pub struct OpenSong {
     closing: Weak<()>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
-    /// Each agent's private tries. Nothing here looks into them: they aren't in the song, and never heard.
+    /// Each agent's private tries. They aren't in the song, and what plays never gets anything of them. Only a render of a song with
+    /// one in it gets its recordings: see `tried_sounds.rs`.
     pub(crate) private: HashMap<Who, tools::Tries>,
     /// The same of the songs that were open before, which goes from song to song.
     aside: aside::Aside,
@@ -907,8 +909,10 @@ impl OpenSong {
             file, recording, ..
         } in &new
         {
-            self.recordings
-                .add(file, recording.rate, recording.sound.clone());
+            // What's counted once is in memory once.
+            let there = self.tried_sound(file).cloned();
+            let Recording { rate, sound } = there.unwrap_or_else(|| recording.clone());
+            self.recordings.add(file, rate, sound);
         }
         let files: Vec<&str> = new.iter().map(|one| &*one.file).collect();
         if !files.is_empty() {
@@ -1595,10 +1599,15 @@ impl OpenSong {
                 Err(file) => cant.push(file),
             }
         }
-        let new = new.iter();
-        let new = new.map(|one| (&*one.file, one.rate, one.sound.clone()));
+        let new = new.iter().map(|one| {
+            // A private try can have it already, and then that's the one that's kept.
+            let there = self.tried_sound(&one.file);
+            let sound = there.map_or(&one.sound, |there| &there.sound);
+            (&*one.file, one.rate, sound.clone())
+        });
+        let new: Vec<_> = new.collect();
         let cant: Vec<&str> = cant.iter().map(String::as_str).collect();
-        self.arrive(new.collect(), &cant);
+        self.arrive(new, &cant);
         true
     }
 
@@ -1796,7 +1805,8 @@ impl OpenSong {
         };
         saver.save_people(&self.known);
         // Before that: once it's closed nothing can be taken out of its folder.
-        no_more_files(std::mem::take(&mut self.came), self.works.as_ref());
+        let tried = self.lose_tried_sounds();
+        no_more_files(std::mem::take(&mut self.came), tried, self.works.as_ref());
         let went = saver.close(self.stage.song());
         // Or dawai could stop before it's written down that this is the song that was open last. That's on another thread.
         let until = Instant::now() + CLOSES;
@@ -2645,8 +2655,10 @@ impl OpenSong {
 
     /// Whether the sound of this sample is there. If not it's silent, in what plays and in every render.
     pub(crate) fn has_loaded(&self, sample: Id) -> bool {
-        let sample = self.stage.song().records().get(sample);
-        let file = sample.and_then(|sample| sample.get("file")?.text());
+        let Some(sample) = self.stage.song().records().get(sample) else {
+            return self.has_tried(sample);
+        };
+        let file = sample.get("file").and_then(|file| file.text());
         file.is_some_and(|file| self.recordings.has(file))
     }
 

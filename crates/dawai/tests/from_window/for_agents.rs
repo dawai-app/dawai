@@ -49,6 +49,11 @@ fn an_agent_finds_a_saved_rack_and_adds_it_with_its_recording() {
     let no = agent.refused("edit", json!({"steps": [swap], "try": "quietly"}));
     assert!(no.contains("takes work of its own first"), "{no}");
     left_nothing(&desk);
+    // Added in a try it has its recording there, and only there.
+    agent.does("edit", json!({"steps": [add], "try": "quietly"}));
+    assert_eq!((desk.whole(), kept()), (before.clone(), vec![file.clone()]));
+    agent.does("edit", json!({"drop": "quietly"}));
+    left_nothing(&desk);
 
     // Beside the sound that's there, and one undo takes all of it away. Its recording stays for the history.
     let says = edits(json!([add]));

@@ -1,5 +1,6 @@
 //! Recordings that come into a song together with an edit. Each is made or read away from the song, and it's in the song's
-//! folder and in memory before the edit is done. If no edit uses it after all, everything it took is given back.
+//! folder and in memory before the edit is done. If no edit uses it after all, everything it took is given back. An edit in a private
+//! try goes on holding its own for as long as it's there.
 //!
 //! It takes files out of a person's song, so when in doubt they stay: one too many only takes room, and one too few is a lost
 //! recording. The song's thread only ever hands things over here. What touches the disk is done on other threads.
@@ -169,7 +170,7 @@ impl Fresh {
         if held.took_room
             && let Some(memory) = &self.memory
         {
-            memory.give_back(file);
+            memory.is_given_up(file);
         }
         if held.is_new && !is_named {
             // A file that can't be removed takes room, and nothing else is wrong with it.
